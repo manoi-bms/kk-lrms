@@ -330,10 +330,15 @@
     },
     "expect": {
       "localTier": "LOCAL_SEVERE",
-      "emergencyAcuity": "UNKNOWN",
+      "emergencyAcuity": "URGENT",
       "isComplete": false,
       "suspectedConditions": ["PREECLAMPSIA"],
-      "matchedRuleIds": ["PE-BP-MILD-140", "PE-BP-MODERATE-SBP-150", "PE-BP-SEVERE-SBP-160"],
+      "matchedRuleIds": [
+        "PE-BP-MILD-140",
+        "PE-BP-MODERATE-SBP-150",
+        "PE-BP-SEVERE-SBP-160",
+        "EA-BP-SEVERE-HTN-URGENT"
+      ],
       "missingRequiredFields": [
         "gaWeeks",
         "gaDays",
@@ -480,10 +485,15 @@
     },
     "expect": {
       "localTier": "LOCAL_SEVERE",
-      "emergencyAcuity": "UNKNOWN",
+      "emergencyAcuity": "URGENT",
       "isComplete": false,
       "suspectedConditions": ["PREECLAMPSIA"],
-      "matchedRuleIds": ["PE-BP-MILD-140", "PE-BP-MODERATE-DBP-100", "PE-BP-SEVERE-DBP-110"],
+      "matchedRuleIds": [
+        "PE-BP-MILD-140",
+        "PE-BP-MODERATE-DBP-100",
+        "PE-BP-SEVERE-DBP-110",
+        "EA-BP-SEVERE-HTN-URGENT"
+      ],
       "missingRequiredFields": [
         "gaWeeks",
         "gaDays",
@@ -637,10 +647,10 @@
     },
     "expect": {
       "localTier": "LOCAL_SEVERE",
-      "emergencyAcuity": "UNKNOWN",
+      "emergencyAcuity": "URGENT",
       "isComplete": false,
       "suspectedConditions": ["ABRUPTIO_PLACENTAE", "PLACENTA_PREVIA"],
-      "matchedRuleIds": ["APH-ABRUPTIO-PATTERN", "APH-PREVIA-PATTERN"],
+      "matchedRuleIds": ["APH-ABRUPTIO-PATTERN", "APH-PREVIA-PATTERN", "EA-FHR-ABNORMAL-URGENT"],
       "missingRequiredFields": [
         "gaWeeks",
         "gaDays",
@@ -712,10 +722,10 @@
     },
     "expect": {
       "localTier": "LOCAL_SEVERE",
-      "emergencyAcuity": "UNKNOWN",
+      "emergencyAcuity": "URGENT",
       "isComplete": false,
       "suspectedConditions": ["ABRUPTIO_PLACENTAE", "PLACENTA_PREVIA"],
-      "matchedRuleIds": ["APH-ABRUPTIO-PATTERN", "APH-PREVIA-PATTERN"],
+      "matchedRuleIds": ["APH-ABRUPTIO-PATTERN", "APH-PREVIA-PATTERN", "EA-FHR-ABNORMAL-URGENT"],
       "missingRequiredFields": [
         "gaWeeks",
         "gaDays",
@@ -839,10 +849,13 @@
     },
     "expect": {
       "localTier": "LOCAL_SEVERE",
-      "emergencyAcuity": "UNKNOWN",
+      "emergencyAcuity": "EMERGENCY",
       "isComplete": false,
       "suspectedConditions": ["PREECLAMPSIA"],
-      "matchedRuleIds": ["PE-PULMONARY-EDEMA-IN-LOCAL-SEVERE-COLUMN"],
+      "matchedRuleIds": [
+        "PE-PULMONARY-EDEMA-IN-LOCAL-SEVERE-COLUMN",
+        "EA-PULMONARY-EDEMA-EMERGENCY"
+      ],
       "missingRequiredFields": [
         "gaWeeks",
         "gaDays",
@@ -1225,16 +1238,16 @@
     }
   },
   {
-    "name": "consciousness VOICE alone with other acuity fields missing is unknown, not stable",
+    "name": "consciousness VOICE alone escalates to urgent acuity",
     "input": {
       "consciousness": "VOICE"
     },
     "expect": {
       "localTier": "NO_LOCAL_MATCH",
-      "emergencyAcuity": "UNKNOWN",
+      "emergencyAcuity": "URGENT",
       "isComplete": false,
       "suspectedConditions": [],
-      "matchedRuleIds": [],
+      "matchedRuleIds": ["EA-CONSCIOUSNESS-VOICE-URGENT"],
       "missingRequiredFields": [
         "gaWeeks",
         "gaDays",
@@ -1451,7 +1464,8 @@
         "PE-BP-MODERATE-SBP-150",
         "PE-BP-SEVERE-SBP-160",
         "APH-ABRUPTIO-PATTERN",
-        "EA-SHOCK-SIGNS-EMERGENCY"
+        "EA-SHOCK-SIGNS-EMERGENCY",
+        "EA-BP-SEVERE-HTN-URGENT"
       ],
       "missingRequiredFields": [
         "gaWeeks",
@@ -1646,7 +1660,7 @@
     }
   },
   {
-    "name": "P0-GAP (T1-VOICE-MODERATE-STABLE): consciousness VOICE with all six stability fields assessed and all else normal currently yields STABLE — awaiting clinical sign-off (candidate: VOICE => URGENT)",
+    "name": "P0-GAP (T1-VOICE-MODERATE-STABLE): consciousness VOICE with all six stability fields assessed escalates to URGENT (fail-safe pending clinical sign-off)",
     "input": {
       "shockSignsPresent": false,
       "consciousness": "VOICE",
@@ -1657,10 +1671,10 @@
     },
     "expect": {
       "localTier": "NO_LOCAL_MATCH",
-      "emergencyAcuity": "STABLE",
+      "emergencyAcuity": "URGENT",
       "isComplete": false,
       "suspectedConditions": [],
-      "matchedRuleIds": [],
+      "matchedRuleIds": ["EA-CONSCIOUSNESS-VOICE-URGENT"],
       "missingRequiredFields": [
         "gaWeeks",
         "gaDays",
@@ -1674,7 +1688,7 @@
     }
   },
   {
-    "name": "P0-GAP (T1-VOICE-MODERATE-STABLE): bleedingRate MODERATE with all six stability fields assessed and all else normal currently yields STABLE — awaiting clinical sign-off (candidate: MODERATE => URGENT)",
+    "name": "P0-GAP (T1-VOICE-MODERATE-STABLE): bleedingRate MODERATE with all six stability fields assessed escalates to URGENT (fail-safe pending clinical sign-off)",
     "input": {
       "shockSignsPresent": false,
       "consciousness": "ALERT",
@@ -1685,10 +1699,10 @@
     },
     "expect": {
       "localTier": "NO_LOCAL_MATCH",
-      "emergencyAcuity": "STABLE",
+      "emergencyAcuity": "URGENT",
       "isComplete": false,
       "suspectedConditions": [],
-      "matchedRuleIds": [],
+      "matchedRuleIds": ["EA-BLEEDING-MODERATE-URGENT"],
       "missingRequiredFields": [
         "gaWeeks",
         "gaDays",

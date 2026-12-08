@@ -34,19 +34,28 @@ interface VitalThreshold {
   normalMax: number;
   warningMin: number;
   warningMax: number;
+  /** When true, upper bounds are strict (`< normalMax`, `< warningMax`) so clinical
+   *  cutoffs like BP >= 140/90, BP >= 160/110, PPH >= 500, and PPH >= 1000 escalate. */
+  maxExclusive?: boolean;
 }
 
 const THRESHOLDS: Record<string, VitalThreshold> = {
   maternalHr: { normalMin: 60, normalMax: 100, warningMin: 50, warningMax: 120 },
   fetalHr:    { normalMin: 110, normalMax: 160, warningMin: 100, warningMax: 180 },
-  sbp:        { normalMin: 90, normalMax: 140, warningMin: 80, warningMax: 160 },
-  dbp:        { normalMin: 60, normalMax: 90, warningMin: 50, warningMax: 100 },
-  pph:        { normalMin: 0, normalMax: 500, warningMin: 0, warningMax: 1000 },
+  sbp:        { normalMin: 90, normalMax: 140, warningMin: 80, warningMax: 160, maxExclusive: true },
+  dbp:        { normalMin: 60, normalMax: 90, warningMin: 50, warningMax: 110, maxExclusive: true },
+  pph:        { normalMin: 0, normalMax: 500, warningMin: 0, warningMax: 1000, maxExclusive: true },
 };
 
 function evaluateStatus(value: number, threshold: VitalThreshold): VitalStatus {
-  if (value >= threshold.normalMin && value <= threshold.normalMax) return 'normal';
-  if (value >= threshold.warningMin && value <= threshold.warningMax) return 'warning';
+  const belowNormalMax = threshold.maxExclusive
+    ? value < threshold.normalMax
+    : value <= threshold.normalMax;
+  if (value >= threshold.normalMin && belowNormalMax) return 'normal';
+  const belowWarningMax = threshold.maxExclusive
+    ? value < threshold.warningMax
+    : value <= threshold.warningMax;
+  if (value >= threshold.warningMin && belowWarningMax) return 'warning';
   return 'critical';
 }
 
@@ -80,11 +89,13 @@ function MiniSparkline({
   color,
   normalMin,
   normalMax,
+  maxExclusive,
 }: {
   values: number[];
   color: string;
   normalMin?: number;
   normalMax?: number;
+  maxExclusive?: boolean;
 }) {
   if (values.length < 2) return null;
 
@@ -113,7 +124,8 @@ function MiniSparkline({
   const lastX = padding + (width - padding * 2);
   const lastY = toY(last);
   const lastAbnormal =
-    (normalMin != null && last < normalMin) || (normalMax != null && last > normalMax);
+    (normalMin != null && last < normalMin) ||
+    (normalMax != null && (maxExclusive ? last >= normalMax : last > normalMax));
 
   return (
     <svg
@@ -168,6 +180,7 @@ interface VitalItemProps {
   lastMeasuredAt: string | null;
   normalMin?: number;
   normalMax?: number;
+  maxExclusive?: boolean;
 }
 
 function VitalItem({
@@ -180,6 +193,7 @@ function VitalItem({
   lastMeasuredAt,
   normalMin,
   normalMax,
+  maxExclusive,
 }: VitalItemProps) {
   const meta = STATUS_META[status];
   const Icon = meta.icon;
@@ -211,6 +225,7 @@ function VitalItem({
             color={meta.stroke}
             normalMin={normalMin}
             normalMax={normalMax}
+            maxExclusive={maxExclusive}
           />
         </div>
       </div>
@@ -364,11 +379,12 @@ export function CurrentVitalsPanel({ vitals }: CurrentVitalsPanelProps) {
             displayValue={`${sbpValue}/${dbpValue}`}
             unit="mmHg"
             status={evaluateBpStatus(sbpValue, dbpValue)}
-            normalRangeText="ปกติ: 90-140/60-90 mmHg"
+            normalRangeText="ปกติ: 90-139/60-89 mmHg"
             sparklineValues={sbpHistory}
             lastMeasuredAt={latestBp?.measuredAt ?? null}
             normalMin={THRESHOLDS.sbp.normalMin}
             normalMax={THRESHOLDS.sbp.normalMax}
+            maxExclusive
           />
         ) : (
           <VitalItemEmpty label="ความดันโลหิต" unit="mmHg" />
@@ -386,6 +402,7 @@ export function CurrentVitalsPanel({ vitals }: CurrentVitalsPanelProps) {
             lastMeasuredAt={latestPph?.measuredAt ?? null}
             normalMin={0}
             normalMax={THRESHOLDS.pph.normalMax}
+            maxExclusive
           />
         ) : (
           <VitalItemEmpty label="เลือดออกหลังคลอด" unit="ml" />

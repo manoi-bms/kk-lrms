@@ -261,7 +261,7 @@ describe('overdueInvestigations (RTCOG OB 66-029)', () => {
       gbsResult: 'NEG',
       tdapGiven: true,
       mcvFl: 80,
-      dcipResult: null,
+      dcipResult: 'NEG',
       hbEResult: null,
     });
     expect(result).toEqual([]);

@@ -17,7 +17,11 @@ import { PARTOGRAPH_QUALITY } from '@/config/hospital-network';
 import { bangkokStartOfMonth, bangkokStartOfToday } from '@/lib/bangkok-time';
 import { referralSlaCutoffs } from '@/config/referral-sla';
 import { ancOpsCutoffs } from '@/config/anc-ops';
-import { ancFreshnessSql, ancRegistryScopeSql } from '@/config/anc-freshness';
+import {
+  ancFreshnessSql,
+  ancRegistryScopeSql,
+  STILLBIRTH_CLOSED_REASON,
+} from '@/config/anc-freshness';
 import { toIsoString } from '@/lib/dates';
 import type {
   DashboardHospital,
@@ -809,14 +813,18 @@ export async function getStageKPIs(db: DatabaseAdapter): Promise<DashboardStageK
   // Total comes from journeys: newborn records lag the journey transition
   // (they arrive via the labour_infant sync), so a delivered card keyed only
   // on cached_newborns reads 0 while deliveries are demonstrably happening.
-  const deliveredJourneyRows = await db.query<{ total: number }>(
-    `SELECT COUNT(*) as total FROM maternal_journeys mj
+  // Stillbirth-only deliveries stay in totalDelivered but are counted
+  // separately so they are never classified as normal live births.
+  const deliveredJourneyRows = await db.query<{ total: number; stillbirths: number }>(
+    `SELECT COUNT(*) as total,
+            SUM(CASE WHEN mj.closed_reason = ? THEN 1 ELSE 0 END) as stillbirths
+     FROM maternal_journeys mj
      WHERE mj.care_stage = 'DELIVERED'
-       AND mj.closed_reason IS NULL
+       AND (mj.closed_reason IS NULL OR mj.closed_reason = ?)
        AND mj.stage_changed_at >= ?
        AND (mj.hospital_id IN ${ACTIVE_HOSPITAL_IDS_SQL}
             OR mj.current_hospital_id IN ${ACTIVE_HOSPITAL_IDS_SQL})`,
-    [monthStart],
+    [STILLBIRTH_CLOSED_REASON, STILLBIRTH_CLOSED_REASON, monthStart],
   );
 
   const deliveredRows = await db.query<{
@@ -844,6 +852,7 @@ export async function getStageKPIs(db: DatabaseAdapter): Promise<DashboardStageK
   const dr = deliveredRows[0] || { total: 0, abnormal: 0, low_apgar: 0, lbw: 0 };
   const newbornTotal = Number(dr.total) || 0;
   const journeyTotal = Number(deliveredJourneyRows[0]?.total) || 0;
+  const stillbirths = Number(deliveredJourneyRows[0]?.stillbirths) || 0;
   // Journeys lead, newborn records refine — take whichever is larger so the
   // card is never zero while deliveries exist, and never below the infant
   // count for multiple births.
@@ -857,7 +866,7 @@ export async function getStageKPIs(db: DatabaseAdapter): Promise<DashboardStageK
     labor,
     delivered: {
       total: totalDelivered,
-      normal: Math.max(totalDelivered - abnormal, 0),
+      normal: Math.max(totalDelivered - abnormal - stillbirths, 0),
       lowApgar,
       lbw,
     },

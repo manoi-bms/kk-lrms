@@ -2714,7 +2714,9 @@ export class WebhookReferralError extends Error {
       | 'REFERRAL_NOT_FOUND'
       | 'REFERRAL_DESTINATION_NOT_FOUND'
       | 'INVALID_REFERRAL_STATUS'
-      | 'INVALID_REFERRAL_ACTION',
+      | 'INVALID_REFERRAL_ACTION'
+      | 'INVALID_REFERRAL_DESTINATION'
+      | 'INVALID_STATUS_TRANSITION',
     message: string,
   ) {
     super(message);

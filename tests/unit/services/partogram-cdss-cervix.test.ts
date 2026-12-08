@@ -55,16 +55,23 @@ describe('analyzeCervix — 10cm dilation cap (rules 10/11)', () => {
     expect(a.filter((x) => x.section === 'CERVIX')).toEqual([]);
   });
 
-  it('still flags genuinely slow progress below 10 cm against the capped expectation', () => {
-    // 9 cm at t0+11h: capped expected = 10 -> ALERT (9 < 10), not CRITICAL (9 >= 6).
-    const list = [
+  it('still flags genuinely slow progress below 10 cm against the WHO Alert and Action lines', () => {
+    // Anchor 4 cm at t0: Alert line hits 10 cm at t0+6h; Action line hits 8 cm at t0+8h and 10 cm at t0+10h.
+    // 9 cm at t0+8h: behind Alert line (10 cm) but ahead of Action line (8 cm) -> ALERT.
+    const alertOnly = analyzeCervix([
+      obs({ cervicalDilationCm: 4 }, tAt(0)),
+      obs({ cervicalDilationCm: 9 }, tAt(8 * 60)),
+    ]).filter((x) => x.section === 'CERVIX');
+    expect(alertOnly.length).toBe(1);
+    expect(alertOnly[0].severity).toBe('ALERT');
+
+    // 9 cm at t0+11h: 1h past the Action line (10 cm at t0+10h) -> CRITICAL.
+    const pastAction = analyzeCervix([
       obs({ cervicalDilationCm: 4 }, tAt(0)),
       obs({ cervicalDilationCm: 9 }, tAt(11 * 60)),
-    ];
-    const a = analyzeCervix(list);
-    const cervix = a.filter((x) => x.section === 'CERVIX');
-    expect(cervix.length).toBe(1);
-    expect(cervix[0].severity).toBe('ALERT');
+    ]).filter((x) => x.section === 'CERVIX');
+    expect(pastAction.length).toBe(1);
+    expect(pastAction[0].severity).toBe('CRITICAL');
   });
 });
 

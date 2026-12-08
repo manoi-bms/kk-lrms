@@ -5,7 +5,7 @@
 // STATUS: PROVISIONAL / UNAPPROVED. This module MIRRORS, field for field,
 // two clinical fixtures and must never drift from them silently:
 //   - docs/clinical/maternal-screen-rules-v1.yaml    (19 LOCAL_PDF_TIER rules)
-//   - docs/clinical/maternal-screen-acuity-v1.yaml   (7 EMERGENCY_ACUITY rules)
+//   - docs/clinical/maternal-screen-acuity-v1.yaml   (18 EMERGENCY_ACUITY rules)
 // Both carry `status: PROVISIONAL_UNAPPROVED`, `approvedBy: null`,
 // `approvedAt: null`. No rule here may drive a production alert (GC2). See
 // docs/superpowers/plans/2026-07-16-maternal-screening.md for the binding
@@ -300,7 +300,7 @@ export const STABILITY_DETERMINATION_FIELDS: readonly (keyof MaternalScreenInput
 
 // ---------------------------------------------------------------------------
 // Rules — 19 LOCAL_PDF_TIER rules (maternal-screen-rules-v1.yaml) followed
-// by 7 EMERGENCY_ACUITY rules (maternal-screen-acuity-v1.yaml). IDs, sources,
+// by 18 EMERGENCY_ACUITY rules (maternal-screen-acuity-v1.yaml). IDs, sources,
 // and `logic` are transcribed verbatim; see the YAML files' `clinicalDecision`
 // blocks for the full rationale behind each threshold/operator.
 // ---------------------------------------------------------------------------
@@ -610,5 +610,113 @@ export const MATERNAL_SCREEN_RULES: readonly MaternalScreenRule[] = [
     supportingSourceIds: ['SRC-SMFM-CONSULT-37-VASA-PREVIA'],
     emergencyAcuity: 'URGENT',
     logic: { anyOf: [{ field: 'fetalTracingPattern', operator: '==', value: 'NON_REASSURING' }] },
+  },
+  {
+    id: 'EA-PULSE-LOW-EMERGENCY',
+    purpose: 'EMERGENCY_ACUITY',
+    controllingSourceId: 'SRC-WHO-EMERGENCY-VAGINAL-BLEEDING',
+    supportingSourceIds: [],
+    emergencyAcuity: 'EMERGENCY',
+    logic: { anyOf: [{ field: 'maternalPulseBpm', operator: '<', value: 50 }] },
+  },
+  {
+    id: 'EA-BP-HYPOTENSION-EMERGENCY',
+    purpose: 'EMERGENCY_ACUITY',
+    controllingSourceId: 'SRC-WHO-EMERGENCY-VAGINAL-BLEEDING',
+    supportingSourceIds: [],
+    emergencyAcuity: 'EMERGENCY',
+    logic: { anyOf: [{ field: 'systolicBp', operator: '<', value: 80 }] },
+  },
+  {
+    id: 'EA-BP-HYPOTENSION-URGENT',
+    purpose: 'EMERGENCY_ACUITY',
+    controllingSourceId: 'SRC-WHO-EMERGENCY-VAGINAL-BLEEDING',
+    supportingSourceIds: [],
+    emergencyAcuity: 'URGENT',
+    logic: { anyOf: [{ field: 'systolicBp', operator: '<', value: 90 }] },
+  },
+  {
+    id: 'EA-BP-SEVERE-HTN-URGENT',
+    purpose: 'EMERGENCY_ACUITY',
+    controllingSourceId: 'SRC-ACOG-DISTRICT-IV-HTN',
+    supportingSourceIds: ['SRC-NICE-NG133'],
+    emergencyAcuity: 'URGENT',
+    logic: {
+      anyOf: [
+        { field: 'systolicBp', operator: '>=', value: 160 },
+        { field: 'diastolicBp', operator: '>=', value: 110 },
+      ],
+    },
+  },
+  {
+    id: 'EA-PULMONARY-EDEMA-EMERGENCY',
+    purpose: 'EMERGENCY_ACUITY',
+    controllingSourceId: 'SRC-ACOG-PREECLAMPSIA-FAQ',
+    supportingSourceIds: ['SRC-ACOG-DISTRICT-IV-HTN'],
+    emergencyAcuity: 'EMERGENCY',
+    logic: { anyOf: [{ field: 'pulmonaryEdema', operator: '==', value: true }] },
+  },
+  {
+    id: 'EA-FHR-EXTREME-EMERGENCY',
+    purpose: 'EMERGENCY_ACUITY',
+    controllingSourceId: 'SRC-WHO-EMERGENCY-VAGINAL-BLEEDING',
+    supportingSourceIds: [],
+    emergencyAcuity: 'EMERGENCY',
+    logic: {
+      anyOf: [
+        { field: 'fetalHeartRateBpm', operator: '<', value: 100 },
+        { field: 'fetalHeartRateBpm', operator: '>', value: 180 },
+      ],
+    },
+  },
+  {
+    id: 'EA-FHR-ABNORMAL-URGENT',
+    purpose: 'EMERGENCY_ACUITY',
+    controllingSourceId: 'SRC-WHO-EMERGENCY-VAGINAL-BLEEDING',
+    supportingSourceIds: [],
+    emergencyAcuity: 'URGENT',
+    logic: {
+      anyOf: [
+        { field: 'fetalHeartRateBpm', operator: '<', value: 110 },
+        { field: 'fetalHeartRateBpm', operator: '>', value: 160 },
+      ],
+    },
+  },
+  {
+    id: 'EA-RR-EXTREME-EMERGENCY',
+    purpose: 'EMERGENCY_ACUITY',
+    controllingSourceId: 'SRC-WHO-EMERGENCY-VAGINAL-BLEEDING',
+    supportingSourceIds: [],
+    emergencyAcuity: 'EMERGENCY',
+    logic: {
+      anyOf: [
+        { field: 'respiratoryRatePerMin', operator: '>=', value: 30 },
+        { field: 'respiratoryRatePerMin', operator: '<', value: 10 },
+      ],
+    },
+  },
+  {
+    id: 'EA-BLEEDING-VOLUME-EMERGENCY',
+    purpose: 'EMERGENCY_ACUITY',
+    controllingSourceId: 'SRC-WHO-EMERGENCY-VAGINAL-BLEEDING',
+    supportingSourceIds: ['SRC-ACOG-BLEEDING-FAQ'],
+    emergencyAcuity: 'EMERGENCY',
+    logic: { anyOf: [{ field: 'estimatedBleedingMl', operator: '>=', value: 1000 }] },
+  },
+  {
+    id: 'EA-CONSCIOUSNESS-VOICE-URGENT',
+    purpose: 'EMERGENCY_ACUITY',
+    controllingSourceId: 'SRC-WHO-EMERGENCY-VAGINAL-BLEEDING',
+    supportingSourceIds: [],
+    emergencyAcuity: 'URGENT',
+    logic: { anyOf: [{ field: 'consciousness', operator: '==', value: 'VOICE' }] },
+  },
+  {
+    id: 'EA-BLEEDING-MODERATE-URGENT',
+    purpose: 'EMERGENCY_ACUITY',
+    controllingSourceId: 'SRC-WHO-EMERGENCY-VAGINAL-BLEEDING',
+    supportingSourceIds: ['SRC-ACOG-BLEEDING-FAQ'],
+    emergencyAcuity: 'URGENT',
+    logic: { anyOf: [{ field: 'bleedingRate', operator: '==', value: 'MODERATE' }] },
   },
 ];

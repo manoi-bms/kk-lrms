@@ -21,6 +21,7 @@ import {
 import type { ReactNode } from 'react';
 import { STATUS_TONE, type StatusTone } from '@/config/status-tone';
 import { GA_TERM_LABEL_TH, classifyGaTerm } from '@/config/obstetric-display';
+import { CPD_FACTOR_WEIGHTS } from '@/config/risk-levels';
 import { cn } from '@/lib/utils';
 
 interface ClinicalDataProps {
@@ -59,36 +60,33 @@ const SEV_TONE: Record<Severity, StatusTone | null> = {
   neutral: null,
 };
 
-// Clinical thresholds — these mirror the CPD rule set used in the risk
-// scorer; duplicated here only for UI severity so the tile can render a
-// borderline/abnormal state without importing the full evaluator.
+// Clinical thresholds — derived directly from CPD_FACTOR_WEIGHTS so tiles
+// never contradict CpdFactorBreakdown right above/beside them.
+function sevFromCpdPoints(pts: number): Severity {
+  if (pts >= 2) return 'abnormal';
+  if (pts > 0) return 'borderline';
+  return 'normal';
+}
 function sevHeight(cm: number | null): Severity {
   if (cm == null) return 'neutral';
-  if (cm < 145) return 'abnormal';
-  if (cm < 150) return 'borderline';
-  return 'normal';
+  return sevFromCpdPoints(CPD_FACTOR_WEIGHTS.heightCm.evaluate(cm));
 }
 function sevWeightGain(diff: number | null): Severity {
   if (diff == null) return 'neutral';
-  if (diff > 20) return 'abnormal';
-  if (diff > 15) return 'borderline';
-  return 'normal';
+  return sevFromCpdPoints(CPD_FACTOR_WEIGHTS.weightDiffKg.evaluate(diff));
 }
 function sevFundal(cm: number | null): Severity {
   if (cm == null) return 'neutral';
-  if (cm > 40 || cm < 28) return 'abnormal';
-  if (cm > 38) return 'borderline';
-  return 'normal';
+  if (cm < 28) return 'abnormal'; // suspected IUGR / small for dates
+  return sevFromCpdPoints(CPD_FACTOR_WEIGHTS.fundalHeightCm.evaluate(cm));
 }
 function sevUsWeight(g: number | null): Severity {
   if (g == null) return 'neutral';
-  if (g > 4000) return 'abnormal';      // macrosomia
-  if (g > 3800) return 'borderline';
-  return 'normal';
+  return sevFromCpdPoints(CPD_FACTOR_WEIGHTS.usWeightG.evaluate(g));
 }
 function sevHct(pct: number | null): Severity {
   if (pct == null) return 'neutral';
-  if (pct < 27) return 'abnormal';      // severe anemia
+  if (CPD_FACTOR_WEIGHTS.hematocritPct.evaluate(pct) > 0) return 'abnormal'; // < 30% (CPD +1.5)
   if (pct < 33) return 'borderline';    // mild anemia
   return 'normal';
 }
@@ -219,15 +217,18 @@ export function ClinicalData({
   // Fall back to the previous "current_weight - weight_diff" derivation when
   // pre-preg isn't available — keeps the panel readable for older rows.
   const preWeight =
-    prePregnancyWeightKg ??
+    (prePregnancyWeightKg != null && prePregnancyWeightKg > 0 ? prePregnancyWeightKg : null) ??
     (weightKg != null && weightDiffKg != null && weightKg > 0 && weightDiffKg > 0
       ? weightKg - weightDiffKg
       : null);
   const hasFullWeight = weightKg != null && preWeight != null;
-  // Compute weight gain from anchors when sender didn't pre-compute it.
+  // Compute weight gain from positive anchors when sender didn't pre-compute it.
   const effectiveWeightDiff =
     weightDiffKg ??
-    (weightKg != null && prePregnancyWeightKg != null
+    (weightKg != null &&
+    prePregnancyWeightKg != null &&
+    weightKg > 0 &&
+    prePregnancyWeightKg > 0
       ? Number((weightKg - prePregnancyWeightKg).toFixed(1))
       : null);
 
@@ -306,9 +307,9 @@ export function ClinicalData({
           note={
             heightCm == null
               ? undefined
-              : heightCm < 145
+              : heightCm < 150
                 ? 'เสี่ยง CPD'
-                : heightCm < 150
+                : heightCm < 155
                   ? 'ระวัง'
                   : undefined
           }
@@ -326,7 +327,7 @@ export function ClinicalData({
               <Scale aria-hidden="true" className="h-3.5 w-3.5" />
               น้ำหนักที่เพิ่ม
             </div>
-            {weightShowBadge && weightDiffKg != null && (
+            {weightShowBadge && effectiveWeightDiff != null && (
               <span
                 className={cn(
                   'inline-flex shrink-0 items-center gap-0.5 rounded-full px-2 py-0.5 text-caption font-semibold',
@@ -387,9 +388,11 @@ export function ClinicalData({
               ? undefined
               : usWeightG > 4000
                 ? 'Macrosomia'
-                : usWeightG > 3800
-                  ? 'LGA'
-                  : undefined
+                : usWeightG > 3500
+                  ? 'เสี่ยง CPD'
+                  : usWeightG > 3000
+                    ? '>3,000 ก.'
+                    : undefined
           }
         />
         <Tile
@@ -403,9 +406,11 @@ export function ClinicalData({
               ? undefined
               : hematocritPct < 27
                 ? 'Severe anemia'
-                : hematocritPct < 33
-                  ? 'Mild anemia'
-                  : undefined
+                : hematocritPct < 30
+                  ? 'เสี่ยง CPD / ซีด'
+                  : hematocritPct < 33
+                    ? 'Mild anemia'
+                    : undefined
           }
         />
       </div>

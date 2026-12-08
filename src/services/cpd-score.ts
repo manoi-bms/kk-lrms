@@ -6,6 +6,7 @@ import {
   classifyRiskLevel,
   RISK_LEVELS,
 } from '@/config/risk-levels';
+import { HCT_PCT_PLAUSIBLE_MAX, HCT_PCT_PLAUSIBLE_MIN } from '@/config/lab-plausibility';
 
 const ALL_FACTOR_KEYS: (keyof CpdFactors)[] = [
   'gravida',
@@ -18,6 +19,29 @@ const ALL_FACTOR_KEYS: (keyof CpdFactors)[] = [
   'hematocritPct',
 ];
 
+// Physiological / unit-sanity bounds (not clinical thresholds) so HOSxP zero
+// sentinels, NaN, or unit mismatches (meters instead of cm, kg instead of g,
+// fraction instead of %) are treated as missing rather than generating bogus
+// high or low CPD points.
+const FACTOR_PLAUSIBILITY_BOUNDS: Readonly<
+  Record<keyof CpdFactors, { min: number; max: number }>
+> = {
+  gravida: { min: 1, max: 30 },
+  ancCount: { min: 0, max: 50 },
+  gaWeeks: { min: 1, max: 50 },
+  heightCm: { min: 100, max: 230 },
+  weightDiffKg: { min: -30, max: 80 },
+  fundalHeightCm: { min: 10, max: 60 },
+  usWeightG: { min: 200, max: 7000 },
+  hematocritPct: { min: HCT_PCT_PLAUSIBLE_MIN, max: HCT_PCT_PLAUSIBLE_MAX },
+};
+
+function isPlausibleFactorValue(key: keyof CpdFactors, value: unknown): value is number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+  const { min, max } = FACTOR_PLAUSIBILITY_BOUNDS[key];
+  return value >= min && value <= max;
+}
+
 export interface CpdScoreResult {
   score: number;
   riskLevel: RiskLevel;
@@ -27,9 +51,7 @@ export interface CpdScoreResult {
 }
 
 export function handleMissingFactors(factors: Partial<CpdFactors>): string[] {
-  return ALL_FACTOR_KEYS.filter(
-    (key) => factors[key] === undefined || factors[key] === null,
-  );
+  return ALL_FACTOR_KEYS.filter((key) => !isPlausibleFactorValue(key, factors[key]));
 }
 
 export function calculateCpdScore(factors: Partial<CpdFactors>): CpdScoreResult {
@@ -39,7 +61,7 @@ export function calculateCpdScore(factors: Partial<CpdFactors>): CpdScoreResult 
 
   for (const key of ALL_FACTOR_KEYS) {
     const value = factors[key];
-    if (value !== undefined && value !== null) {
+    if (isPlausibleFactorValue(key, value)) {
       const weight = CPD_FACTOR_WEIGHTS[key];
       const factorScore = weight.evaluate(value);
       factorScores[key] = factorScore;

@@ -121,6 +121,12 @@ function isMissing(r: JourneyLabResult): boolean {
 
 function statesAbnormal(r: JourneyLabResult, flagged: boolean): boolean {
   if (flagged) return true;
+  // Rh-negative combined ABO/Rh blood group (e.g. "O-", "A-") requires anti-D
+  // prophylaxis awareness, mirroring standalone RH negative.
+  if (r.canonicalTest === 'BLOOD_GROUP') {
+    const val = (r.normalizedValue ?? r.rawResult ?? '').trim();
+    return val.endsWith('-');
+  }
   if (r.canonicalTest && ANC_LAB_NEGATIVE_IS_NOTABLE.includes(r.canonicalTest)) {
     return r.interpretation === 'negative';
   }

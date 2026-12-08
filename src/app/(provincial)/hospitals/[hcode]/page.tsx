@@ -10,7 +10,7 @@
 
 import { NETWORK_RETRY_REMEDY } from '@/lib/actionable-errors';
 import { COLOR } from '@/config/design-tokens';
-import { RISK_LEVELS } from '@/config/risk-levels';
+import { CPD_MAX_SCORE, isHighRisk, RISK_LEVELS } from '@/config/risk-levels';
 import type { RiskLevel } from '@/types/domain';
 import { use, useRef, useState, useMemo } from 'react';
 import Link from 'next/link';
@@ -268,7 +268,7 @@ function laborConcerns(p: LaborPatient): Array<{ label: string; warn?: boolean }
   }
   const hrs = hoursSince(p.admit_date);
   if (hrs != null && hrs >= 12) out.push({ label: `รับมา ${Math.floor(hrs)} ชม.`, warn: true });
-  if ((p.cpd_score ?? 0) >= 40) out.push({ label: 'CPD↑' });
+  if (p.cpd_score != null && isHighRisk(p.cpd_score)) out.push({ label: 'CPD↑' });
   // Long-stay prompt — the usual cause is a skipped HOSxP discharge entry
   // (dchdate never filled in), so name that action instead of just the age.
   if (
@@ -502,7 +502,7 @@ function LaborRow({ p, isSelected, onSelect, onReveal, onOpen }: LaborRowProps) 
         className="text-right font-mono text-caption font-semibold tabular-nums"
         style={{ color: tierColor(tier) }}
       >
-        {p.cpd_score != null ? `${p.cpd_score}%` : '—'}
+        {p.cpd_score != null ? `${p.cpd_score}/${CPD_MAX_SCORE}` : '—'}
         {admitH != null && (
           <div className="font-mono text-caption font-normal text-[var(--ink-navy-muted)]">
             {Math.floor(admitH)}h
@@ -689,7 +689,15 @@ function LaborPreview({ patient, hcode }: { patient: LaborPatient; hcode: string
             value={v?.sbp != null && v?.dbp != null ? `${v.sbp}/${v.dbp}` : '—'}
             alarm={bpAlarm}
             warn={bpWarn}
-            sub={bpAlarm ? '↑↑ สูงรุนแรง' : bpWarn ? '↑ เฝ้าระวัง' : 'ปกติ'}
+            sub={
+              v?.sbp != null && v?.dbp != null
+                ? bpAlarm
+                  ? '↑↑ สูงรุนแรง'
+                  : bpWarn
+                    ? '↑ เฝ้าระวัง'
+                    : 'ปกติ'
+                : 'ไม่มีข้อมูล'
+            }
           />
           <Sig
             label="ชีพจรแม่ (MHR)"
@@ -701,11 +709,12 @@ function LaborPreview({ patient, hcode }: { patient: LaborPatient; hcode: string
             value={v?.fetal_hr ?? '—'}
             unit="bpm"
             alarm={fhrAlarm}
-            sub={fhrAlarm ? (fhr! > 160 ? '↑ เร็ว' : '↓ ช้า') : 'ปกติ'}
+            sub={fhr != null ? (fhrAlarm ? (fhr > 160 ? '↑ เร็ว' : '↓ ช้า') : 'ปกติ') : 'ไม่มีข้อมูล'}
           />
           <Sig
             label="CPD"
-            value={patient.cpd_score != null ? `${patient.cpd_score}%` : '—'}
+            value={patient.cpd_score != null ? String(patient.cpd_score) : '—'}
+            unit={patient.cpd_score != null ? `/ ${CPD_MAX_SCORE}` : undefined}
             sub={cpdRiskLabelTh(patient.cpd_risk_level)}
             alarm={tier === 'high'}
             warn={tier === 'medium'}

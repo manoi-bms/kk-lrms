@@ -71,7 +71,8 @@ export type AncLabResultReading = Pick<
 const BARE_NUMBER = /^\d+(?:[.,]\d+)?\s*%?$/;
 // 1,200 is one thousand two hundred, while a decimal comma (36,5) is one digit.
 const THOUSANDS_SEPARATED = /^\d{1,3},\d{3}$/;
-const BLOOD_GROUP = /^(?:group\s+)?(ab|a|b|o)\s*(?:rh)?\s*([+-])?$/i;
+const BLOOD_GROUP =
+  /^(?:group\s+)?(ab|a|b|o)(?:\s*(?:rh(?:\s*\.?\s*\(d\))?)?\s*(positive|pos|\(\+\)|\+|บวก|negative|neg|\(-\)|-|ลบ))?$/i;
 
 function normaliseName(name: string | null): string {
   if (!name) return '';
@@ -141,9 +142,22 @@ function readValue(shape: AncLabResultShape, value: string): AncLabResultReading
     case 'blood_group': {
       const match = BLOOD_GROUP.exec(value);
       if (!match) return null;
+      const abo = match[1].toUpperCase();
+      const rawRh = match[2]?.toLowerCase();
+      let sign = '';
+      if (rawRh) {
+        sign =
+          rawRh === '+' ||
+          rawRh === '(+)' ||
+          rawRh === 'pos' ||
+          rawRh === 'positive' ||
+          rawRh === 'บวก'
+            ? '+'
+            : '-';
+      }
       return {
         numericValue: null,
-        normalizedValue: `${match[1].toUpperCase()}${match[2] ?? ''}`,
+        normalizedValue: `${abo}${sign}`,
         interpretation: null,
       };
     }

@@ -213,3 +213,150 @@ rules:
       ref: "7.5-14"
       choice: "non-reassuring (but not sinusoidal) fetal tracing is URGENT, one rank below SINUSOIDAL's EMERGENCY"
       approved: false
+
+  - id: EA-PULSE-LOW-EMERGENCY
+    purpose: EMERGENCY_ACUITY
+    controllingSourceId: SRC-WHO-EMERGENCY-VAGINAL-BLEEDING
+    supportingSourceIds: []
+    emergencyAcuity: EMERGENCY
+    logic:
+      anyOf:
+        - { field: maternalPulseBpm, operator: "<", value: 50 }
+    clinicalDecision:
+      ref: "P0-6"
+      choice: "maternal pulse < 50 bpm (including 0 / cardiac arrest) is peri-arrest EMERGENCY"
+      approved: false
+
+  - id: EA-BP-HYPOTENSION-EMERGENCY
+    purpose: EMERGENCY_ACUITY
+    controllingSourceId: SRC-WHO-EMERGENCY-VAGINAL-BLEEDING
+    supportingSourceIds: []
+    emergencyAcuity: EMERGENCY
+    logic:
+      anyOf:
+        - { field: systolicBp, operator: "<", value: 80 }
+    clinicalDecision:
+      ref: "P0-6"
+      choice: "profound maternal hypotension (SBP < 80 mmHg) is shock-level EMERGENCY even if shockSignsPresent is false"
+      approved: false
+
+  - id: EA-BP-HYPOTENSION-URGENT
+    purpose: EMERGENCY_ACUITY
+    controllingSourceId: SRC-WHO-EMERGENCY-VAGINAL-BLEEDING
+    supportingSourceIds: []
+    emergencyAcuity: URGENT
+    logic:
+      anyOf:
+        - { field: systolicBp, operator: "<", value: 90 }
+    clinicalDecision:
+      ref: "P0-6"
+      choice: "maternal hypotension (SBP < 90 mmHg) requires prompt clinical evaluation (URGENT)"
+      approved: false
+
+  - id: EA-BP-SEVERE-HTN-URGENT
+    purpose: EMERGENCY_ACUITY
+    controllingSourceId: SRC-ACOG-DISTRICT-IV-HTN
+    supportingSourceIds: [SRC-NICE-NG133]
+    emergencyAcuity: URGENT
+    logic:
+      anyOf:
+        - { field: systolicBp, operator: ">=", value: 160 }
+        - { field: diastolicBp, operator: ">=", value: 110 }
+    clinicalDecision:
+      ref: "P0-6"
+      choice: "severe obstetric hypertension (SBP >= 160 or DBP >= 110 mmHg) requires urgent antihypertensive therapy within 30-60 min and must never evaluate to STABLE"
+      approved: false
+
+  - id: EA-PULMONARY-EDEMA-EMERGENCY
+    purpose: EMERGENCY_ACUITY
+    controllingSourceId: SRC-ACOG-PREECLAMPSIA-FAQ
+    supportingSourceIds: [SRC-ACOG-DISTRICT-IV-HTN]
+    emergencyAcuity: EMERGENCY
+    logic:
+      anyOf:
+        - { field: pulmonaryEdema, operator: "==", value: true }
+    clinicalDecision:
+      ref: "P0-6"
+      choice: "acute pulmonary edema in pregnancy is immediately life-threatening respiratory failure (EMERGENCY)"
+      approved: false
+
+  - id: EA-FHR-EXTREME-EMERGENCY
+    purpose: EMERGENCY_ACUITY
+    controllingSourceId: SRC-WHO-EMERGENCY-VAGINAL-BLEEDING
+    supportingSourceIds: []
+    emergencyAcuity: EMERGENCY
+    logic:
+      anyOf:
+        - { field: fetalHeartRateBpm, operator: "<", value: 100 }
+        - { field: fetalHeartRateBpm, operator: ">", value: 180 }
+    clinicalDecision:
+      ref: "P0-6"
+      choice: "severe fetal bradycardia (< 100 bpm) or tachycardia (> 180 bpm) on intermittent Doppler/Pinard is EMERGENCY even when CTG tracing is unavailable"
+      approved: false
+
+  - id: EA-FHR-ABNORMAL-URGENT
+    purpose: EMERGENCY_ACUITY
+    controllingSourceId: SRC-WHO-EMERGENCY-VAGINAL-BLEEDING
+    supportingSourceIds: []
+    emergencyAcuity: URGENT
+    logic:
+      anyOf:
+        - { field: fetalHeartRateBpm, operator: "<", value: 110 }
+        - { field: fetalHeartRateBpm, operator: ">", value: 160 }
+    clinicalDecision:
+      ref: "P0-6"
+      choice: "abnormal fetal heart rate outside 110-160 bpm on Doppler/Pinard is URGENT"
+      approved: false
+
+  - id: EA-RR-EXTREME-EMERGENCY
+    purpose: EMERGENCY_ACUITY
+    controllingSourceId: SRC-WHO-EMERGENCY-VAGINAL-BLEEDING
+    supportingSourceIds: []
+    emergencyAcuity: EMERGENCY
+    logic:
+      anyOf:
+        - { field: respiratoryRatePerMin, operator: ">=", value: 30 }
+        - { field: respiratoryRatePerMin, operator: "<", value: 10 }
+    clinicalDecision:
+      ref: "P0-6"
+      choice: "extreme maternal respiratory rate (>= 30 or < 10 /min, MEOWS red trigger) is EMERGENCY"
+      approved: false
+
+  - id: EA-BLEEDING-VOLUME-EMERGENCY
+    purpose: EMERGENCY_ACUITY
+    controllingSourceId: SRC-WHO-EMERGENCY-VAGINAL-BLEEDING
+    supportingSourceIds: [SRC-ACOG-BLEEDING-FAQ]
+    emergencyAcuity: EMERGENCY
+    logic:
+      anyOf:
+        - { field: estimatedBleedingMl, operator: ">=", value: 1000 }
+    clinicalDecision:
+      ref: "P0-6"
+      choice: "estimated blood loss >= 1000 mL is severe obstetric hemorrhage (EMERGENCY) regardless of bleedingRate label"
+      approved: false
+
+  - id: EA-CONSCIOUSNESS-VOICE-URGENT
+    purpose: EMERGENCY_ACUITY
+    controllingSourceId: SRC-WHO-EMERGENCY-VAGINAL-BLEEDING
+    supportingSourceIds: []
+    emergencyAcuity: URGENT
+    logic:
+      anyOf:
+        - { field: consciousness, operator: "==", value: "VOICE" }
+    clinicalDecision:
+      ref: "T1-VOICE-MODERATE-STABLE"
+      choice: "provisional fail-safe escalation: obtunded patient responding only to VOICE (AVPU < ALERT) is URGENT, never STABLE, pending Phase 0 clinical sign-off"
+      approved: false
+
+  - id: EA-BLEEDING-MODERATE-URGENT
+    purpose: EMERGENCY_ACUITY
+    controllingSourceId: SRC-WHO-EMERGENCY-VAGINAL-BLEEDING
+    supportingSourceIds: [SRC-ACOG-BLEEDING-FAQ]
+    emergencyAcuity: URGENT
+    logic:
+      anyOf:
+        - { field: bleedingRate, operator: "==", value: "MODERATE" }
+    clinicalDecision:
+      ref: "T1-VOICE-MODERATE-STABLE"
+      choice: "provisional fail-safe escalation: active MODERATE vaginal bleeding in pregnancy is URGENT, never STABLE, pending Phase 0 clinical sign-off"
+      approved: false

@@ -48,6 +48,13 @@ export const ANC_ABSENT_CLOSE_GRACE_DAYS = 7;
  */
 export const ANC_ABSENT_CLOSED_REASON = 'hosxp_anc_absent';
 
+/**
+ * maternal_journeys.closed_reason for a stillbirth-only delivery
+ * (child_count = 0, dead_child_count > 0) — still counted in monthly
+ * delivered totals, but never counted as a normal live birth.
+ */
+export const STILLBIRTH_CLOSED_REASON = 'stillbirth';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**

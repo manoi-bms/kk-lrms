@@ -7,6 +7,7 @@ import { isValidThaiCidChecksum } from '@/lib/cid';
 import { createHash, randomUUID } from 'crypto';
 import { logger } from '@/lib/logger';
 import { normalizeHosxpDate, isPlausibleEventDate } from '@/lib/hosxp-date';
+import { STILLBIRTH_CLOSED_REASON } from '@/config/anc-freshness';
 import { transitionToDelivered } from '@/services/journey';
 import { CooperativeYielder } from '@/lib/event-loop';
 
@@ -585,7 +586,9 @@ export async function syncNewbornsFromPregnancyRows(
         result.upserted += 1;
       }
       if (live > 0) journeysWithNewborns.add(journeyId);
-      await transitionToDelivered(db, journeyId);
+      await transitionToDelivered(db, journeyId, {
+        closedReason: live === 0 && dead > 0 ? STILLBIRTH_CLOSED_REASON : null,
+      });
       result.journeys += 1;
     } catch (e) {
       result.failedAns += 1;

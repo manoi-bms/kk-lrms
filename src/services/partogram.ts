@@ -202,28 +202,55 @@ function analyzeFhr(obs: PartographObservationDto[]): CdssAlertDto[] {
   }
   return out;
 }
+function isDipstickTwoPlusOrMore(raw: string | null): boolean {
+  if (!raw) return false;
+  const s = raw.trim();
+  return /\+{2,}|(?:^|[^0-9])[2-4]\s*\+|\+\s*[2-4](?:[^0-9]|$)/.test(s);
+}
+
 // Rules 5–9: amniotic fluid (LIQUOR section) + cranial moulding.
-// Pascal: PartographCDSSUnit.pas:228–255.
+// Pascal: PartographCDSSUnit.pas:228–255, extended for Thai HOSxP labels,
+// WHO M1–M3/MSAF codes, amnioticTypeName, and numeric-plus moulding (2+/3+).
 function analyzeLiquorMoulding(obs: PartographObservationDto[]): CdssAlertDto[] {
   const out: CdssAlertDto[] = [];
   for (let i = 0; i < obs.length; i++) {
-    // Liquor: case-insensitive substring match on amnioticFluid.
-    const fluid = (obs[i].amnioticFluid ?? '').toLowerCase();
-    if (fluid.includes('thick')) {
+    // Liquor: inspect both amnioticFluid and amnioticTypeName (case-insensitive).
+    const fluid = `${obs[i].amnioticFluid ?? ''} ${obs[i].amnioticTypeName ?? ''}`
+      .trim()
+      .toLowerCase();
+    const hasNegatedMec = /ไม่(?:มี|พบ)\s*ขี้เทา/.test(fluid);
+    const hasNegatedBlood = /ไม่(?:มี|พบ|ปน)\s*เลือด/.test(fluid);
+    const isThickMec =
+      fluid.includes('thick') ||
+      fluid.includes('ขี้เทาข้น') ||
+      /(?:^|[^a-z0-9])m\s*3(?:\+)?(?:$|[^a-z0-9])/i.test(fluid);
+    const isMeconium =
+      fluid.includes('mec') ||
+      fluid.includes('moder') ||
+      fluid.includes('mild') ||
+      fluid.includes('msaf') ||
+      /(?:^|[^a-z0-9])m\s*[12](?:\+)?(?:$|[^a-z0-9])/i.test(fluid) ||
+      (fluid.includes('ขี้เทา') && !hasNegatedMec);
+    const isBloodStained =
+      fluid.includes('blood') ||
+      fluid.includes('ปนเลือด') ||
+      (fluid.includes('เลือด') && !hasNegatedBlood);
+
+    if (isThickMec) {
       out.push({
         severity: 'CRITICAL',
         section: 'LIQUOR',
         obsIndex: i,
         message: 'น้ำคร่ำขี้เทาข้น',
       });
-    } else if (fluid.includes('mec') || fluid.includes('moder') || fluid.includes('mild')) {
+    } else if (isMeconium) {
       out.push({
         severity: 'ALERT',
         section: 'LIQUOR',
         obsIndex: i,
         message: 'น้ำคร่ำมีขี้เทา',
       });
-    } else if (fluid.includes('blood')) {
+    } else if (isBloodStained) {
       out.push({
         severity: 'ALERT',
         section: 'LIQUOR',
@@ -232,16 +259,16 @@ function analyzeLiquorMoulding(obs: PartographObservationDto[]): CdssAlertDto[] 
       });
     }
 
-    // Moulding: raw substring (Pascal does not lowercase here).
-    const moulding = obs[i].moulding ?? '';
-    if (moulding.includes('+++')) {
+    // Moulding: supports +++, ++, and Thai/WHO numeric-plus forms (3+/+3, 2+/+2).
+    const moulding = (obs[i].moulding ?? '').trim();
+    if (/\+{3,}|(?:^|[^0-9])3\s*\+|\+\s*3(?:[^0-9]|$)/.test(moulding)) {
       out.push({
         severity: 'CRITICAL',
         section: 'MOULDING',
         obsIndex: i,
         message: 'กะโหลกเกยกันรุนแรง (+++)',
       });
-    } else if (moulding.includes('++')) {
+    } else if (/\+{2}|(?:^|[^0-9])2\s*\+|\+\s*2(?:[^0-9]|$)/.test(moulding)) {
       out.push({
         severity: 'ALERT',
         section: 'MOULDING',
@@ -303,22 +330,27 @@ function analyzeCervix(obs: PartographObservationDto[]): CdssAlertDto[] {
     for (let i = firstActiveIdx + 1; i < obs.length; i++) {
       const d = obs[i].cervicalDilationCm;
       if (d === null || d <= 0) continue;
-      // Full dilation is 10 cm — the expectation can never exceed it, so a
-      // fully dilated patient is never "behind" an impossible target.
-      const expected = Math.min(10, anchorDil + hoursBetween(obs[i].observeDatetime, anchorDt));
-      if (d < expected - 4) {
+      // WHO Partograph: Alert line advances 1 cm/h from anchorDil up to 10 cm;
+      // Action line is the same line offset 4 h to the right, also capped at
+      // 10 cm. Computing `rawExpected - 4` BEFORE clamping avoids the >=6 cm
+      // blind spot where clamping expected to 10 pinned actionLine at 6 cm,
+      // while full dilation (10 cm) still satisfies `10 < 10 === false`.
+      const rawExpected = anchorDil + hoursBetween(obs[i].observeDatetime, anchorDt);
+      const alertLineCm = Math.min(10, rawExpected);
+      const actionLineCm = Math.min(10, rawExpected - 4);
+      if (d < actionLineCm) {
         out.push({
           severity: 'CRITICAL',
           section: 'CERVIX',
           obsIndex: i,
-          message: `ปากมดลูก ${fmt1(d)} ซม. เลย Action line (คาด ${fmt1(expected)}+)`,
+          message: `ปากมดลูก ${fmt1(d)} ซม. เลย Action line (คาด ${fmt1(alertLineCm)}+)`,
         });
-      } else if (d < expected) {
+      } else if (d < alertLineCm) {
         out.push({
           severity: 'ALERT',
           section: 'CERVIX',
           obsIndex: i,
-          message: `ปากมดลูก ${fmt1(d)} ซม. เลย Alert line (คาด ${fmt1(expected)})`,
+          message: `ปากมดลูก ${fmt1(d)} ซม. เลย Alert line (คาด ${fmt1(alertLineCm)})`,
         });
       }
     }
@@ -385,20 +417,42 @@ function analyzeCervix(obs: PartographObservationDto[]): CdssAlertDto[] {
     }
   }
 
-  // Rule 14 — Active-phase arrest: last two obs both >=5 cm, |Δ|<0.5, span >2 h.
-  if (obs.length >= 2) {
-    const i = obs.length - 1;
-    const cur = obs[i].cervicalDilationCm;
-    const prev = obs[i - 1].cervicalDilationCm;
-    if (cur !== null && prev !== null && cur >= 5 && prev >= 5 && Math.abs(cur - prev) < 0.5) {
-      const spanH = hoursBetween(obs[i].observeDatetime, obs[i - 1].observeDatetime);
-      if (spanH > 2) {
-        out.push({
-          severity: 'CRITICAL',
-          section: 'CERVIX',
-          obsIndex: i,
-          message: `Labour arrest: ไม่มีความก้าวหน้า ${fmt1(spanH)} ชม. ในระยะ active`,
-        });
+  // Rule 14 — Active-phase arrest: filter to actual PV rows (cervicalDilationCm
+  // > 0) so intervening FHR/vital rows never mask arrest, and walk backwards
+  // across contiguous stalled PVs (all >= 5 cm, |Δ| < 0.5 cm) so frequent
+  // 1–2 h PVs showing zero progress across > 2 h total still trigger CRITICAL.
+  const pvIndices: number[] = [];
+  for (let k = 0; k < obs.length; k++) {
+    const d = obs[k].cervicalDilationCm;
+    if (d !== null && d > 0) pvIndices.push(k);
+  }
+  if (pvIndices.length >= 2) {
+    const lastIdx = pvIndices[pvIndices.length - 1];
+    const cur = obs[lastIdx].cervicalDilationCm!;
+    if (cur >= 5) {
+      let earliestStallIdx = lastIdx;
+      for (let p = pvIndices.length - 2; p >= 0; p--) {
+        const idx = pvIndices[p];
+        const d = obs[idx].cervicalDilationCm!;
+        if (d >= 5 && Math.abs(cur - d) < 0.5) {
+          earliestStallIdx = idx;
+        } else {
+          break;
+        }
+      }
+      if (earliestStallIdx !== lastIdx) {
+        const spanH = hoursBetween(
+          obs[lastIdx].observeDatetime,
+          obs[earliestStallIdx].observeDatetime,
+        );
+        if (spanH > 2) {
+          out.push({
+            severity: 'CRITICAL',
+            section: 'CERVIX',
+            obsIndex: lastIdx,
+            message: `Labour arrest: ไม่มีความก้าวหน้า ${fmt1(spanH)} ชม. ในระยะ active`,
+          });
+        }
       }
     }
   }
@@ -573,16 +627,13 @@ function analyzeMaternal(obs: PartographObservationDto[]): CdssAlertDto[] {
   }
   return out;
 }
-// Rules 29–31: urinalysis. Pascal `Pos('++', X) > 0` matches the literal
-// substring "++" — a single "+" never matches; "+++" matches via substring.
+// Rules 29–31: urinalysis. Matches both plus-repeat ("++", "+++") and Thai
+// lab numeric-plus ("2+", "3+", "4+", "+2", "+3", "+4") dipstick grades.
 // Pascal: PartographCDSSUnit.pas:453–470.
 function analyzeUrine(obs: PartographObservationDto[]): CdssAlertDto[] {
   const out: CdssAlertDto[] = [];
   for (let i = 0; i < obs.length; i++) {
-    const protein = obs[i].urineProtein ?? '';
-    const acetone = obs[i].urineAcetone ?? '';
-    const glucose = obs[i].urineGlucose ?? '';
-    if (protein.includes('++')) {
+    if (isDipstickTwoPlusOrMore(obs[i].urineProtein)) {
       out.push({
         severity: 'ALERT',
         section: 'URINE',
@@ -590,7 +641,7 @@ function analyzeUrine(obs: PartographObservationDto[]): CdssAlertDto[] {
         message: 'โปรตีนในปัสสาวะสูง - ระวัง pre-eclampsia',
       });
     }
-    if (acetone.includes('++')) {
+    if (isDipstickTwoPlusOrMore(obs[i].urineAcetone)) {
       out.push({
         severity: 'ALERT',
         section: 'URINE',
@@ -598,7 +649,7 @@ function analyzeUrine(obs: PartographObservationDto[]): CdssAlertDto[] {
         message: 'คีโตนในปัสสาวะ - อาจมีภาวะขาดน้ำ',
       });
     }
-    if (glucose.includes('++')) {
+    if (isDipstickTwoPlusOrMore(obs[i].urineGlucose)) {
       out.push({
         severity: 'ALERT',
         section: 'URINE',

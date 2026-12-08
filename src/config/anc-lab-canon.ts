@@ -84,7 +84,7 @@ export interface AncLabTestDefinition {
 const QUALITATIVE: AncLabResultShape = { kind: 'qualitative' };
 
 const RH_POSITIVE: QualitativeResultForm = {
-  pattern: /^((rh\s*)?(pos|positive|post)|\+)$/i,
+  pattern: /^(?:(?:rh(?:\s*\.?\s*\(d\))?|d)\s*)?(?:pos|positive|post|\+|\(\+\)|บวก)$/i,
   interpretation: 'positive',
 };
 
@@ -94,7 +94,10 @@ const RH_POSITIVE: QualitativeResultForm = {
  * as Rh-negative. A bare dash is not a sign either: it often means not done.
  */
 const RH_RESULT_FORMS: readonly QualitativeResultForm[] = [
-  { pattern: /^(rh\s*)?(neg|negative)$/i, interpretation: 'negative' },
+  {
+    pattern: /^(?:(?:rh(?:\s*\.?\s*\(d\))?|d)\s*(?:neg|negative|-|\(-\)|ลบ)|neg|negative|\(-\)|ลบ)$/i,
+    interpretation: 'negative',
+  },
   RH_POSITIVE,
 ];
 
@@ -104,7 +107,10 @@ const RH_RESULT_FORMS: readonly QualitativeResultForm[] = [
  * reports Rh neg on 0.4%, so there the bare word means nothing was abnormal.
  */
 const RH_ANC_FORM_RESULT_FORMS: readonly QualitativeResultForm[] = [
-  { pattern: /^rh\s*(neg|negative)$/i, interpretation: 'negative' },
+  {
+    pattern: /^(?:rh(?:\s*\.?\s*\(d\))?|d)\s*(?:neg|negative|-|\(-\)|ลบ)$/i,
+    interpretation: 'negative',
+  },
   { pattern: /^(neg|negative)$/i, interpretation: 'unknown', note: ANC_LAB_RH_FORM_WORD_NOTE },
   RH_POSITIVE,
 ];
@@ -312,12 +318,15 @@ export const QUALITATIVE_RESULT_FORMS: readonly QualitativeResultForm[] = [
   // Negative forms first, so Non-reactive and ไม่พบ can never read as positive.
   { pattern: /^(neg|negative|nr|n|ne|ปกติ|ไม่พบ)$/i, interpretation: 'negative' },
   { pattern: /^neg\b/i, interpretation: 'negative' },
+  { pattern: /^negative(?:\s*[:(]|\s+[^?])/i, interpretation: 'negative' },
   { pattern: /^non[- ]?react/i, interpretation: 'negative' },
-  // Weak: neither a clear positive nor a negative.
-  { pattern: /^w\+$/i, interpretation: 'abnormal' },
+  // Weak: neither a clear positive nor a negative, but clinically actionable.
+  { pattern: /^(?:w\+|wr|weak(?:ly)?\s+reactive(?:\s*[:(]|\s+[^?]|$))$/i, interpretation: 'abnormal' },
+  { pattern: /^weak(?:ly)?\s+reactive(?:\s*[:(]|\s+[^?])/i, interpretation: 'abnormal' },
   { pattern: /^(pos|positive|possitive|reactive|r|พบ)$/i, interpretation: 'positive' },
   { pattern: /^pos\b/i, interpretation: 'positive' }, // Pos 1:8
-  { pattern: /^\d?\+{1,4}$/, interpretation: 'positive' }, // +, ++, 2+, 3+
+  { pattern: /^(?:positive|possitive|reactive)(?:\s*[:(]|\s+[^?])/i, interpretation: 'positive' }, // Reactive 1:8, Positive (S/CO ...)
+  { pattern: /^(?:[1-4]?\+{1,4}|\+[1-4])$/, interpretation: 'positive' }, // +, ++, 2+, 3+, +2, +3
   { pattern: /^ผิดปกติ$/, interpretation: 'abnormal' },
 ];
 

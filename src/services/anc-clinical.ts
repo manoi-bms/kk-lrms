@@ -202,10 +202,13 @@ export function overdueInvestigations(input: OverdueInvestigationInput): Overdue
       severity: 'high',
     });
   }
-  // Thalassemia screening — once per woman. If any of the three fields is
-  // still null by GA 16, flag it.
-  const thalassemiaDone =
-    input.mcvFl != null || input.dcipResult != null || input.hbEResult != null;
+  // Thalassemia screening (RTCOG / Khon Kaen MOPH) — requires BOTH MCV/OF
+  // AND DCIP (or HbE/Hb typing), because HbE carriers (~40-50% in Northeast
+  // Thailand) frequently have a normal MCV.
+  const hasDcipOrHbE =
+    (Boolean(input.dcipResult) && input.dcipResult !== 'PENDING') ||
+    (Boolean(input.hbEResult) && input.hbEResult !== 'PENDING');
+  const thalassemiaDone = input.mcvFl != null && hasDcipOrHbE;
   if (ga > 16 && !thalassemiaDone) {
     overdue.push({
       key: 'thalassemia',

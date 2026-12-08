@@ -1,7 +1,7 @@
 // Guards src/config/maternal-screen-rules.ts against silent drift from the
 // Phase 0 clinical fixtures it mirrors:
 //   - docs/clinical/maternal-screen-rules-v1.yaml   (19 LOCAL_PDF_TIER rules)
-//   - docs/clinical/maternal-screen-acuity-v1.yaml  (7 EMERGENCY_ACUITY rules)
+//   - docs/clinical/maternal-screen-acuity-v1.yaml  (18 EMERGENCY_ACUITY rules)
 //
 // The YAML files are parsed with small, targeted regexes rather than a full
 // YAML parser (no `js-yaml` in package.json dependencies/devDependencies —
@@ -110,9 +110,9 @@ const baseInput: MaternalScreenInput = {
 };
 
 describe('maternal-screen-rules config', () => {
-  it('fixture sanity: YAML has 19 local-tier rules and 7 acuity rules', () => {
+  it('fixture sanity: YAML has 19 local-tier rules and 18 acuity rules', () => {
     expect(yamlLocalTierRuleIds).toHaveLength(19);
-    expect(yamlAcuityRuleIds).toHaveLength(7);
+    expect(yamlAcuityRuleIds).toHaveLength(18);
   });
 
   it('rule-ID set exactly matches the union of both YAML fixtures (no drift)', () => {
@@ -268,13 +268,13 @@ describe('maternal-screen-rules config', () => {
     });
   });
 
-  it('rule count matches the documented 19 local-tier + 7 acuity total', () => {
-    expect(MATERNAL_SCREEN_RULES).toHaveLength(26);
+  it('rule count matches the documented 19 local-tier + 18 acuity total', () => {
+    expect(MATERNAL_SCREEN_RULES).toHaveLength(37);
     expect(
       MATERNAL_SCREEN_RULES.filter((r: MaternalScreenRule) => r.purpose === 'LOCAL_PDF_TIER'),
     ).toHaveLength(19);
     expect(
       MATERNAL_SCREEN_RULES.filter((r: MaternalScreenRule) => r.purpose === 'EMERGENCY_ACUITY'),
-    ).toHaveLength(7);
+    ).toHaveLength(18);
   });
 });

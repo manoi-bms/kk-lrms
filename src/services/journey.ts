@@ -202,17 +202,32 @@ export async function reopenReconciledJourney(
   return rows.length > 0;
 }
 
-export async function transitionToDelivered(db: DatabaseAdapter, journeyId: string): Promise<void> {
+export async function transitionToDelivered(
+  db: DatabaseAdapter,
+  journeyId: string,
+  options?: { closedReason?: string | null },
+): Promise<void> {
   const now = new Date().toISOString();
+  const closedReason = options?.closedReason ?? null;
   // Idempotent: the newborn sync calls this on every birth attach (including
   // backfilled historical births). Re-stamping stage_changed_at on an
   // already-DELIVERED journey pushed months-old deliveries into the
   // "delivered this month" dashboard KPI.
   await db.execute(
-    `UPDATE maternal_journeys SET care_stage = ?, stage_changed_at = ?, updated_at = ?
+    `UPDATE maternal_journeys
+        SET care_stage = ?, closed_reason = COALESCE(?, closed_reason), stage_changed_at = ?, updated_at = ?
       WHERE id = ? AND care_stage <> ?`,
-    [CareStage.DELIVERED, now, now, journeyId, CareStage.DELIVERED],
+    [CareStage.DELIVERED, closedReason, now, now, journeyId, CareStage.DELIVERED],
   );
+  // If already DELIVERED with no closed_reason (e.g. closed prior to fallback),
+  // stamp the stillbirth closed_reason without altering stage_changed_at.
+  if (closedReason !== null) {
+    await db.execute(
+      `UPDATE maternal_journeys SET closed_reason = ?, updated_at = ?
+        WHERE id = ? AND care_stage = ? AND closed_reason IS NULL`,
+      [closedReason, now, journeyId, CareStage.DELIVERED],
+    );
+  }
 }
 
 export interface JourneyFilter {

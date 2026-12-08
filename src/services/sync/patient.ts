@@ -95,12 +95,14 @@ export async function upsertCachedPatients(
       [hospitalId, p.an],
     );
 
-    // Compute weight_diff_kg server-side when sender supplied both anchors but
-    // not the diff itself. Sender-supplied diff still wins (it may include
-    // trimester-specific corrections we don't replicate here).
+    // Compute weight_diff_kg server-side when sender supplied both positive
+    // anchors (guarding against HOSxP 0 sentinels) but not the diff itself.
     const weightDiffKg =
       p.weightDiffKg ??
-      (p.weightKg != null && p.prePregnancyWeightKg != null
+      (p.weightKg != null &&
+      p.prePregnancyWeightKg != null &&
+      p.weightKg > 0 &&
+      p.prePregnancyWeightKg > 0
         ? Number((p.weightKg - p.prePregnancyWeightKg).toFixed(2))
         : null);
 

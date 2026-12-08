@@ -23,6 +23,7 @@ const LABOR_STATUS_LABELS: Record<string, string> = {
   ACTIVE: 'คลอดอยู่',
   DELIVERED: 'คลอดแล้ว',
   TRANSFERRED: 'ส่งต่อแล้ว',
+  DISCHARGED: 'จำหน่ายแล้ว',
 };
 
 export function StickyPatientHeader({

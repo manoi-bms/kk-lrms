@@ -67,6 +67,13 @@ function CpdTile({ score, riskLevel }: { score: number; riskLevel: RiskLevel }) 
   );
 }
 
+const LABOR_STATUS_META: Record<string, { label: string; pillClass: string; dotClass: string }> = {
+  ACTIVE: { label: 'คลอดอยู่', pillClass: 'bg-ok-tint text-ok-text', dotClass: 'bg-ok' },
+  DELIVERED: { label: 'คลอดแล้ว', pillClass: 'bg-white/10 text-white', dotClass: 'bg-white/60' },
+  TRANSFERRED: { label: 'ส่งต่อแล้ว', pillClass: 'bg-warn-tint text-warn-text', dotClass: 'bg-warn' },
+  DISCHARGED: { label: 'จำหน่ายแล้ว', pillClass: 'bg-white/10 text-white', dotClass: 'bg-white/60' },
+};
+
 export function PatientHeader({
   hn,
   an,
@@ -83,7 +90,11 @@ export function PatientHeader({
   const preWeight = showWeight ? weightKg - weightDiffKg : null;
   const weightTone: WeightTone =
     weightDiffKg != null ? (WEIGHT_TONE_BY_POINTS[CPD_FACTOR_WEIGHTS.weightDiffKg.evaluate(weightDiffKg)] ?? 'ok') : 'ok';
-  const active = laborStatus === 'ACTIVE';
+  const statusMeta = LABOR_STATUS_META[laborStatus] ?? {
+    label: laborStatus,
+    pillClass: 'bg-white/10 text-white',
+    dotClass: 'bg-white/60',
+  };
 
   return (
     <div data-testid="patient-header" className="bg-brand-strong px-4 py-4 text-white md:px-6">
@@ -94,11 +105,11 @@ export function PatientHeader({
             <span
               className={cn(
                 'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-label',
-                active ? 'bg-ok-tint text-ok-text' : 'bg-white/10 text-white',
+                statusMeta.pillClass,
               )}
             >
-              <span aria-hidden="true" className={cn('h-2 w-2 rounded-full', active ? 'bg-ok' : 'bg-white/60')} />
-              {active ? 'คลอดอยู่' : 'คลอดแล้ว'}
+              <span aria-hidden="true" className={cn('h-2 w-2 rounded-full', statusMeta.dotClass)} />
+              {statusMeta.label}
             </span>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">

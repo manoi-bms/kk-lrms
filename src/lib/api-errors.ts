@@ -91,6 +91,18 @@ export const ApiErrors = {
     message: 'action ไม่ถูกต้อง ต้องเป็น update หรือ delete',
     suggestedAction: 'แก้ไขค่า action ให้ตรงตามที่กำหนดแล้วส่งใหม่',
   },
+  INVALID_REFERRAL_DESTINATION: {
+    error: 'Invalid referral destination',
+    code: 'INVALID_REFERRAL_DESTINATION',
+    message: 'โรงพยาบาลปลายทางต้องไม่ซ้ำกับโรงพยาบาลต้นทาง',
+    suggestedAction: 'ตรวจสอบ toHospitalCode ให้เป็นรหัสโรงพยาบาลรับส่งต่อที่ถูกต้อง',
+  },
+  INVALID_STATUS_TRANSITION: {
+    error: 'Invalid referral status transition',
+    code: 'INVALID_STATUS_TRANSITION',
+    message: 'ไม่สามารถเปลี่ยนสถานะใบส่งต่อที่ปิดแล้ว (REJECTED หรือ ARRIVED) ได้',
+    suggestedAction: 'สร้างใบส่งต่อใหม่หากต้องการส่งต่ออีกครั้ง',
+  },
   INTERNAL_ERROR: {
     error: 'Internal server error',
     code: 'INTERNAL_ERROR',
