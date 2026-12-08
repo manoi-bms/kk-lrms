@@ -33,10 +33,11 @@ export function useHosxpBrowserSync() {
   // instead of a dead server-side "scheduled · 0/0 cycles". Preserve the raw
   // onboarding state reference before any browser poll activity occurs.
   const hasLivePollActivity =
-    pollState.isRunning ||
-    (pollState.cycleCount ?? 0) > 0 ||
-    Boolean(pollState.lastError) ||
-    Boolean(pollState.permanentlyBlocked);
+    rawSyncState?.ran !== false &&
+    (pollState.isRunning ||
+      (pollState.cycleCount ?? 0) > 0 ||
+      Boolean(pollState.lastError) ||
+      Boolean(pollState.permanentlyBlocked));
 
   const hosxpSyncState: OnboardHosxpSyncState | null = hasLivePollActivity
     ? {

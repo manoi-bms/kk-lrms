@@ -36,10 +36,19 @@ const FACTOR_PLAUSIBILITY_BOUNDS: Readonly<
   hematocritPct: { min: HCT_PCT_PLAUSIBLE_MIN, max: HCT_PCT_PLAUSIBLE_MAX },
 };
 
-function isPlausibleFactorValue(key: keyof CpdFactors, value: unknown): value is number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+function normalizePlausibleFactor(key: keyof CpdFactors, value: unknown): number | null {
+  if (value === undefined || value === null || value === '') return null;
+  // PGlite/Postgres drivers can return DECIMAL columns (e.g. hematocrit_pct,
+  // height_cm, weight_diff_kg) as numeric strings like "28.00".
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : Number.NaN;
+  if (!Number.isFinite(num)) return null;
   const { min, max } = FACTOR_PLAUSIBILITY_BOUNDS[key];
-  return value >= min && value <= max;
+  return num >= min && num <= max ? num : null;
 }
 
 export interface CpdScoreResult {
@@ -51,7 +60,7 @@ export interface CpdScoreResult {
 }
 
 export function handleMissingFactors(factors: Partial<CpdFactors>): string[] {
-  return ALL_FACTOR_KEYS.filter((key) => !isPlausibleFactorValue(key, factors[key]));
+  return ALL_FACTOR_KEYS.filter((key) => normalizePlausibleFactor(key, factors[key]) === null);
 }
 
 export function calculateCpdScore(factors: Partial<CpdFactors>): CpdScoreResult {
@@ -60,8 +69,8 @@ export function calculateCpdScore(factors: Partial<CpdFactors>): CpdScoreResult 
   let totalScore = 0;
 
   for (const key of ALL_FACTOR_KEYS) {
-    const value = factors[key];
-    if (isPlausibleFactorValue(key, value)) {
+    const value = normalizePlausibleFactor(key, factors[key]);
+    if (value !== null) {
       const weight = CPD_FACTOR_WEIGHTS[key];
       const factorScore = weight.evaluate(value);
       factorScores[key] = factorScore;

@@ -115,8 +115,8 @@ describe('HospitalTable', () => {
 
   it('shows total count for each hospital', () => {
     render(<HospitalTable hospitals={sampleHospitals} />);
-    expect(screen.getByText(/^10/)).toBeTruthy(); // "10 act"
-    expect(screen.getByText(/^3/)).toBeTruthy();
+    expect(screen.getByTitle('ผู้คลอดในห้องคลอด 10 ราย')).toHaveTextContent('10');
+    expect(screen.getByTitle('ผู้คลอดในห้องคลอด 3 ราย')).toHaveTextContent('3');
   });
 
   it('labels the labour count in Thai', () => {

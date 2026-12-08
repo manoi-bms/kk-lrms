@@ -60,8 +60,15 @@ describe('registry-only referral destinations', () => {
   });
 
   it('uses the same destination resolution for browser referrals', async () => {
-    // The webhook supplies the existing maternal journey required by browser sync.
-    expect((await POST(request('99902', 'SEED-JOURNEY'))).status).toBe(200);
+    // Seed a distinct hospital so the webhook can create an existing maternal
+    // journey (self-referrals to the same hospital are rejected).
+    const now = new Date().toISOString();
+    await db.execute(
+      `INSERT INTO hospitals (id, hcode, name, level, is_active, connection_status, created_at, updated_at)
+       VALUES ('other', '99903', 'Test other', 'M2', true, 'ONLINE', ?, ?)`,
+      [now, now],
+    );
+    expect((await POST(request('99903', 'SEED-JOURNEY'))).status).toBe(200);
     const result = await processBrowserReferouts(db, 'origin', [{
       refer_number: 'BROWSER-REGISTRY', refer_date: new Date().toISOString().slice(0, 10),
       refer_hospcode: '13777', hn: 'SYNTHETIC-1', cid: '1100500090006',

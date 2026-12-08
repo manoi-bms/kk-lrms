@@ -761,6 +761,8 @@ describe('webhook.ts gated maternal_screen_state_changed broadcast (Task 8)', ()
     const NEWER_ASSESSED_AT = '2026-07-16T08:00:00+07:00';
     await process([
       basePatient({
+        bp_systolic_admit: 118,
+        bp_diastolic_admit: 74,
         maternal_screening: stableScreening({
           source_pk: 'T8-SCR-NEWER-STABLE',
           assessed_at: NEWER_ASSESSED_AT, // NEWER than 06:30 — becomes latest

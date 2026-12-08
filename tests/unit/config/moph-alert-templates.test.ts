@@ -53,7 +53,7 @@ describe('buildAlertFlex', () => {
     expect(json).toContain(HOSP);
   });
 
-  it('full detail still carries the case reference (unchanged behaviour)', () => {
+  it('full detail carries the case reference while masking any raw 13-digit CID (PDPA)', () => {
     const flex = buildAlertFlex({
       severity: 'high',
       recipientScope: 'hospital_staff',
@@ -61,7 +61,9 @@ describe('buildAlertFlex', () => {
       hospitalName: HOSP,
       caseRef: CID_CASE,
     });
-    expect(JSON.stringify(flex)).toContain(CID_CASE);
+    const json = JSON.stringify(flex);
+    expect(json).toContain('ANC-3XXXXXXXX2121-G2');
+    expect(json).not.toContain('3320500282121');
   });
 
   it('defaults to full when detailLevel is omitted, so existing callers are unaffected', () => {

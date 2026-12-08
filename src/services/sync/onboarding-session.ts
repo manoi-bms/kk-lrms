@@ -164,7 +164,7 @@ export function getOnboardingHosxpSyncStatus(
 
 export function _resetOnboardingHosxpSyncForTesting(): void {
   for (const job of jobs.values()) {
-    clearInterval(job.interval);
+    if (job.interval) clearInterval(job.interval);
   }
   jobs.clear();
 }
@@ -264,7 +264,7 @@ export async function startOnboardingHosxpSync(
   }
 
   if (existing) {
-    clearInterval(existing.interval);
+    if (existing.interval) clearInterval(existing.interval);
     jobs.delete(input.hospitalId);
   }
 
