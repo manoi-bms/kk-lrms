@@ -2,6 +2,7 @@
 
 import type { DatabaseAdapter } from './adapter';
 import type { TableDefinition, FieldDefinition, AbstractFieldType } from './table-definition';
+import { logger } from '@/lib/logger';
 
 // PostgreSQL is the only dialect: PostgresAdapter in production, pglite
 // (a real Postgres engine) in dev/test. The SQLite mapping was removed with
@@ -129,8 +130,17 @@ export class SchemaSync {
       const sql = `CREATE ${uniqueStr}INDEX IF NOT EXISTS ${idx.name} ON ${table.name} (${idx.columns.join(', ')})`;
       try {
         await db.execute(sql);
-      } catch {
-        // Index might already exist — skip
+      } catch (error) {
+        // CREATE INDEX IF NOT EXISTS is already idempotent; any failure here is
+        // a real schema/data problem (e.g. duplicate rows blocking a UNIQUE
+        // index or an invalid column) and must never be silently swallowed.
+        logger.error('schema_sync_index_failed', {
+          table: table.name,
+          index: idx.name,
+          unique: Boolean(idx.unique),
+          error,
+        });
+        throw error;
       }
     }
   }

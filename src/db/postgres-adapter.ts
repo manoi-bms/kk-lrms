@@ -2,6 +2,14 @@
 
 import { Pool, types as pgTypes, type PoolConfig } from 'pg';
 import { DatabaseAdapter, type ColumnInfo } from './adapter';
+import { logger } from '@/lib/logger';
+
+function parsePositiveIntEnv(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
 
 // By default `pg` returns int8/bigint (OID 20) as a string because JS numbers
 // can't safely represent values > 2^53. In this app all IDs are UUIDs and the
@@ -65,10 +73,17 @@ export class PostgresAdapter extends DatabaseAdapter {
     super();
     this.pool = new Pool({
       connectionString,
-      max: poolConfig?.max ?? 10,
+      max: poolConfig?.max ?? parsePositiveIntEnv('DATABASE_POOL_MAX', 30),
       idleTimeoutMillis: poolConfig?.idleTimeoutMillis ?? 30000,
       connectionTimeoutMillis: poolConfig?.connectionTimeoutMillis ?? 5000,
+      statement_timeout:
+        poolConfig?.statement_timeout ?? parsePositiveIntEnv('DATABASE_STATEMENT_TIMEOUT_MS', 15000),
       ...poolConfig,
+    });
+    // Prevent an idle connection reset (PG restart / network blip) from
+    // emitting an unhandled 'error' event and crashing the Node process.
+    this.pool.on('error', (err) => {
+      logger.error('pg_pool_idle_error', { error: err });
     });
   }
 
@@ -113,6 +128,7 @@ export class PostgresAdapter extends DatabaseAdapter {
 
   async transaction<T>(fn: (adapter: DatabaseAdapter) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
+    let releaseErr: Error | undefined;
     try {
       await client.query('BEGIN');
       // Create a transactional adapter that uses this specific client
@@ -121,10 +137,18 @@ export class PostgresAdapter extends DatabaseAdapter {
       await client.query('COMMIT');
       return result;
     } catch (error) {
-      await client.query('ROLLBACK');
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        // Destroy the broken client instead of returning a poisoned connection
+        // to the pool, while preserving the original transaction error.
+        releaseErr =
+          rollbackError instanceof Error ? rollbackError : new Error(String(rollbackError));
+        logger.error('pg_transaction_rollback_failed', { error: releaseErr });
+      }
       throw error;
     } finally {
-      client.release();
+      client.release(releaseErr);
     }
   }
 

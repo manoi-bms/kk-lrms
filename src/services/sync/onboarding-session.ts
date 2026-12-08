@@ -11,7 +11,7 @@ export interface OnboardingHosxpSyncStep extends PollHospitalStep {
 }
 
 interface OnboardingSyncJob {
-  interval: ReturnType<typeof setInterval>;
+  interval: ReturnType<typeof setInterval> | null;
   startedAt: number;
   lastRunAt: number | null;
   lastSuccessAt: number | null;
@@ -113,7 +113,7 @@ function fingerprint(input: StartOnboardingHosxpSyncInput): string {
 export function stopOnboardingHosxpSync(hospitalId: string): boolean {
   const existing = jobs.get(hospitalId);
   if (!existing) return false;
-  clearInterval(existing.interval);
+  if (existing.interval) clearInterval(existing.interval);
   jobs.delete(hospitalId);
   return true;
 }
@@ -381,18 +381,11 @@ export async function startOnboardingHosxpSync(
 
   // Server-side periodic pollHospital is DISABLED — the browser hook
   // useBrowserPoll handles all ongoing HOSxP pulls via the local
-  // 127.0.0.1:45011 gateway. The onboarding endpoint still establishes
-  // the BMS session config / marketplace_token / purge-clear above; we
-  // just don't run the interval here. We also skip the initial runOnce()
-  // because the browser will fire its first poll within 30 s anyway.
-  // `runOnce` is preserved (referenced via no-op timer) so the existing
-  // status-reporting machinery keeps compiling without change.
+  // 127.0.0.1:45011 gateway. Keep `interval: null` so we never allocate a
+  // leaked no-op timer handle per hospital.
   void runOnce; // explicit no-op reference — silences unused-var lint
-  const interval = setInterval(() => {
-    /* polling disabled — browser-only mode */
-  }, intervalMs);
   jobs.set(input.hospitalId, {
-    interval,
+    interval: null,
     startedAt,
     lastRunAt: null,
     lastSuccessAt: null,

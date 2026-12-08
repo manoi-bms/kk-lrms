@@ -880,11 +880,11 @@ async function runQuery<T>(sql: string, opts: RunOptions): Promise<T[]> {
 // would burn the budget; the bulk shape is essential.
 
 // Inline SQL string escape — HOSxP names occasionally contain apostrophes
-// (e.g. transliterated Western names like O'Connor). Standard SQL escapes
-// single quotes by doubling them. Names cannot contain backslash-quote
-// because HOSxP stores plain Thai/Western text — nothing fancy.
+// (e.g. transliterated Western names like O'Connor) or backslashes; MySQL
+// treats `\` as an escape character by default, so double backslashes FIRST
+// before doubling single quotes.
 function sqlString(v: string): string {
-  return v.replace(/'/g, "''");
+  return v.replace(/\\/g, '\\\\').replace(/'/g, "''");
 }
 
 // Identity key for a probe candidate. Source-prefixed so labour and ANC
@@ -1006,10 +1006,15 @@ async function probeAllPatientsNames(
       probeOneSource('patient', 'hn', [...laborByKey.values()], opts),
       probeOneSource('person', 'cid', [...ancByKey.values()], opts),
     ]);
-    if (laborRes.failed && ancRes.failed) {
-      // Both source probes errored — treat as transient probe failure.
+    if (laborRes.failed || ancRes.failed) {
+      // ANY failed source probe (or partial batch error) must soft-fail the
+      // probe rather than reporting 0 matches (false `name_unstable` + 24h
+      // data auto-purge) or silently dropping unprobed patients.
       result.probeFailed = true;
-      result.errorDetail = `labor: ${laborRes.failed}; anc: ${ancRes.failed}`;
+      const parts: string[] = [];
+      if (laborRes.failed) parts.push(`labor: ${laborRes.failed}`);
+      if (ancRes.failed) parts.push(`anc: ${ancRes.failed}`);
+      result.errorDetail = parts.join('; ');
       return result;
     }
     for (const k of laborRes.matched) result.matched.add(k);
@@ -1030,6 +1035,12 @@ async function probeAllPatientsNames(
   }
   return result;
 }
+
+/** Internal exports for unit tests covering SQL escaping & partial probe errors. */
+export const _authenticityInternals = {
+  sqlString,
+  probeAllPatientsNames,
+};
 
 /**
  * POSTs the verdict to /api/sync/browser-authenticity. Returns true when
