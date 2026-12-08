@@ -50,10 +50,7 @@ export interface AncLabPayloadRow {
 }
 
 export type AncLabClassificationNote =
-  | 'no_rule'
-  | 'excluded_by_rule'
-  | 'value_shape_mismatch'
-  | typeof ANC_LAB_RH_FORM_WORD_NOTE;
+  'no_rule' | 'excluded_by_rule' | 'value_shape_mismatch' | typeof ANC_LAB_RH_FORM_WORD_NOTE;
 
 export interface AncLabClassification {
   canonicalTest: AncLabTest | null;

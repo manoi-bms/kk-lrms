@@ -138,20 +138,43 @@ interface IncomingPregnanciesResponse {
   items: IncomingTermPregnancyItem[];
 }
 
-const TRIGGER_TH: Record<'GA' | 'FW' | 'RISK', string> = { GA: 'อายุครรภ์', FW: 'น้ำหนักทารก', RISK: 'ความเสี่ยง' };
+const TRIGGER_TH: Record<'GA' | 'FW' | 'RISK', string> = {
+  GA: 'อายุครรภ์',
+  FW: 'น้ำหนักทารก',
+  RISK: 'ความเสี่ยง',
+};
 
 const INCOMING_COLUMNS: DataTableColumn<IncomingTermPregnancyItem>[] = [
   { key: 'hn', header: 'HN', cell: (p) => <span className="tabular-nums">{p.hn}</span> },
   { key: 'name', header: 'ชื่อ', className: 'min-w-[140px]', cell: (p) => maskName(p.name) },
   { key: 'age', header: 'อายุ', numeric: true, cell: (p) => p.age },
   { key: 'gp', header: 'G/P', numeric: true, cell: (p) => `${p.gravida}/${p.para}` },
-  { key: 'ga', header: 'GA', numeric: true, cell: (p) => (p.gaWeeks != null ? `${p.gaWeeks} สัปดาห์` : '—') },
-  { key: 'efw', header: 'น้ำหนักทารกโดยประมาณ', numeric: true, cell: (p) => (p.efwG != null ? `${p.efwG.toLocaleString('en-US')} ก.` : '—') },
+  {
+    key: 'ga',
+    header: 'GA',
+    numeric: true,
+    cell: (p) => (p.gaWeeks != null ? `${p.gaWeeks} สัปดาห์` : '—'),
+  },
+  {
+    key: 'efw',
+    header: 'น้ำหนักทารกโดยประมาณ',
+    numeric: true,
+    cell: (p) => (p.efwG != null ? `${p.efwG.toLocaleString('en-US')} ก.` : '—'),
+  },
   {
     key: 'edc',
     header: 'กำหนดคลอด (EDC)',
     cell: (p) => (
-      <span className={cn('tabular-nums', p.daysToEdc != null && p.daysToEdc < 0 ? 'text-danger-text' : p.daysToEdc != null && p.daysToEdc <= HOSPITAL_CONSOLE.ancDueWithinDays ? 'text-warn-text' : 'text-ink')}>
+      <span
+        className={cn(
+          'tabular-nums',
+          p.daysToEdc != null && p.daysToEdc < 0
+            ? 'text-danger-text'
+            : p.daysToEdc != null && p.daysToEdc <= HOSPITAL_CONSOLE.ancDueWithinDays
+              ? 'text-warn-text'
+              : 'text-ink',
+        )}
+      >
         {p.edc ? formatThaiDate(p.edc) : '—'}
         {p.daysToEdc != null && (
           <span className="ml-1.5 text-caption text-ink-muted">
@@ -162,8 +185,17 @@ const INCOMING_COLUMNS: DataTableColumn<IncomingTermPregnancyItem>[] = [
     ),
   },
   { key: 'risk', header: 'ความเสี่ยง', cell: (p) => <AncRiskChip level={p.ancRiskLevel} /> },
-  { key: 'why', header: 'เหตุผล', cell: (p) => p.triggers.map((t) => TRIGGER_TH[t]).join(' + ') || '—' },
-  { key: 'from', header: 'จาก', className: 'min-w-[140px]', cell: (p) => `${p.fromHospitalName} (${p.fromHcode})` },
+  {
+    key: 'why',
+    header: 'เหตุผล',
+    cell: (p) => p.triggers.map((t) => TRIGGER_TH[t]).join(' + ') || '—',
+  },
+  {
+    key: 'from',
+    header: 'จาก',
+    className: 'min-w-[140px]',
+    cell: (p) => `${p.fromHospitalName} (${p.fromHcode})`,
+  },
 ];
 
 // ─── Helpers ────────────────────────────────────────────────────────────
@@ -352,7 +384,8 @@ function ancConcerns(j: JourneyListItem): Array<{ label: string; warn?: boolean 
   const last = daysSince(j.lastAncDate);
   if (last != null && last >= HOSPITAL_CONSOLE.ancOverdueAfterDays) out.push({ label: 'ขาดนัด' });
   const edc = j.edc ? Math.round((new Date(j.edc).getTime() - Date.now()) / 86400000) : null;
-  if (edc != null && edc <= HOSPITAL_CONSOLE.ancDueWithinDays && edc >= 0) out.push({ label: 'ใกล้คลอด', warn: true });
+  if (edc != null && edc <= HOSPITAL_CONSOLE.ancDueWithinDays && edc >= 0)
+    out.push({ label: 'ใกล้คลอด', warn: true });
   if (edc != null && edc < 0) out.push({ label: 'หลัง EDC' });
   return out;
 }
@@ -387,9 +420,7 @@ function Sig({ label, value, unit, sub, alarm, warn }: SigProps) {
   const color = alarm ? COLOR.riskHighText : warn ? COLOR.riskMediumText : 'var(--ink-navy)';
   return (
     <div className="border-r border-[var(--rule-strong)] px-3 py-2.5 last:border-r-0">
-      <div className="text-caption text-[var(--ink-navy-muted)]">
-        {label}
-      </div>
+      <div className="text-caption text-[var(--ink-navy-muted)]">{label}</div>
       <div
         className="mt-0.5 font-mono text-title font-semibold leading-tight tabular-nums"
         style={{ color, letterSpacing: '-0.02em' }}
@@ -462,9 +493,7 @@ function LaborRow({ p, isSelected, onSelect, onReveal, onOpen }: LaborRowProps) 
         {p.ga_weeks != null ? `${p.ga_weeks}w` : '—'}
       </div>
       <div className="flex flex-col">
-        <span className="text-caption text-[var(--ink-navy-muted)]">
-          ปากมดลูก
-        </span>
+        <span className="text-caption text-[var(--ink-navy-muted)]">ปากมดลูก</span>
         <span className="font-mono text-caption font-semibold text-[var(--ink-navy)]">
           {cervix != null ? `${cervix} cm` : '—'}
         </span>
@@ -534,17 +563,13 @@ function AncRow({ j, isSelected, onSelect, onReveal, onOpen }: AncRowProps) {
         <span className="opacity-60">w</span>
       </div>
       <div className="flex flex-col">
-        <span className="text-caption text-[var(--ink-navy-muted)]">
-          ฝากครรภ์
-        </span>
+        <span className="text-caption text-[var(--ink-navy-muted)]">ฝากครรภ์</span>
         <span className="font-mono text-caption font-semibold text-[var(--ink-navy)]">
           {j.ancVisitCount}/8
         </span>
       </div>
       <div className="flex flex-col">
-        <span className="text-caption text-[var(--ink-navy-muted)]">
-          ANC ล่าสุด
-        </span>
+        <span className="text-caption text-[var(--ink-navy-muted)]">ANC ล่าสุด</span>
         <span
           className="font-mono text-caption"
           style={{
@@ -877,7 +902,10 @@ function AncPreview({ journeyId, hcode }: { journeyId: string; hcode: string }) 
               <span
                 className="font-semibold"
                 style={{
-                  color: daysToEdc != null && daysToEdc <= HOSPITAL_CONSOLE.ancDueWithinDays ? COLOR.riskMediumText : 'var(--ink-navy)',
+                  color:
+                    daysToEdc != null && daysToEdc <= HOSPITAL_CONSOLE.ancDueWithinDays
+                      ? COLOR.riskMediumText
+                      : 'var(--ink-navy)',
                 }}
               >
                 {edcText}
@@ -936,7 +964,11 @@ function AncPreview({ journeyId, hcode }: { journeyId: string; hcode: string }) 
               }
               const isHr3 = r.level === 'HR3';
               const isHr2 = r.level === 'HR2';
-              const bg = isHr3 ? COLOR.riskHighTint : isHr2 ? COLOR.riskMediumTint : 'rgba(234,179,8,0.18)';
+              const bg = isHr3
+                ? COLOR.riskHighTint
+                : isHr2
+                  ? COLOR.riskMediumTint
+                  : 'rgba(234,179,8,0.18)';
               const ink = isHr3 ? COLOR.riskHighText : COLOR.riskMediumText;
               return (
                 <div
@@ -1023,10 +1055,7 @@ function AncPreview({ journeyId, hcode }: { journeyId: string; hcode: string }) 
             label="VDRL"
             {...serologyCell(journey.vdrlResult, 'VDRL_RPR', data.serologyWithheld)}
           />
-          <LabCell
-            label="HIV"
-            {...serologyCell(journey.hivResult, 'HIV', data.serologyWithheld)}
-          />
+          <LabCell label="HIV" {...serologyCell(journey.hivResult, 'HIV', data.serologyWithheld)} />
           <LabCell label="OGTT" value={journey.ogttResult} alarmIfMatches={['ABNORMAL', 'POS']} />
           <LabCell label="DCIP" value={journey.dcipResult} alarmIfMatches={['POS']} />
           <LabCell label="HbE" value={journey.hbEResult} alarmIfMatches={['POS']} />
@@ -1064,13 +1093,15 @@ function LabCell({
         borderBottom: '1px solid var(--rule-hair)',
       }}
     >
-      <div className="text-caption text-[var(--ink-navy-muted)]">
-        {label}
-      </div>
+      <div className="text-caption text-[var(--ink-navy-muted)]">{label}</div>
       <div
         className="mt-0.5 font-mono text-caption font-semibold"
         style={{
-          color: isAlarm ? COLOR.riskHighText : isPending ? 'var(--ink-navy-muted)' : 'var(--ink-navy)',
+          color: isAlarm
+            ? COLOR.riskHighText
+            : isPending
+              ? 'var(--ink-navy-muted)'
+              : 'var(--ink-navy)',
           fontWeight: isAlarm ? 700 : isPending ? 400 : 600,
         }}
       >
@@ -1269,7 +1300,12 @@ export default function HospitalConsolePage({ params }: { params: Promise<{ hcod
     [labor],
   );
   const laborSecondStage = useMemo(
-    () => labor.filter((p) => (p.latest_cervix_cm ?? 0) >= HOSPITAL_CONSOLE.nearSecondStageCervixCm && p.labor_status === 'ACTIVE').length,
+    () =>
+      labor.filter(
+        (p) =>
+          (p.latest_cervix_cm ?? 0) >= HOSPITAL_CONSOLE.nearSecondStageCervixCm &&
+          p.labor_status === 'ACTIVE',
+      ).length,
     [labor],
   );
   const laborMix = useMemo(() => {
@@ -1359,7 +1395,10 @@ export default function HospitalConsolePage({ params }: { params: Promise<{ hcod
             รายชื่อโรงพยาบาล
           </Link>
           {hospital?.connectionStatus && (
-            <ConnectionStatus status={hospital.connectionStatus as ConnectionStatusEnum} className="text-label" />
+            <ConnectionStatus
+              status={hospital.connectionStatus as ConnectionStatusEnum}
+              className="text-label"
+            />
           )}
         </>
       }
@@ -1392,7 +1431,12 @@ export default function HospitalConsolePage({ params }: { params: Promise<{ hcod
           unit="ราย"
           sub={
             laborMix.low + laborMix.medium + laborMix.high > 0 ? (
-              <RiskBar low={laborMix.low} medium={laborMix.medium} high={laborMix.high} height={6} />
+              <RiskBar
+                low={laborMix.low}
+                medium={laborMix.medium}
+                high={laborMix.high}
+                height={6}
+              />
             ) : (
               'ไม่มีผู้คลอดในขณะนี้'
             )
@@ -1466,7 +1510,10 @@ export default function HospitalConsolePage({ params }: { params: Promise<{ hcod
           title={`ผู้คลอดที่จะส่งต่อมา · GA ≥ ${minGa} สัปดาห์`}
           actions={
             <span className="text-label text-ink-muted">
-              {incomingCount} ราย · {incomingItems.length === incomingCount ? 'แสดงทั้งหมด' : `แสดง ${incomingItems.length}`}
+              {incomingCount} ราย ·{' '}
+              {incomingItems.length === incomingCount
+                ? 'แสดงทั้งหมด'
+                : `แสดง ${incomingItems.length}`}
             </span>
           }
         >
@@ -1483,7 +1530,10 @@ export default function HospitalConsolePage({ params }: { params: Promise<{ hcod
         </SectionCard>
       )}
 
-      <section aria-label="ผู้ป่วยในโรงพยาบาล" className="overflow-hidden rounded-2xl bg-surface-card shadow-soft">
+      <section
+        aria-label="ผู้ป่วยในโรงพยาบาล"
+        className="overflow-hidden rounded-2xl bg-surface-card shadow-soft"
+      >
         {/* Tabs */}
         <div className="flex flex-wrap items-stretch border-b border-border px-3">
           <button
@@ -1523,7 +1573,8 @@ export default function HospitalConsolePage({ params }: { params: Promise<{ hcod
             style={{
               color: tab === 'anc' ? 'var(--ink-navy)' : 'var(--ink-navy-muted)',
               fontWeight: tab === 'anc' ? 700 : 500,
-              borderBottom: tab === 'anc' ? '2px solid var(--accent-navy)' : '2px solid transparent',
+              borderBottom:
+                tab === 'anc' ? '2px solid var(--accent-navy)' : '2px solid transparent',
             }}
           >
             ทะเบียนฝากครรภ์
@@ -1548,7 +1599,10 @@ export default function HospitalConsolePage({ params }: { params: Promise<{ hcod
         {/* Body split */}
         <div className="grid grid-cols-1 @min-[1000px]:grid-cols-[1.05fr_1fr]">
           {/* List */}
-          <div ref={listRef} className="px-4 py-4 @min-[1000px]:max-h-[calc(100dvh_-_var(--app-header-h,0px)_-_120px)] @min-[1000px]:overflow-y-auto @min-[1000px]:border-r @min-[1000px]:border-border">
+          <div
+            ref={listRef}
+            className="px-4 py-4 @min-[1000px]:max-h-[calc(100dvh_-_var(--app-header-h,0px)_-_120px)] @min-[1000px]:overflow-y-auto @min-[1000px]:border-r @min-[1000px]:border-border"
+          >
             <div className="mb-2 flex items-baseline justify-between border-b border-brand pb-1">
               <div className="text-label text-ink">
                 {tab === 'labor'
@@ -1576,7 +1630,11 @@ export default function HospitalConsolePage({ params }: { params: Promise<{ hcod
                   />
                 ) : (
                   <div>
-                    <GroupHeader title="ผู้คลอดทั้งหมด" sub="เรียงตามคะแนน CPD" count={labor.length} />
+                    <GroupHeader
+                      title="ผู้คลอดทั้งหมด"
+                      sub="เรียงตามคะแนน CPD"
+                      count={labor.length}
+                    />
                     <div>
                       {labor.map((p) => (
                         <LaborRow
@@ -1643,7 +1701,10 @@ export default function HospitalConsolePage({ params }: { params: Promise<{ hcod
           </div>
 
           {/* Detail preview */}
-          <div ref={previewRef} className="border-t border-border bg-surface-muted px-4 py-4 @min-[1000px]:max-h-[calc(100dvh_-_var(--app-header-h,0px)_-_120px)] @min-[1000px]:overflow-y-auto @min-[1000px]:border-t-0">
+          <div
+            ref={previewRef}
+            className="border-t border-border bg-surface-muted px-4 py-4 @min-[1000px]:max-h-[calc(100dvh_-_var(--app-header-h,0px)_-_120px)] @min-[1000px]:overflow-y-auto @min-[1000px]:border-t-0"
+          >
             {tab === 'labor' ? (
               (() => {
                 const p = labor.find((x) => x.an === effectiveLabor);

@@ -250,7 +250,11 @@ export const ANC_THALASSEMIA_FIELDS: readonly {
     label: 'Thalassemia: Hb typing (ภรรยา)',
     test: 'HB_TYPING',
   },
-  { column: 'thalasseima_wife_alpha1_result', label: 'Thalassemia: Alpha-1 (ภรรยา)', test: 'ALPHA1' },
+  {
+    column: 'thalasseima_wife_alpha1_result',
+    label: 'Thalassemia: Alpha-1 (ภรรยา)',
+    test: 'ALPHA1',
+  },
   { column: 'thalasseima_husband_of_result', label: 'Thalassemia: OF (สามี)', test: 'PARTNER_OF' },
   {
     column: 'thalasseima_husband_dcip_result',
@@ -267,7 +271,11 @@ export const ANC_THALASSEMIA_FIELDS: readonly {
     label: 'Thalassemia: Alpha-1 (สามี)',
     test: 'PARTNER_ALPHA1',
   },
-  { column: 'thalassaemia_result_id', label: 'Thalassemia: รหัสผลตรวจ (ภรรยา)', test: 'THAL_RESULT' },
+  {
+    column: 'thalassaemia_result_id',
+    label: 'Thalassemia: รหัสผลตรวจ (ภรรยา)',
+    test: 'THAL_RESULT',
+  },
   {
     column: 'husban_thalassaemia_result_id',
     label: 'Thalassemia: รหัสผลตรวจ (สามี)',

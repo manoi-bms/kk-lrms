@@ -882,9 +882,7 @@ describe('processAncWebhook — ANC lab ingest', () => {
           await db.execute(`UPDATE maternal_journeys SET rh_factor = 'NEG'`);
           await refer(HOSPITAL_ID, '99903', '99904');
           await respond(OTHER_HOSPITAL, '99904', '99903', 'ACCEPTED');
-          await pushFromOther([
-            hct({ sourceId: '9', labItemsName: 'Rh Typing', result: 'neg' }),
-          ]);
+          await pushFromOther([hct({ sourceId: '9', labItemsName: 'Rh Typing', result: 'neg' })]);
           expect((await journey()).rh_factor).toBe('NEG');
         });
 
