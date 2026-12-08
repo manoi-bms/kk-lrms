@@ -34,6 +34,7 @@ import { logger } from '@/lib/logger';
 import { APP_IDENTIFIER } from '@/lib/bms-browser-client';
 import { decryptSafe } from '@/lib/encryption';
 import { isValidThaiCidChecksum } from '@/lib/cid';
+import { maskCid } from '@/lib/pii-mask';
 import {
   startSyncRun,
   appendSyncStep,
@@ -206,7 +207,11 @@ async function fingerprintFirstRow(
         queryOptions,
       );
       if (r.data.length === 0) {
-        return { ok: false, status: 'cid_unstable', detail: `cid=${rawCid} did not round-trip` };
+        return {
+          ok: false,
+          status: 'cid_unstable',
+          detail: `cid=${maskCid(rawCid)} did not round-trip`,
+        };
       }
       // Round-trip alone isn't enough: some old HOSxP builds return values
       // that are 13 digits but checksum-invalid (the "13-digit-but-fake"
@@ -219,7 +224,7 @@ async function fingerprintFirstRow(
         return {
           ok: false,
           status: 'cid_invalid_checksum',
-          detail: `cid=${rawCid} round-trips but fails the Thai national-ID checksum`,
+          detail: `cid=${maskCid(rawCid)} round-trips but fails the Thai national-ID checksum`,
         };
       }
       return { ok: true, idField: 'cid', idValue: rawCid };
@@ -249,7 +254,7 @@ async function fingerprintFirstRow(
   return {
     ok: false,
     status: 'no_id_field',
-    detail: `first row had no usable cid/hn (cid=${JSON.stringify(rawCid)}, hn=${JSON.stringify(rawHn)})`,
+    detail: `first row had no usable cid/hn (cid=${JSON.stringify(maskCid(rawCid))}, hn=${JSON.stringify(rawHn)})`,
   };
 }
 

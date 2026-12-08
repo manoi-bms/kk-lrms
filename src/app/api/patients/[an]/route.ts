@@ -11,6 +11,7 @@ import { logger } from '@/lib/logger';
 import type { PatientDetailResponse } from '@/types/api';
 import { getJourneyByHn, getActiveJourneyByCid } from '@/services/journey';
 import { getJourneyReferrals, getJourneyNewborns } from '@/services/journey-list';
+import { withholdRestrictedReferralsForHospital } from '@/services/journey-access';
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ an: string }> }) {
   try {
@@ -179,9 +180,14 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
         lastAncDate: journey.lastAncDate,
         lmp: journey.lmp,
         edc: journey.edc,
-        // Transfer + birth context — same service getters the journey
-        // detail page uses, so both views can never disagree.
-        referrals: await getJourneyReferrals(db, journey.id),
+        // Transfer + birth context — routed through the shared PDPA gate so
+        // restricted HIV/syphilis codes and free-text reasons are withheld
+        // identically to the journey and referral routes (P0-14).
+        referrals: await withholdRestrictedReferralsForHospital(
+          db,
+          await getJourneyReferrals(db, journey.id),
+          session.user.hospitalCode,
+        ),
         newborns: await getJourneyNewborns(db, journey.id),
       };
     }
@@ -229,7 +235,9 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       ...(journeyContext !== null && { journeyContext }),
     };
 
-    return NextResponse.json(response);
+    return NextResponse.json(response, {
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
   } catch (error) {
     logger.error('patient_detail_api_failed', { error });
     return NextResponse.json(

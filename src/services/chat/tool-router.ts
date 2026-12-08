@@ -48,8 +48,8 @@ export async function executeToolCall(
         message: `ไม่พบผู้ป่วยนี้ในโรงพยาบาลปัจจุบัน (HN ${hn ?? '-'})`,
       };
     }
-    // patient is already PDPA-masked (context-builder applies maskName/maskCid).
-    return { ok: true, patient };
+    // Strip partial CID before sending tool results to the external LLM (P0-14).
+    return { ok: true, patient: { ...patient, cid: '' } };
   }
   return { ok: false, message: `เครื่องมือยังไม่รองรับ: ${toolName}` };
 }

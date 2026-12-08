@@ -102,7 +102,11 @@ export function maskName(value: string | null | undefined): string {
  */
 export function maskCidsInText(value: string | null | undefined): string {
   if (!value) return '';
-  return value.replace(/(?<!\d)\d{13}(?!\d)/g, (match) => maskCid(match));
+  return value
+    .replace(/(?<!\d)\d[-\s]\d{4}[-\s]\d{5}[-\s]\d{2}[-\s]\d(?!\d)/g, (match) =>
+      maskCid(match.replace(/[-\s]/g, '')),
+    )
+    .replace(/(?<!\d)\d{13}(?!\d)/g, (match) => maskCid(match));
 }
 
 /**

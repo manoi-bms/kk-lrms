@@ -1247,6 +1247,12 @@ export async function processWebhookPayload(
   for (const p of toDelete) {
     await yielder.tick(); // before entering the per-patient transaction
     await db.transaction(async (tx) => {
+      // Remove maternal_screening_assessments first — its FK to cached_patients
+      // has no ON DELETE CASCADE and would otherwise fail the delete (P0-2/C2).
+      await tx.execute(
+        `DELETE FROM maternal_screening_assessments WHERE labor_admission_id IN (SELECT id FROM cached_patients WHERE hospital_id = ? AND an = ?)`,
+        [hospitalId, p.an],
+      );
       for (const table of ['cpd_scores', 'cached_vital_signs', 'cached_partograph_observations']) {
         await tx.execute(
           `DELETE FROM ${table} WHERE patient_id IN (SELECT id FROM cached_patients WHERE hospital_id = ? AND an = ?)`,
@@ -1825,16 +1831,29 @@ export async function processAncWebhook(
     // Compute CID hash for lookup
     const patientCidHash = createHash('sha256').update(patient.cid).digest('hex');
 
-    // Handle delete action — soft delete by setting care_stage to CANCELLED
+    // Handle delete action — strictly owner-hospital scoped (P0-2): never let
+    // another hospital wipe a registering hospital's provincial journey.
     if (patient.action === 'delete') {
       const existing =
         (await getActiveJourneyByCid(db, patientCidHash)) ??
         (patient.hn ? await getJourneyByHn(db, patient.hn, hospitalId) : null);
       if (existing) {
+        if (existing.hospitalId !== hospitalId) {
+          logger.warn('anc_delete_cross_hospital_rejected', {
+            hospitalId,
+            ownerHospitalId: existing.hospitalId,
+            journeyId: existing.id,
+          });
+          continue;
+        }
         // Delete related records first — one transaction so a mid-sequence
-        // failure never leaves an orphaned cached_anc_risks/newborns/referrals
-        // row pointing at a journey that no longer exists.
+        // failure never leaves an orphaned row. Null journey_id on
+        // maternal_screening_assessments first (non-cascading FK).
         await db.transaction(async (tx) => {
+          await tx.execute(
+            `UPDATE maternal_screening_assessments SET journey_id = NULL WHERE journey_id = ?`,
+            [existing.id],
+          );
           await tx.execute(`DELETE FROM cached_anc_visits WHERE journey_id = ?`, [existing.id]);
           await tx.execute(`DELETE FROM cached_anc_lab_results WHERE journey_id = ?`, [
             existing.id,
@@ -2523,6 +2542,13 @@ export async function processReferralCreate(
     );
   }
 
+  if (toHospital.id === hospitalId) {
+    throw new WebhookReferralError(
+      'INVALID_REFERRAL_DESTINATION',
+      'ไม่สามารถสร้างใบส่งต่อไปยังโรงพยาบาลต้นทางเดียวกันได้',
+    );
+  }
+
   // Encrypt patient data (PDPA)
   const encryptionKey = getEncryptionKey();
   const encryptedName = encrypt(payload.name, encryptionKey);
@@ -2552,19 +2578,25 @@ export async function processReferralCreate(
   let journeyId: string;
   if (existingJourney) {
     journeyId = existingJourney.id;
-    // Update patient data and current hospital
-    const now2 = new Date().toISOString();
-    await db.execute(
-      `UPDATE maternal_journeys SET name = ?, cid = ?, cid_hash = ?, current_hospital_id = ?, updated_at = ? WHERE id = ?`,
-      [encryptedName, encryptedCid, cidHash, hospitalId, now2, journeyId],
-    );
+    // Never let an unrelated hospital hijack current_hospital_id or mutate a
+    // DELIVERED journey simply by pushing a referral payload (P0-2).
+    const senderHoldsJourney =
+      existingJourney.hospitalId === hospitalId ||
+      existingJourney.currentHospitalId === hospitalId;
+    if (senderHoldsJourney && existingJourney.careStage !== 'DELIVERED') {
+      const now2 = new Date().toISOString();
+      await db.execute(
+        `UPDATE maternal_journeys SET name = ?, cid = ?, cid_hash = ?, current_hospital_id = ?, updated_at = ? WHERE id = ?`,
+        [encryptedName, encryptedCid, cidHash, hospitalId, now2, journeyId],
+      );
+    }
   } else if (hasActiveLaborData && laborRecord[0].journey_id) {
     // Patient has labor data with linked journey — use that journey
     journeyId = laborRecord[0].journey_id;
     const now2 = new Date().toISOString();
     await db.execute(
-      `UPDATE maternal_journeys SET name = ?, cid = ?, cid_hash = ?, current_hospital_id = ?, updated_at = ? WHERE id = ?`,
-      [encryptedName, encryptedCid, cidHash, hospitalId, now2, journeyId],
+      `UPDATE maternal_journeys SET name = ?, cid = ?, cid_hash = ?, current_hospital_id = ?, updated_at = ? WHERE id = ? AND care_stage <> 'DELIVERED' AND (hospital_id = ? OR current_hospital_id = ?)`,
+      [encryptedName, encryptedCid, cidHash, hospitalId, now2, journeyId, hospitalId, hospitalId],
     );
   } else {
     // No monitoring data — create minimal journey but warn
@@ -2769,8 +2801,13 @@ export async function processReferralUpdate(
   }
 
   // Look up referral by compound key: from_hospital_id + refer_number
-  const existing = await db.query<{ id: string; to_hospital_id: string; journey_id: string }>(
-    `SELECT id, to_hospital_id, journey_id FROM cached_referrals WHERE from_hospital_id = ? AND refer_number = ?`,
+  const existing = await db.query<{
+    id: string;
+    to_hospital_id: string;
+    journey_id: string;
+    status: string;
+  }>(
+    `SELECT id, to_hospital_id, journey_id, status FROM cached_referrals WHERE from_hospital_id = ? AND refer_number = ?`,
     [fromHospital.id, payload.referralId],
   );
 
@@ -2779,34 +2816,48 @@ export async function processReferralUpdate(
   }
 
   const referralRow = existing[0];
-  const now = new Date().toISOString();
-
-  if (payload.status === 'ACCEPTED') {
-    await db.execute(
-      `UPDATE cached_referrals SET status = 'ACCEPTED', accepted_at = ?, updated_at = ? WHERE id = ?`,
-      [now, now, referralRow.id],
-    );
-  } else if (payload.status === 'REJECTED') {
-    await db.execute(
-      `UPDATE cached_referrals SET status = 'REJECTED', rejected_at = ?, rejection_reason = ?, updated_at = ? WHERE id = ?`,
-      [now, payload.rejectionReason ?? payload.reason ?? null, now, referralRow.id],
-    );
-  } else if (payload.status === 'IN_TRANSIT') {
-    await db.execute(
-      `UPDATE cached_referrals SET status = 'IN_TRANSIT', departed_at = ?, transport_mode = ?, updated_at = ? WHERE id = ?`,
-      [now, payload.transportMode ?? null, now, referralRow.id],
-    );
-  } else if (payload.status === 'ARRIVED') {
-    await db.execute(
-      `UPDATE cached_referrals SET status = 'ARRIVED', arrived_at = ?, updated_at = ? WHERE id = ?`,
-      [payload.arrivedAt ?? now, now, referralRow.id],
-    );
-    // Update journey's current hospital to the receiving hospital
-    await db.execute(
-      `UPDATE maternal_journeys SET current_hospital_id = ?, updated_at = ? WHERE id = ?`,
-      [referralRow.to_hospital_id, now, referralRow.journey_id],
+  // Enforce terminal-state finality: REJECTED and ARRIVED referrals cannot
+  // regress or flip into a conflicting status (P0-2).
+  if (
+    (referralRow.status === 'REJECTED' || referralRow.status === 'ARRIVED') &&
+    referralRow.status !== payload.status
+  ) {
+    throw new WebhookReferralError(
+      'INVALID_STATUS_TRANSITION',
+      `ไม่สามารถเปลี่ยนสถานะใบส่งต่อจาก ${referralRow.status} เป็น ${payload.status} ได้`,
     );
   }
+
+  const now = new Date().toISOString();
+
+  await db.transaction(async (tx) => {
+    if (payload.status === 'ACCEPTED') {
+      await tx.execute(
+        `UPDATE cached_referrals SET status = 'ACCEPTED', accepted_at = ?, updated_at = ? WHERE id = ?`,
+        [now, now, referralRow.id],
+      );
+    } else if (payload.status === 'REJECTED') {
+      await tx.execute(
+        `UPDATE cached_referrals SET status = 'REJECTED', rejected_at = ?, rejection_reason = ?, updated_at = ? WHERE id = ?`,
+        [now, payload.rejectionReason ?? payload.reason ?? null, now, referralRow.id],
+      );
+    } else if (payload.status === 'IN_TRANSIT') {
+      await tx.execute(
+        `UPDATE cached_referrals SET status = 'IN_TRANSIT', departed_at = ?, transport_mode = ?, updated_at = ? WHERE id = ?`,
+        [now, payload.transportMode ?? null, now, referralRow.id],
+      );
+    } else if (payload.status === 'ARRIVED') {
+      await tx.execute(
+        `UPDATE cached_referrals SET status = 'ARRIVED', arrived_at = ?, updated_at = ? WHERE id = ?`,
+        [payload.arrivedAt ?? now, now, referralRow.id],
+      );
+      // Update journey's current hospital to the receiving hospital unless already DELIVERED
+      await tx.execute(
+        `UPDATE maternal_journeys SET current_hospital_id = ?, updated_at = ? WHERE id = ? AND care_stage <> 'DELIVERED'`,
+        [referralRow.to_hospital_id, now, referralRow.journey_id],
+      );
+    }
+  });
 
   const toHcodeRows = await db.query<{ hcode: string }>(
     'SELECT hcode FROM hospitals WHERE id = ?',

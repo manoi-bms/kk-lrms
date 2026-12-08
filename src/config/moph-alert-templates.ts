@@ -16,6 +16,8 @@
 // these builders return a bare bubble, not a full {type:'flex',altText,...}
 // envelope. `alertTitle` produces the Thai alt-text/title string.
 
+import { maskCidsInText } from '@/lib/pii-mask';
+
 export type AlertSeverity = 'high' | 'emergency';
 export type AlertRecipientScope =
   | 'hospital_staff'
@@ -119,7 +121,7 @@ export function buildAlertFlex(input: BuildAlertFlexInput): Record<string, unkno
   // that is not their own — gets the alert without it. Suppressing it here, in
   // the template layer, is what lets the subscription surface widen safely.
   if (!isAggregate) {
-    bodyContents.push(textBlock(`กรณี: ${input.caseRef}`));
+    bodyContents.push(textBlock(`กรณี: ${maskCidsInText(input.caseRef)}`));
   }
   bodyContents.push(textBlock(`แจ้งถึง: ${scopeLabel}`));
   if (isAggregate) {

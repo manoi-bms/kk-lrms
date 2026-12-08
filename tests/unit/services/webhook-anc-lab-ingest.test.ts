@@ -863,16 +863,30 @@ describe('processAncWebhook — ANC lab ingest', () => {
         it('does not trust a current hospital set just by creating a referral', async () => {
           await seedNegative();
           await refer(OTHER_HOSPITAL, '99904', '99903');
-          // The attack path is live: the sender did become the current hospital.
-          expect((await journey()).current_hospital_id).toBe(OTHER_HOSPITAL);
+          // P0-2 fix: an unrelated sender can no longer hijack current_hospital_id.
+          expect((await journey()).current_hospital_id).toBe(HOSPITAL_ID);
+          // Defense in depth: even if current_hospital_id were forced to OTHER_HOSPITAL,
+          // unlinked hospital labs still cannot overwrite the registering hospital's column.
+          await db.execute(`UPDATE maternal_journeys SET current_hospital_id = ?`, [
+            OTHER_HOSPITAL,
+          ]);
           await otherPushesPositive();
           expect((await journey()).hbsag_result).toBe('NEG');
         });
 
         it('does not count a hospital that referred her to itself and accepted', async () => {
           await seedNegative();
-          await refer(OTHER_HOSPITAL, '99904', '99904');
-          await respond(OTHER_HOSPITAL, '99904', '99904', 'ACCEPTED');
+          // P0-2 fix: processReferralCreate rejects self-referrals up front.
+          await expect(refer(OTHER_HOSPITAL, '99904', '99904')).rejects.toThrow();
+          // Defense in depth: even if a self-referral row exists in DB, it grants no access.
+          const jRow = (await db.query<{ id: string }>('SELECT id FROM maternal_journeys'))[0];
+          const now = new Date().toISOString();
+          await db.execute(
+            `INSERT INTO cached_referrals
+               (id, journey_id, refer_number, from_hospital_id, to_hospital_id, status, reason, urgency_level, initiated_at, created_at, updated_at)
+             VALUES (?, ?, 'SELF-DB', ?, ?, 'ACCEPTED', 'self', 'ROUTINE', ?, ?, ?)`,
+            [crypto.randomUUID(), jRow.id, OTHER_HOSPITAL, OTHER_HOSPITAL, now, now, now],
+          );
           await otherPushesPositive();
           expect((await journey()).hbsag_result).toBe('NEG');
         });

@@ -838,7 +838,7 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
   );
   useSSE({ onPatientUpdate: refresh, onSyncComplete: refresh });
 
-  const journeyName = data?.journey?.name ?? 'Journey';
+  const journeyName = data?.journey?.name ? maskName(data.journey.name) : 'Journey';
   useSetBreadcrumbs([
     { label: 'แดชบอร์ด', href: '/' },
     { label: 'ฝากครรภ์', href: '/pregnancies' },

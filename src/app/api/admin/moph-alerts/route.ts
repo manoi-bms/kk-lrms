@@ -11,6 +11,7 @@ import { requireAdmin } from '@/lib/admin-guard';
 import { drainMophAlerts } from '@/services/moph-alert-drain';
 import { mophAlertLimits, mophAlertLocalDate } from '@/config/moph-alert-config';
 import { logger } from '@/lib/logger';
+import { maskCidsInText } from '@/lib/pii-mask';
 
 interface AlertLogRow {
   id: string;
@@ -70,6 +71,7 @@ export async function GET(request: NextRequest) {
     // sweep: the 13-digit-only branch exposed malformed CIDs raw).
     const masked = rows.map((r) => ({
       ...r,
+      case_id: maskCidsInText(r.case_id),
       recipient_cid: r.recipient_cid.length >= 4 ? `********${r.recipient_cid.slice(-4)}` : '****',
     }));
     const queueParams: unknown[] = [];

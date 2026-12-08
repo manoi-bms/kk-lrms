@@ -2,6 +2,8 @@
 // No external deps — keeps the bundle small and avoids supply-chain risk
 // for a healthcare app that handles encrypted patient data.
 
+import { maskCidsInText } from '@/lib/pii-mask';
+
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 const REDACTED = '[REDACTED]';
@@ -43,9 +45,14 @@ function isSensitive(key: string): boolean {
 
 function redact(value: unknown, depth = 0): unknown {
   if (depth > 5) return '[depth limit]';
+  if (typeof value === 'string') return maskCidsInText(value);
   if (value === null || typeof value !== 'object') return value;
   if (value instanceof Error) {
-    return { name: value.name, message: value.message, stack: value.stack };
+    return {
+      name: value.name,
+      message: maskCidsInText(value.message),
+      stack: value.stack ? maskCidsInText(value.stack) : undefined,
+    };
   }
   if (Array.isArray(value)) {
     return value.map((v) => redact(v, depth + 1));

@@ -639,6 +639,10 @@ export async function getHospitalPatientList(
     const rest: Record<string, unknown> = { ...r };
     // Prefix loop, not a name list: a future maternal_screen_* column added
     // to cached_patients must not silently start leaking through cp.*.
+    // Also strip raw PDPA identifier columns (cid ciphertext & unsalted
+    // cid_hash) so /api/hospitals/[hcode]/patients never leaks them (P0-14).
+    delete rest.cid;
+    delete rest.cid_hash;
     for (const key of Object.keys(rest)) {
       if (key.startsWith('maternal_screen_')) delete rest[key];
     }

@@ -44,7 +44,7 @@ export async function buildChatContext(
 ): Promise<ChatContext> {
   // Codebase canonical SQL placeholder is `?` (adapters rewrite ? -> $N; see
   // pglite-adapter/postgres-adapter). Never hand-write $N here.
-  const where = ['h.hcode = ?'];
+  const where = ['h.hcode = ?', "cp.labor_status = 'ACTIVE'"];
   const params: unknown[] = [hospitalCode];
   if (filter.hn) {
     params.push(filter.hn);

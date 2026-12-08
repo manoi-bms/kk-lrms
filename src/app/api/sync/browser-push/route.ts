@@ -8,6 +8,7 @@
 // disabled. Each request records a SyncProgressRun (trigger='browser')
 // so admins see browser-driven syncs in the /admin · Sync Status tab
 // and the per-hospital Sync Log.
+import { createHash } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getDatabase } from '@/db/connection';
 import { ensureInit } from '@/lib/ensure-init';
@@ -421,12 +422,13 @@ export async function POST(request: NextRequest) {
             // riskLevel — a client can claim HR3 without the item evidence.
             const classified = classifyAncItems(p.riskItemIds ?? []);
             if (classified.level !== AncRiskLevel.HR3) continue;
+            const cidRef = createHash('sha256').update(p.cid).digest('hex').slice(0, 8);
             const n = await enqueueHighRiskAlert(db, {
               hospitalId,
               originHcode: hcode,
               hospitalName,
               province,
-              caseRef: `ANC-${p.cid}-G${p.pregNo}`,
+              caseRef: `ANC-${hcode}-${cidRef}-G${p.pregNo}`,
               localDate,
               patientName: p.name,
               confirmUrl: null,
