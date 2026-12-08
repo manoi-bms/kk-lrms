@@ -10,7 +10,7 @@
 // pairs with hospital_id for safety so a stale client can't stamp a sibling
 // hospital's row.
 import { NextResponse, type NextRequest } from 'next/server';
-import { auth } from '@/lib/auth';
+import { requireReadWriteSession } from '@/lib/session-guard';
 import { getDatabase } from '@/db/connection';
 import { ensureInit } from '@/lib/ensure-init';
 import { logger } from '@/lib/logger';
@@ -20,8 +20,9 @@ interface Body {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.hospitalCode) {
+  const session = await requireReadWriteSession();
+  if (session instanceof NextResponse) return session;
+  if (!session.user?.hospitalCode) {
     return NextResponse.json({ error: 'unauthenticated' }, { status: 401 });
   }
   const hcode = session.user.hospitalCode;

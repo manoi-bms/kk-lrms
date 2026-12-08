@@ -65,6 +65,7 @@ export class BmsSessionClient {
     try {
       const response = await fetch(url, {
         method: 'GET',
+        redirect: 'error',
         signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) {
@@ -139,6 +140,7 @@ export class BmsSessionClient {
           Authorization: `Bearer ${jwt}`,
         },
         body: JSON.stringify(body),
+        redirect: 'error',
         signal: AbortSignal.timeout(30000),
       });
 

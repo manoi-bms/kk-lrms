@@ -9,6 +9,9 @@
 
 import { NextResponse, type NextRequest } from 'next/server';
 import { getDatabase } from '@/db/connection';
+import { requireSession } from '@/lib/session-guard';
+import { tryLogAccess } from '@/services/audit';
+import { auditActorFromSession } from '@/lib/audit-actor';
 import { ensureInit } from '@/lib/ensure-init';
 import { logger } from '@/lib/logger';
 import { getIncomingTermPregnancies } from '@/services/dashboard';
@@ -18,6 +21,9 @@ export async function GET(
   { params }: { params: Promise<{ hcode: string }> },
 ) {
   try {
+    const session = await requireSession();
+    if (session instanceof NextResponse) return session;
+
     await ensureInit();
     const { hcode } = await params;
     const db = await getDatabase();
@@ -42,6 +48,12 @@ export async function GET(
     }
 
     const result = await getIncomingTermPregnancies(db, hcode, minGaWeeks);
+    await tryLogAccess(db, {
+      ...auditActorFromSession(session),
+      action: 'VIEW_INCOMING_PREGNANCIES',
+      resourceType: 'HOSPITAL',
+      resourceId: hcode,
+    });
     return NextResponse.json(result);
   } catch (error) {
     logger.error('hospital_incoming_pregnancies_api_failed', { error });

@@ -132,11 +132,17 @@ export async function DELETE(
     // Hard DELETE is blocked by FK constraints from 6 child tables; preserving
     // history matches the file-header intent ("deactivate / soft-delete") and
     // keeps audit trails usable. To resurrect, PUT { isActive: true }.
+    const now = new Date().toISOString();
     await db.execute('UPDATE hospitals SET is_active = ?, updated_at = ? WHERE hcode = ?', [
       false,
-      new Date().toISOString(),
+      now,
       hcode,
     ]);
+    // Revoke active webhook keys immediately when a hospital is deactivated (P1-A1).
+    await db.execute(
+      'UPDATE webhook_api_keys SET is_active = false, revoked_at = ? WHERE hospital_id = ? AND is_active = true',
+      [now, existing[0].id],
+    );
 
     return NextResponse.json({ hcode, deactivated: true });
   } catch (error) {

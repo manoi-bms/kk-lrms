@@ -4,6 +4,9 @@
 // severity. Legacy `entries[]` is kept for the existing LaborProgressCard.
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/db/connection';
+import { requireSession } from '@/lib/session-guard';
+import { tryLogAccess } from '@/services/audit';
+import { auditActorFromSession } from '@/lib/audit-actor';
 import { ensureInit } from '@/lib/ensure-init';
 import { parsePatientId } from '@/lib/utils';
 import {
@@ -58,6 +61,9 @@ export async function GET(
   { params }: { params: Promise<{ an: string }> },
 ) {
   try {
+    const session = await requireSession();
+    if (session instanceof NextResponse) return session;
+
     await ensureInit();
     const { an: patientId } = await params;
     const parsed = parsePatientId(patientId);
@@ -69,6 +75,12 @@ export async function GET(
     }
     const { hcode, an } = parsed;
     const db = await getDatabase();
+    await tryLogAccess(db, {
+      ...auditActorFromSession(session),
+      action: 'VIEW_PARTOGRAM',
+      resourceType: 'PATIENT',
+      resourceId: an,
+    });
 
     // Patient lookup — preserves prior behaviour (joins hospitals on hcode).
     const patients = await db.query<{ id: string; admit_date: string }>(

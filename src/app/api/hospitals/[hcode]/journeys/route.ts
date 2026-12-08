@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getDatabase } from '@/db/connection';
-import { auth } from '@/lib/auth';
+import { requireSession } from '@/lib/session-guard';
 import { tryLogAccess } from '@/services/audit';
 import { auditActorFromSession } from '@/lib/audit-actor';
 import { ensureInit } from '@/lib/ensure-init';
@@ -12,6 +12,9 @@ export async function GET(
   { params }: { params: Promise<{ hcode: string }> },
 ) {
   try {
+    const session = await requireSession();
+    if (session instanceof NextResponse) return session;
+
     await ensureInit();
     const { hcode } = await params;
     const db = await getDatabase();
@@ -32,15 +35,12 @@ export async function GET(
     }
 
     // PDPA access log — fire-and-forget (tryLogAccess never throws).
-    const session = await auth();
-    if (session?.user) {
-      await tryLogAccess(db, {
-        ...auditActorFromSession(session),
-        action: 'VIEW_HOSPITAL_JOURNEYS',
-        resourceType: 'HOSPITAL',
-        resourceId: hcode,
-      });
-    }
+    await tryLogAccess(db, {
+      ...auditActorFromSession(session),
+      action: 'VIEW_HOSPITAL_JOURNEYS',
+      resourceType: 'HOSPITAL',
+      resourceId: hcode,
+    });
 
     return NextResponse.json(result);
   } catch (error) {

@@ -12,7 +12,7 @@
 // also double-check here so a stale session can't silently fabricate keys.
 import { NextResponse, type NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
-import { auth } from '@/lib/auth';
+import { requireReadWriteSession } from '@/lib/session-guard';
 import { getDatabase } from '@/db/connection';
 import { ensureInit } from '@/lib/ensure-init';
 import { createApiKey } from '@/services/webhook';
@@ -34,8 +34,9 @@ const EXEMPT_HOSPITAL_DEFAULTS: Record<string, { name: string }> = {
 };
 
 export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.hospitalCode) {
+  const session = await requireReadWriteSession();
+  if (session instanceof NextResponse) return session;
+  if (!session.user?.hospitalCode) {
     return NextResponse.json({ error: 'unauthenticated' }, { status: 401 });
   }
   const hcode = session.user.hospitalCode;
@@ -45,8 +46,8 @@ export async function POST(request: NextRequest) {
     const body = (await request.json().catch(() => ({}))) as Body;
     const db = await getDatabase();
 
-    const rows = await db.query<{ id: string; name: string }>(
-      'SELECT id, name FROM hospitals WHERE hcode = ?',
+    const rows = await db.query<{ id: string; name: string; is_active: boolean | number }>(
+      'SELECT id, name, is_active FROM hospitals WHERE hcode = ?',
       [hcode],
     );
     let hospital: { id: string; name: string };
@@ -88,6 +89,12 @@ export async function POST(request: NextRequest) {
       });
       hospital = { id: newId, name: defaults.name };
     } else {
+      if (!rows[0].is_active && !EXEMPT_HCODES.has(hcode)) {
+        return NextResponse.json(
+          { error: `hospital ${hcode} is deactivated — cannot provision webhook key` },
+          { status: 403 },
+        );
+      }
       hospital = rows[0];
     }
 

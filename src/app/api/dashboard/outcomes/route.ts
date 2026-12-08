@@ -4,11 +4,15 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getDatabase } from '@/db/connection';
 import { getOutcomes } from '@/services/newborn';
+import { requireSession } from '@/lib/session-guard';
 import { ensureInit } from '@/lib/ensure-init';
 import { logger } from '@/lib/logger';
 
 export async function GET(request: NextRequest) {
   try {
+    const session = await requireSession();
+    if (session instanceof NextResponse) return session;
+
     await ensureInit();
     const db = await getDatabase();
     const searchParams = request.nextUrl.searchParams;

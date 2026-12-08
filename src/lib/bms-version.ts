@@ -80,6 +80,7 @@ export async function checkBmsApiVersion(
         'Content-Type': 'application/json',
       },
       body: '{}',
+      redirect: 'error',
       signal: ctrl.signal,
     });
     if (!res.ok) {

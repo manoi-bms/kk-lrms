@@ -4,6 +4,7 @@ import { getDatabase } from '@/db/connection';
 import { ensureInit } from '@/lib/ensure-init';
 import { requireAdmin } from '@/lib/admin-guard';
 import { BmsSessionClient } from '@/lib/bms-session';
+import { assertSafeTunnelUrl } from '@/lib/safe-tunnel-url';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '@/lib/logger';
 
@@ -24,11 +25,10 @@ export async function PUT(
       return NextResponse.json({ error: 'Tunnel URL is required' }, { status: 400 });
     }
 
-    // Validate URL format
-    try {
-      new URL(tunnelUrl);
-    } catch {
-      return NextResponse.json({ error: 'Invalid URL format' }, { status: 400 });
+    // Validate URL format & SSRF safety (P0-3)
+    const safeUrl = await assertSafeTunnelUrl(tunnelUrl);
+    if (!safeUrl.ok) {
+      return NextResponse.json({ error: safeUrl.reason }, { status: 400 });
     }
 
     const db = await getDatabase();

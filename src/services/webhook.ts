@@ -550,7 +550,13 @@ export async function validateApiKey(
     hospital_id: string;
     pushed_to_hosxp_at: string | null;
   }>(
-    'SELECT id, hospital_id, pushed_to_hosxp_at FROM webhook_api_keys WHERE key_hash = ? AND is_active = true AND revoked_at IS NULL',
+    `SELECT wak.id, wak.hospital_id, wak.pushed_to_hosxp_at
+     FROM webhook_api_keys wak
+     JOIN hospitals h ON h.id = wak.hospital_id
+     WHERE wak.key_hash = ?
+       AND wak.is_active = true
+       AND wak.revoked_at IS NULL
+       AND h.is_active = true`,
     [keyHash],
   );
 

@@ -12,7 +12,7 @@
 // tenant-isolation mechanism as every other nested /api/patients/[an]/* route.
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/db/connection';
-import { auth } from '@/lib/auth';
+import { requireSession } from '@/lib/session-guard';
 import { tryLogAccess } from '@/services/audit';
 import { auditActorFromSession } from '@/lib/audit-actor';
 import { ensureInit } from '@/lib/ensure-init';
@@ -28,6 +28,9 @@ import {
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ an: string }> }) {
   try {
+    const session = await requireSession();
+    if (session instanceof NextResponse) return session;
+
     await ensureInit();
     const { an: patientId } = await params;
     const parsed = parsePatientId(patientId);
@@ -40,17 +43,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const { hcode, an } = parsed;
     const db = await getDatabase();
 
-    // Audit logging — same fire-and-forget pattern as GET /api/patients/[an]
-    // (T091): never gates the response, only records who looked.
-    const session = await auth();
-    if (session?.user) {
-      await tryLogAccess(db, {
-        ...auditActorFromSession(session),
-        action: 'VIEW_MATERNAL_SCREENING',
-        resourceType: 'PATIENT',
-        resourceId: an,
-      });
-    }
+    // Audit logging — fire-and-forget (tryLogAccess never throws).
+    await tryLogAccess(db, {
+      ...auditActorFromSession(session),
+      action: 'VIEW_MATERNAL_SCREENING',
+      resourceType: 'PATIENT',
+      resourceId: an,
+    });
 
     // Tenant-scoped patient/admission lookup — identical join to the sibling
     // nested routes (contractions, partogram, vitals): an AN only resolves

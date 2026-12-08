@@ -1,11 +1,15 @@
 // T10: GET /api/dashboard/referrals — aggregate referral counts by status
 import { NextResponse } from 'next/server';
 import { getDatabase } from '@/db/connection';
+import { requireSession } from '@/lib/session-guard';
 import { ensureInit } from '@/lib/ensure-init';
 import { logger } from '@/lib/logger';
 
 export async function GET() {
   try {
+    const session = await requireSession();
+    if (session instanceof NextResponse) return session;
+
     await ensureInit();
     const db = await getDatabase();
 

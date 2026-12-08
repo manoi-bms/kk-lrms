@@ -10,7 +10,7 @@ import {
 import { getAncBoardCounts } from '@/services/journey-list';
 import { getReferralOpsCounts } from '@/services/referral-list';
 import type { DashboardContinuum } from '@/types/api';
-import { auth } from '@/lib/auth';
+import { requireSession } from '@/lib/session-guard';
 import { tryLogAccess } from '@/services/audit';
 import { auditActorFromSession } from '@/lib/audit-actor';
 import { ensureInit } from '@/lib/ensure-init';
@@ -72,22 +72,22 @@ async function computeDashboardPayload(
 
 export async function GET() {
   try {
+    const session = await requireSession();
+    if (session instanceof NextResponse) return session;
+
     await ensureInit();
     const db = await getDatabase();
 
     // T091: Audit logging — sampled (one VIEW_DASHBOARD per user per window)
     // and never blocking the response path beyond the sample check.
-    const session = await auth();
-    if (session?.user) {
-      const actor = auditActorFromSession(session);
-      const userKey = actor.userId ?? actor.userName ?? 'anonymous';
-      if (await sampleAudit(String(userKey), 'VIEW_DASHBOARD')) {
-        await tryLogAccess(db, {
-          ...actor,
-          action: 'VIEW_DASHBOARD',
-          resourceType: 'DASHBOARD',
-        });
-      }
+    const actor = auditActorFromSession(session);
+    const userKey = actor.userId ?? actor.userName ?? 'anonymous';
+    if (await sampleAudit(String(userKey), 'VIEW_DASHBOARD')) {
+      await tryLogAccess(db, {
+        ...actor,
+        action: 'VIEW_DASHBOARD',
+        resourceType: 'DASHBOARD',
+      });
     }
 
     if (DASHBOARD_CACHE_ENABLED) {

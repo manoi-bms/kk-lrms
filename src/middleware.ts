@@ -21,13 +21,15 @@ const { auth } = NextAuth(authConfig);
 // /hospital-maternity-ward is gated by NextAuth (existing redirect) +
 // BmsSessionContext at the page level (no middleware-level userType check).
 
-const READONLY_BLOCKED_API_PREFIXES = [
-  '/api/admin',
-  '/api/onboarding',
-  '/api/sync/trigger',
-  '/api/referrals',
-  '/api/hospital/audit-log',
-  '/api/dev',
+// Default-deny for ProviderID readonly sessions: only these non-GET API
+// endpoints are permitted (online presence heartbeat, personal notification
+// preferences, and read-only statistics AI chat). Every other non-GET /api/*
+// path (admin, onboarding, sync, referrals, calls, audit-log, dev, future
+// mutations) is rejected with 403.
+const READONLY_ALLOWED_MUTATION_API_PATHS = [
+  '/api/presence/heartbeat',
+  '/api/profile/notification-preference',
+  '/api/chat',
 ];
 // Dev-only API routes. In production isSimulationEnabled() is hard-false and
 // every handler 404s via simulationGuard(); this unauthenticated middleware
@@ -95,7 +97,11 @@ export default auth((req) => {
     if (pathname.startsWith('/admin')) {
       return addSecurityHeaders(NextResponse.redirect(new URL('/', req.url)));
     }
-    if (req.method !== 'GET' && READONLY_BLOCKED_API_PREFIXES.some((p) => pathname.startsWith(p))) {
+    const isReadMethod = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS';
+    const isAllowedMutation = READONLY_ALLOWED_MUTATION_API_PATHS.some(
+      (p) => pathname === p || pathname.startsWith(`${p}/`),
+    );
+    if (!isReadMethod && pathname.startsWith('/api/') && !isAllowedMutation) {
       return addSecurityHeaders(
         NextResponse.json(
           { error: 'readonly_session', message: 'ProviderID sessions are read-only' },

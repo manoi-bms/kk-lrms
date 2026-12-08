@@ -8,8 +8,10 @@ import type { DatabaseAdapter } from '@/db/adapter';
 import { SeedOrchestrator } from '@/db/seeds/index';
 import type { PartogramResponse } from '@/types/api';
 
-// Mock the database connection and ensureInit so the route handler picks up
-// our in-memory pglite test db rather than the real Postgres pool.
+import { testSessionUser } from '../../helpers/session';
+
+// Mock the database connection, ensureInit, and auth so the route handler
+// picks up our in-memory pglite test db and an authenticated clinical session.
 let testDb: DatabaseAdapter;
 
 vi.mock('@/db/connection', () => ({
@@ -18,6 +20,10 @@ vi.mock('@/db/connection', () => ({
 
 vi.mock('@/lib/ensure-init', () => ({
   ensureInit: async () => undefined,
+}));
+
+vi.mock('@/lib/auth', () => ({
+  auth: async () => ({ user: testSessionUser({ hospitalCode: '10670' }) }),
 }));
 
 // Import the route under test AFTER the mocks are registered.

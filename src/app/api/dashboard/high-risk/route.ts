@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server';
 import { getDatabase } from '@/db/connection';
 import { getHighRiskPatients } from '@/services/dashboard';
-import { auth } from '@/lib/auth';
+import { requireSession } from '@/lib/session-guard';
 import { tryLogAccess } from '@/services/audit';
 import { auditActorFromSession } from '@/lib/audit-actor';
 import { ensureInit } from '@/lib/ensure-init';
@@ -27,21 +27,21 @@ const AUDIT_SAMPLE_WINDOW_SECONDS = 300;
 
 export async function GET() {
   try {
+    const session = await requireSession();
+    if (session instanceof NextResponse) return session;
+
     await ensureInit();
     const db = await getDatabase();
 
     // Audit logging — sampled: one VIEW row per user per window.
-    const session = await auth();
-    if (session?.user) {
-      const actor = auditActorFromSession(session);
-      const userKey = String(actor.userId ?? actor.userName ?? 'anonymous');
-      if (await cacheSetNx(`audit:sample:VIEW_HIGH_RISK:${userKey}`, AUDIT_SAMPLE_WINDOW_SECONDS)) {
-        await tryLogAccess(db, {
-          ...actor,
-          action: 'VIEW_HIGH_RISK_PATIENTS',
-          resourceType: 'DASHBOARD',
-        });
-      }
+    const actor = auditActorFromSession(session);
+    const userKey = String(actor.userId ?? actor.userName ?? 'anonymous');
+    if (await cacheSetNx(`audit:sample:VIEW_HIGH_RISK:${userKey}`, AUDIT_SAMPLE_WINDOW_SECONDS)) {
+      await tryLogAccess(db, {
+        ...actor,
+        action: 'VIEW_HIGH_RISK_PATIENTS',
+        resourceType: 'DASHBOARD',
+      });
     }
 
     if (HR_CACHE_ENABLED) {

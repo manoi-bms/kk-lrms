@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { auth } from '@/lib/auth';
+import { requireReadWriteSession } from '@/lib/session-guard';
+import { isAdminAuthorized } from '@/lib/admin-access';
+import { assertSafeTunnelUrl } from '@/lib/safe-tunnel-url';
 import { ensureInit } from '@/lib/ensure-init';
 import { getDatabase } from '@/db/connection';
 import { BmsSessionClient } from '@/lib/bms-session';
@@ -117,8 +120,9 @@ async function resolveOrCreateExemptHospital(
 }
 
 export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.hospitalCode) {
+  const session = await requireReadWriteSession();
+  if (session instanceof NextResponse) return session;
+  if (!session.user?.hospitalCode) {
     return NextResponse.json({ error: 'unauthenticated' }, { status: 401 });
   }
 
@@ -126,6 +130,23 @@ export async function POST(request: NextRequest) {
     await ensureInit();
 
     const body = (await request.json().catch(() => ({}))) as Body;
+    if (
+      body.confirmReonboard === true &&
+      !isAdminAuthorized({
+        role: session.user.role,
+        userCid: session.user.userCid,
+        accessMode: session.user.accessMode,
+      })
+    ) {
+      return NextResponse.json(
+        {
+          error: 'admin_required_for_reonboard',
+          stage: 'authorize',
+          detail: 'เฉพาะผู้ดูแลระบบเท่านั้นที่สามารถปลดล็อกและยืนยันการเชื่อมต่อใหม่หลังล้างข้อมูลได้',
+        },
+        { status: 403 },
+      );
+    }
     const apiUrl = typeof body.apiUrl === 'string' ? body.apiUrl.trim().replace(/\/$/, '') : '';
     const bearerToken = typeof body.bearerToken === 'string' ? body.bearerToken.trim() : '';
     const marketplaceToken =
@@ -162,14 +183,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    try {
-      new URL(apiUrl);
-    } catch {
+    const safeUrl = await assertSafeTunnelUrl(apiUrl);
+    if (!safeUrl.ok) {
       return NextResponse.json(
         {
           error: 'invalid_bms_url',
           stage: 'validate_bms_url',
-          detail: `The BMS API URL is not a valid URL: ${apiUrl}`,
+          detail: `Unsafe or invalid BMS API URL: ${safeUrl.reason}`,
         },
         { status: 400 },
       );

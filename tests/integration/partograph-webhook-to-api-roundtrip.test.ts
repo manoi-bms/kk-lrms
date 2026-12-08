@@ -50,6 +50,8 @@ function asSse(mock: MockSseManager): SseManager {
   return mock as unknown as SseManager;
 }
 
+import { testSessionUser } from '../helpers/session';
+
 // The route handler resolves its database via getDatabase() (singleton).
 // Point it at the same pglite adapter we built so step 3 reads what step 2 wrote.
 let testDb: DatabaseAdapter;
@@ -60,6 +62,10 @@ vi.mock('@/db/connection', () => ({
 
 vi.mock('@/lib/ensure-init', () => ({
   ensureInit: async () => undefined,
+}));
+
+vi.mock('@/lib/auth', () => ({
+  auth: async () => ({ user: testSessionUser({ hospitalCode: '10670' }) }),
 }));
 
 // Import AFTER mocks are registered.

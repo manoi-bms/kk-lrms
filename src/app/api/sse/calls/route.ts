@@ -1,13 +1,15 @@
 // GET /api/sse/calls — per-user signaling stream for video calls. Unlike the
 // broadcast dashboard stream, clients here are registered with their session
-// user id so the service can ring exactly one person's tabs.
-import { NextResponse } from 'next/server';
+// user id and receiveBroadcasts=false so dashboard events never flood call streams.
+import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { auth } from '@/lib/auth';
 import { ensureInit } from '@/lib/ensure-init';
 import { SseManager } from '@/lib/sse';
 
-export async function GET() {
+export const dynamic = 'force-dynamic';
+
+export async function GET(request?: NextRequest) {
   const session = await auth();
   const userId = session?.user?.id;
   if (!userId) {
@@ -17,25 +19,40 @@ export async function GET() {
 
   const clientId = `call-${uuidv4()}`;
   const sseManager = SseManager.getInstance();
+  let cleanedUp = false;
+  const cleanup = () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    sseManager.removeClient(clientId);
+  };
 
   const stream = new ReadableStream({
     start(controller) {
-      sseManager.addClient(clientId, controller, userId);
+      sseManager.addClient(clientId, controller, userId, { receiveBroadcasts: false });
+      request?.signal?.addEventListener('abort', () => {
+        cleanup();
+        try {
+          controller.close();
+        } catch {
+          // Stream already closed
+        }
+      });
       const encoder = new TextEncoder();
       controller.enqueue(
         encoder.encode(`event: connected\ndata: ${JSON.stringify({ clientId })}\n\n`),
       );
     },
     cancel() {
-      sseManager.removeClient(clientId);
+      cleanup();
     },
   });
 
   return new Response(stream, {
     headers: {
       'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
+      'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
     },
   });
 }

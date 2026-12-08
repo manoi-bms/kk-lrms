@@ -30,7 +30,9 @@ import '@/lib/auth';
 
 interface AuthorizeProvider {
   name?: string;
-  authorize?: (credentials: Record<string, unknown>) => Promise<{ role?: string } | null>;
+  authorize?: (
+    credentials: Record<string, unknown>,
+  ) => Promise<{ id?: string; role?: string } | null>;
   options?: { name?: string; authorize?: AuthorizeProvider['authorize'] };
 }
 
@@ -84,5 +86,28 @@ describe('BMS authorize() applies the ADMIN_ALLOWED_CIDS promotion', () => {
 
     expect(user).not.toBeNull();
     expect(user!.role).toBe(UserRole.OBSTETRICIAN);
+  });
+
+  it('derives an opaque user.id that never exposes the raw BMS sessionId (P0-1)', async () => {
+    const secretSessionA = 'LIVE-BMS-SECRET-CODE-AAA-9999';
+    const secretSessionB = 'LIVE-BMS-SECRET-CODE-BBB-8888';
+
+    vi.mocked(validateBmsSession)
+      .mockResolvedValueOnce({ ...IDENTITY })
+      .mockResolvedValueOnce({ ...IDENTITY })
+      .mockResolvedValueOnce({ ...IDENTITY, userCid: '2222222222222', name: 'Other Doctor' });
+
+    const userA1 = await bmsAuthorize()({ sessionId: secretSessionA });
+    const userA2 = await bmsAuthorize()({ sessionId: secretSessionB });
+    const userB = await bmsAuthorize()({ sessionId: secretSessionA });
+
+    expect(userA1?.id).toMatch(/^bms:[a-f0-9]{24}$/);
+    expect(userA1?.id).not.toBe(secretSessionA);
+    expect(userA1?.id).not.toContain('LIVE-BMS');
+    // Same human across two BMS sessions keeps a stable user id for presence/calls
+    expect(userA1?.id).toBe(userA2?.id);
+    // Different human gets a distinct user id even if given the same session token mock
+    expect(userB?.id).toMatch(/^bms:[a-f0-9]{24}$/);
+    expect(userB?.id).not.toBe(userA1?.id);
   });
 });

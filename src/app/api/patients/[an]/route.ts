@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDatabase } from '@/db/connection';
 import { decrypt, getEncryptionKey } from '@/lib/encryption';
-import { auth } from '@/lib/auth';
+import { requireSession } from '@/lib/session-guard';
 import { tryLogAccess } from '@/services/audit';
 import { auditActorFromSession } from '@/lib/audit-actor';
 import { ensureInit } from '@/lib/ensure-init';
@@ -14,6 +14,9 @@ import { getJourneyReferrals, getJourneyNewborns } from '@/services/journey-list
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ an: string }> }) {
   try {
+    const session = await requireSession();
+    if (session instanceof NextResponse) return session;
+
     await ensureInit();
     const { an: patientId } = await params;
     const parsed = parsePatientId(patientId);
@@ -27,15 +30,12 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     const db = await getDatabase();
 
     // T091: Audit logging
-    const session = await auth();
-    if (session?.user) {
-      await tryLogAccess(db, {
-        ...auditActorFromSession(session),
-        action: 'VIEW_PATIENT',
-        resourceType: 'PATIENT',
-        resourceId: an,
-      });
-    }
+    await tryLogAccess(db, {
+      ...auditActorFromSession(session),
+      action: 'VIEW_PATIENT',
+      resourceType: 'PATIENT',
+      resourceId: an,
+    });
 
     // Query patient with hospital info. cid_hash is pulled for cross-hospital
     // journey lookup below (an ANC journey registered at hospital A carries

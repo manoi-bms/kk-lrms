@@ -24,6 +24,7 @@ import {
   MIN_BMS_API_VERSION,
 } from '@/lib/bms-version';
 import { logger } from '@/lib/logger';
+import { assertSafeTunnelUrl } from '@/lib/safe-tunnel-url';
 
 export async function POST(request: NextRequest) {
   let body: { sessionId?: unknown };
@@ -82,7 +83,28 @@ export async function POST(request: NextRequest) {
   // Bearer for /api/function is the session code (UUID), NOT identity.jwt
   // (which holds `auth_key` and is used elsewhere as the marketplace-token).
   if (identity.tunnelUrl) {
-    const versionCheck = await checkBmsApiVersion(identity.tunnelUrl, sessionId);
+    const safeTunnel = await assertSafeTunnelUrl(identity.tunnelUrl);
+    if (!safeTunnel.ok) {
+      logger.warn('hospital_preflight_unsafe_tunnel_rejected', {
+        hospitalCode: identity.hospitalCode,
+        reason: safeTunnel.reason,
+      });
+      return NextResponse.json({
+        ok: false,
+        reason: 'hosxp_too_old',
+        hospitalCode: identity.hospitalCode,
+        hospitalName: identity.hospitalName,
+        currentVersion: null,
+        minVersion: MIN_BMS_API_VERSION,
+        message: buildVersionRejectionMessage({
+          ok: false,
+          version: null,
+          versionNumber: null,
+          reason: 'unreachable',
+        }),
+      });
+    }
+    const versionCheck = await checkBmsApiVersion(safeTunnel.url, sessionId);
     if (!versionCheck.ok) {
       logger.info('hospital_preflight_hosxp_version_rejected', {
         hospitalCode: identity.hospitalCode,

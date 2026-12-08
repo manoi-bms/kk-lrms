@@ -2,6 +2,7 @@
 // `auth.config.ts` with the Credentials providers (which call into DB-backed
 // `assertHospitalAccess` + the in-memory ProviderID pending-session store).
 // The middleware must NOT import this file — it imports `auth.config` only.
+import { createHmac, randomUUID } from 'node:crypto';
 import NextAuth from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import { authConfig } from '@/lib/auth.config';
@@ -15,6 +16,30 @@ import { extractProviderScopes } from '@/lib/provider-id';
 
 export { mapPositionToRole, validateBmsSession } from '@/lib/auth-utils';
 export type { BmsUserIdentity } from '@/lib/auth-utils';
+
+/**
+ * Derive an opaque, non-reversible user identifier for BMS sessions (P0-1).
+ * NEVER use the raw BMS `sessionId` as `user.id`, because `user.id` is shared
+ * across presence (`/api/online-users`), video-call directories, and audit logs.
+ * 28 chars (`bms:` + 24 hex) fits `audit_logs.user_id VARCHAR(36)` and stays
+ * deterministic per person across BMS sessions.
+ */
+function deriveBmsUserId(identity: {
+  userCid?: string;
+  hospitalCode?: string;
+  name?: string;
+}): string {
+  const stableKey =
+    identity.userCid?.trim() ||
+    [identity.hospitalCode?.trim(), identity.name?.trim()].filter(Boolean).join(':');
+  const material = stableKey || randomUUID();
+  const secret =
+    process.env.ENCRYPTION_KEY ||
+    process.env.NEXTAUTH_SECRET ||
+    'kk-lrms-fallback-bms-user-id-salt';
+  const digest = createHmac('sha256', secret).update(`bms-user:${material}`).digest('hex');
+  return `bms:${digest.slice(0, 24)}`;
+}
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   ...authConfig,
@@ -75,7 +100,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         }
 
         return {
-          id: sessionId,
+          id: deriveBmsUserId(identity),
           name: identity.name,
           userCid: identity.userCid,
           role,

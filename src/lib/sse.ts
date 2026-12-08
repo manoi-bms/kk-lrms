@@ -8,8 +8,11 @@ interface SseClient {
   id: string;
   controller: ReadableStreamDefaultController;
   // Set for authenticated per-user streams (/api/sse/calls); undefined for
-  // anonymous broadcast streams (/api/sse/dashboard).
+  // dashboard broadcast streams (/api/sse/dashboard).
   userId?: string;
+  // Opt-out for call-signaling-only streams so dashboard broadcasts do not
+  // double fan-out onto /api/sse/calls connections.
+  receiveBroadcasts: boolean;
 }
 
 // Next.js bundles route handlers separately and reloads modules on HMR, so a
@@ -28,6 +31,7 @@ export class SseManager {
     this.heartbeatInterval = setInterval(() => {
       this.sendHeartbeat();
     }, 30000);
+    this.heartbeatInterval.unref?.();
   }
 
   static getInstance(): SseManager {
@@ -43,8 +47,18 @@ export class SseManager {
     _global.__sseManager = undefined;
   }
 
-  addClient(id: string, controller: ReadableStreamDefaultController, userId?: string): void {
-    this.clients.set(id, { id, controller, userId });
+  addClient(
+    id: string,
+    controller: ReadableStreamDefaultController,
+    userId?: string,
+    options?: { receiveBroadcasts?: boolean },
+  ): void {
+    this.clients.set(id, {
+      id,
+      controller,
+      userId,
+      receiveBroadcasts: options?.receiveBroadcasts ?? true,
+    });
   }
 
   removeClient(id: string): void {
@@ -54,6 +68,7 @@ export class SseManager {
   broadcast(event: string, data: unknown): void {
     const encoded = encodeEvent(event, data);
     for (const [clientId, client] of this.clients) {
+      if (!client.receiveBroadcasts) continue;
       this.enqueueOrDrop(clientId, client, encoded);
     }
   }

@@ -3,7 +3,7 @@
 // Business logic stays in src/services/video-call.ts.
 import { NextResponse } from 'next/server';
 import type { Session } from 'next-auth';
-import { auth } from '@/lib/auth';
+import { requireReadWriteSession } from '@/lib/session-guard';
 import { getDatabase } from '@/db/connection';
 import type { DatabaseAdapter } from '@/db/adapter';
 import { logger } from '@/lib/logger';
@@ -73,10 +73,8 @@ export function callTransitionRoute(transition: CallTransition, logContext: stri
     _request: Request,
     { params }: { params: Promise<{ id: string }> },
   ): Promise<NextResponse> {
-    const session = await auth();
-    if (!session?.user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const session = await requireReadWriteSession();
+    if (session instanceof NextResponse) return session;
     try {
       const { id } = await params;
       const db = await getDatabase();

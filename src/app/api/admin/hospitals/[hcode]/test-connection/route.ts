@@ -4,6 +4,7 @@ import { getDatabase } from '@/db/connection';
 import { ensureInit } from '@/lib/ensure-init';
 import { requireAdmin } from '@/lib/admin-guard';
 import { BmsSessionClient } from '@/lib/bms-session';
+import { assertSafeTunnelUrl } from '@/lib/safe-tunnel-url';
 import { getQuery, CHECK_TABLES, DATABASE_VERSION } from '@/config/hosxp-queries';
 import type { DatabaseDialect } from '@/config/hosxp-queries';
 import { logger } from '@/lib/logger';
@@ -38,7 +39,14 @@ export async function POST(
     }
 
     const config = configs[0];
-    const client = new BmsSessionClient(config.tunnel_url);
+    const safeTunnel = await assertSafeTunnelUrl(config.tunnel_url);
+    if (!safeTunnel.ok) {
+      return NextResponse.json(
+        { connected: false, error: `Unsafe tunnel URL: ${safeTunnel.reason}` },
+        { status: 400 },
+      );
+    }
+    const client = new BmsSessionClient(safeTunnel.url);
 
     // Get or refresh session
     let jwt = config.session_jwt;
@@ -50,7 +58,14 @@ export async function POST(
       const sessionId = await client.getSessionId();
       const sessionConfig = await client.validateSession(sessionId, validateUrl);
       jwt = sessionConfig.jwt;
-      bmsUrl = sessionConfig.bmsUrl;
+      const safeBms = await assertSafeTunnelUrl(sessionConfig.bmsUrl);
+      if (!safeBms.ok) {
+        return NextResponse.json(
+          { connected: false, error: `Unsafe BMS URL: ${safeBms.reason}` },
+          { status: 400 },
+        );
+      }
+      bmsUrl = safeBms.url;
       const detectedDbType = await client.getDatabaseType(bmsUrl, jwt);
       if (!detectedDbType) {
         return NextResponse.json({

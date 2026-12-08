@@ -2,7 +2,7 @@
 // users. Auth: any signed-in session. The service enforces presence, busy,
 // self, duplicate and size rules per invitee; media is carried by Jitsi.
 import { NextResponse } from 'next/server';
-import { auth } from '@/lib/auth';
+import { requireReadWriteSession } from '@/lib/session-guard';
 import { getDatabase } from '@/db/connection';
 import { createCall } from '@/services/video-call';
 import {
@@ -12,10 +12,8 @@ import {
 } from '@/lib/video-call-http';
 
 export async function POST(request: Request) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const session = await requireReadWriteSession();
+  if (session instanceof NextResponse) return session;
 
   const calleeUserIds = await parseCalleeUserIds(request);
   if (calleeUserIds.length === 0) {
