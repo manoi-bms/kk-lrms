@@ -37,14 +37,14 @@ export function SceneHeader({
       {art && (
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 top-0 -z-10 h-40 md:left-auto md:h-full md:w-4/5"
+          className="absolute inset-x-0 top-0 -z-10 h-40 md:left-auto md:h-full md:w-3/5 xl:w-4/5"
         >
           <Image
             src={SCENE_SRC[scene]}
             alt=""
             fill
             priority
-            sizes="(min-width: 768px) 80vw, 100vw"
+            sizes="(min-width: 1280px) 80vw, (min-width: 768px) 60vw, 100vw"
             className="object-cover object-right"
           />
           <div className="scene-fade absolute inset-0" />

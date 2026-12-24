@@ -28,11 +28,12 @@ import { DismissibleAlert } from '@/components/shared/DismissibleAlert';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { LoadingState } from '@/components/shared/LoadingState';
-import { PageHeader } from '@/components/shared/PageHeader';
+import { SceneHeader } from '@/components/shared/SceneHeader';
 import { getBedMoveReasons, movePatientBed } from '@/services/maternity-ward';
-import { findOccupantByAn, summarizeBeds } from '@/services/ward-board';
-import { BED_MOVE_ALERTS, newbornsInWardNotice } from '@/config/ward-display';
+import { findOccupantByAn, prolongedLatentBeds, summarizeBeds } from '@/services/ward-board';
+import { BED_MOVE_ALERTS, newbornsInWardNotice, wardHeadline } from '@/config/ward-display';
 import { InlineNotice } from '@/components/shared/InlineNotice';
+import { cn } from '@/lib/utils';
 import {
   describeBmsSessionError,
   describeWardFeedError,
@@ -45,8 +46,9 @@ const WARD_LIST_MINUTES = WARD_LIST_REFRESH_MS / 60_000;
 
 type WriteAlert = { title: string; remedy: string; tone: 'danger' | 'warn'; detail?: string };
 
-function PageFrame({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-5 px-4 py-5 md:px-6">{children}</div>;
+/** `flush`: sits right under the scene header, which brings its own spacing. */
+function PageFrame({ flush = false, children }: { flush?: boolean; children: ReactNode }) {
+  return <div className={cn('flex flex-col gap-6 px-4 pb-10 md:px-8', !flush && 'pt-6')}>{children}</div>;
 }
 
 /** Ward data still in flight: a spinner and neutral skeletons, never bed tiles. */
@@ -209,6 +211,10 @@ export default function HospitalMaternityWardPage() {
   const wardName = wards.find((w) => w.ward === ward)?.name ?? `วอร์ด ${ward}`;
   const selectedOccupant = findOccupantByAn(occupancy, selectedAn);
   const stale = describeWardFeedStale(REFRESH_SECONDS);
+  // C1 again: no number in the heading until both feeds have arrived.
+  const headline = boardLoaded
+    ? wardHeadline(summary, prolongedLatentBeds(beds, occupancy, now))
+    : { title: 'ห้องคลอด' };
 
   const handleBedMove = async (payload: BedMovePayload) => {
     if (!config || !userInfo) return;
@@ -265,26 +271,27 @@ export default function HospitalMaternityWardPage() {
           onRetry={refresh}
         />
       )}
-      <PageFrame>
-        <PageHeader
-          title="ห้องคลอด"
-          subtitle={`${wardName} · อัปเดตอัตโนมัติทุก ${REFRESH_SECONDS} วินาที`}
-          actions={
-            <WardHeaderActions
-              wards={wards}
-              selectedWard={selectedWard}
-              onSelectWard={setSelectedWard}
-              health={health}
-              lastUpdatedAt={lastUpdatedAt}
-              errorMessage={error?.message}
-              hosxpStatus={sync.hosxpStatus}
-              hosxpDetail={sync.hosxpDetail}
-              onOpenHosxp={() => setHosxpOpen(true)}
-              syncing={sync.syncing}
-              onRefresh={refresh}
-            />
-          }
-        />
+      <SceneHeader
+        scene="ward"
+        {...headline}
+        subtitle={`${wardName} อัปเดตเองทุก ${REFRESH_SECONDS} วินาที`}
+        actions={
+          <WardHeaderActions
+            wards={wards}
+            selectedWard={selectedWard}
+            onSelectWard={setSelectedWard}
+            health={health}
+            lastUpdatedAt={lastUpdatedAt}
+            errorMessage={error?.message}
+            hosxpStatus={sync.hosxpStatus}
+            hosxpDetail={sync.hosxpDetail}
+            onOpenHosxp={() => setHosxpOpen(true)}
+            syncing={sync.syncing}
+            onRefresh={refresh}
+          />
+        }
+      />
+      <PageFrame flush>
         {sync.onboardingError && !onboardingDismissed && (
           <OnboardingWebhookAlert
             error={sync.onboardingError}

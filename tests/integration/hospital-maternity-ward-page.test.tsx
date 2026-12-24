@@ -205,8 +205,8 @@ describe('Hospital maternity ward page (full render)', () => {
     await waitFor(() => expect(screen.getByText(/นาง A/)).toBeInTheDocument(), {
       timeout: 2000,
     });
-    // Masthead heading (the h1 carries a trailing accent "." span).
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('ห้องคลอด');
+    // The page heading answers "how is the ward doing" from the same summary.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('ห้องคลอดมีผู้คลอด 1 ราย ว่าง 3 เตียง');
     // KPI masthead summary — Total Beds / Occupied are unique to the masthead
     // (the "Available" label collides with the empty-tile status pill).
     expect(
@@ -352,6 +352,9 @@ describe('Hospital maternity ward page — characterization', () => {
       expect(within(region).getByText(num(n))).toBeInTheDocument();
     }
     expect(within(region).getByText(/44%/)).toBeInTheDocument(); // 4 of 9 beds
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'ห้องคลอดมีผู้คลอด 4 ราย ว่าง 3 เตียง เตียง 06 ต้องประเมินด่วน',
+    );
   });
 
   it('newborns admitted onto labour-ward beds are not counted, and staff are told to fix the bed', async () => {
@@ -663,6 +666,8 @@ describe('Hospital maternity ward page — load failures are not an empty ward (
       await waitFor(() => expect(mockListOccupancyFull).toHaveBeenCalled());
       await new Promise((r) => setTimeout(r, 50));
       expect(screen.getByText('กำลังโหลดข้อมูลเตียงจาก HOSxP…')).toBeInTheDocument();
+      // C1: with half the data missing the heading must not state a count.
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('ห้องคลอด');
       expectNoEmptyBoard(container);
     },
   );

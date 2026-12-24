@@ -142,9 +142,6 @@ function DraggableBedTile({
       data-over={isOver ? 'true' : undefined}
       className={cn(
         'flex flex-col gap-2',
-        // A vacant/locked card keeps its own short height (and drop ring)
-        // rather than stretching to the occupied tiles in its grid row.
-        occupants.length === 0 && 'self-start',
         isOver && 'rounded-2xl ring-2 ring-brand ring-offset-2',
       )}
       {...(occupants.length === 1 ? draggable.listeners : {})}
@@ -196,11 +193,11 @@ function UnplacedSection({
   if (unplaced.length === 0) return null;
   return (
     <section data-testid="ward-unplaced" aria-label={UNPLACED_SECTION.title}>
-      <header className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b border-danger/40 pb-2">
+      <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-title text-danger-text">{UNPLACED_SECTION.title}</h2>
         <p className="text-label text-ink-muted">{UNPLACED_SECTION.summary(unplaced.length)}</p>
       </header>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] items-start gap-4">
         {unplaced.map(({ occupant, reason }, i) => (
           <BedTileFull
             key={occupant.an}
@@ -304,7 +301,7 @@ export function WardLayoutViewFull({
         }
       `}</style>
 
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-8">
         {/* First, so a patient without a usable bed is the first thing seen. */}
         <UnplacedSection
           unplaced={placement.unplaced}
@@ -320,28 +317,45 @@ export function WardLayoutViewFull({
           const roomOccupants = room.beds.flatMap((b) => placement.byBed.get(b.bedno) ?? []);
           const sum = summarizeBeds(room.beds, roomOccupants, now);
           const roomTitle = room.room_name ?? `ห้อง ${room.roomno}`;
+          const taken = room.beds.filter((b) => placement.byBed.has(b.bedno));
+          const spare = room.beds.filter((b) => !placement.byBed.has(b.bedno));
+          const slot = (b: BedSlot) => (
+            <DraggableBedTile
+              key={b.bedno}
+              bed={b}
+              occupants={placement.byBed.get(b.bedno) ?? []}
+              now={now}
+              onBedClick={onBedClick}
+              config={config}
+              marketplaceToken={marketplaceToken}
+              maternalScreenSummaries={maternalScreenSummaries}
+            />
+          );
           return (
             <section key={room.roomno} data-testid={`ward-room-${room.roomno}`} aria-label={roomTitle}>
-              <header className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
-                <div className="min-w-0">
-                  <h2 className="text-title text-brand">{roomTitle}</h2>
-                  <p className="text-caption text-ink-muted">รหัสห้อง {room.roomno}</p>
-                </div>
+              <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h2 title={`รหัสห้อง ${room.roomno}`} className="text-title text-ink">
+                  {roomTitle}
+                </h2>
                 <p className="text-label tabular-nums text-ink-muted">{formatRoomSummary(sum)}</p>
               </header>
-              <div data-testid="ward-room-grid" className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4">
-                {room.beds.map((b) => (
-                  <DraggableBedTile
-                    key={b.bedno}
-                    bed={b}
-                    occupants={placement.byBed.get(b.bedno) ?? []}
-                    now={now}
-                    onBedClick={onBedClick}
-                    config={config}
-                    marketplaceToken={marketplaceToken}
-                    maternalScreenSummaries={maternalScreenSummaries}
-                  />
-                ))}
+              <div data-testid="ward-room-grid" className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] items-start gap-4">
+                {taken.map(slot)}
+                {/* Free and closed beds: one small cell after the patients, so an
+                    empty bed never takes the space of a patient. */}
+                {spare.length > 0 && (
+                  <div
+                    data-testid="ward-room-spare"
+                    className={cn(
+                      'grid content-start gap-3',
+                      taken.length === 0
+                        ? 'col-span-full grid-cols-[repeat(auto-fill,minmax(150px,1fr))]'
+                        : 'grid-cols-2',
+                    )}
+                  >
+                    {spare.map(slot)}
+                  </div>
+                )}
               </div>
             </section>
           );

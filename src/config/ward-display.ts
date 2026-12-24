@@ -164,10 +164,34 @@ export function sharedBedNotice(bedno: string, count: number): string {
   return `เตียงซ้อน: ${count} รายบนเตียง ${bedno} ใน HOSxP — ตรวจและแก้เตียงใน HOSxP`;
 }
 
-// ─── Ward summary (capacity + urgent panels) ────────────────────────────────
+// ─── Page heading ───────────────────────────────────────────────────────────
+
+const HEADLINE_MAX_BEDS = 3;
+
+/**
+ * The ward in two lines: how many women, how many free beds, and which bed to
+ * see first. `urgentBeds` are the beds of the prolonged-latent patients that are
+ * on a bed; when they do not account for every such patient (someone has no
+ * bed), the number is given instead, so nobody is left out of the sentence.
+ */
+export function wardHeadline(
+  s: BedSummary,
+  urgentBeds: string[],
+): { title: string; attention?: string; attentionTone?: 'urgent' | 'calm' } {
+  if (s.patients === 0) return { title: `ห้องคลอดยังไม่มีผู้คลอด ว่าง ${s.free} เตียง` };
+  const title = `ห้องคลอดมีผู้คลอด ${s.patients} ราย ว่าง ${s.free} เตียง`;
+  if (s.prolongedLatent === 0) {
+    return { title, attention: 'ไม่มีผู้คลอดระยะแฝงนาน', attentionTone: 'calm' };
+  }
+  const nameable = urgentBeds.length === s.prolongedLatent && urgentBeds.length <= HEADLINE_MAX_BEDS;
+  const who = nameable ? `เตียง ${urgentBeds.join(', ')}` : `ระยะแฝงนาน ${s.prolongedLatent} ราย`;
+  return { title, attention: `${who} ต้องประเมินด่วน`, attentionTone: 'urgent' };
+}
+
+// ─── Ward summary (bed bar and counts) ──────────────────────────────────────
 
 /** The prolonged-latent rule as one line, from PROLONGED_LATENT_RULE. */
-export const PROLONGED_LATENT_RULE_TH = `รับเข้า ≥${minHours} ชม. · ปากมดลูก <${cervixBelowCm} ซม.`;
+export const PROLONGED_LATENT_RULE_TH = `รับเข้า ≥${minHours} ชม. และปากมดลูก <${cervixBelowCm} ซม. หรือยังไม่มีบันทึก`;
 
 export const PROLONGED_LATENT_HINT = {
   title: 'ระยะแฝงนาน',
@@ -207,7 +231,8 @@ export function capacityFooterNotes(s: BedSummary): string[] {
 
 // ─── Bed-tile sections ──────────────────────────────────────────────────────
 
-/** The clinical blocks of an occupied bed tile and the fields each renders. */
+/** The recorded fields behind an occupied bed tile, by group. Every one of them
+ *  must reach the tile when it has a value (src/lib/bed-tile-facts.ts). */
 export const BED_TILE_SECTION_FIELDS = {
   admission: [
     'incharge_doctor_name',
@@ -234,16 +259,6 @@ export const BED_TILE_SECTION_FIELDS = {
 } as const satisfies Record<string, ReadonlyArray<keyof BedOccupancyFull>>;
 
 export type BedTileSection = keyof typeof BED_TILE_SECTION_FIELDS;
-export const BED_TILE_SECTIONS = Object.keys(BED_TILE_SECTION_FIELDS) as BedTileSection[];
-
-/** Headings for the tile blocks (the admission block has none while it shows values). */
-export const BED_TILE_SECTION_TITLE: Record<BedTileSection, string> = {
-  admission: 'แพทย์ · สิทธิ · ร่างกาย',
-  vitals: 'สัญญาณชีพ (บันทึกพยาบาล)',
-  progress: 'ความก้าวหน้าการคลอด (พาร์โทกราฟ)',
-  contractionFhr: 'การหดรัดตัว · FHR',
-  fluids: 'สารน้ำและยา',
-};
 
 export const BED_TILE_SECTION_EMPTY_TH = 'ยังไม่มีบันทึก';
 
@@ -251,8 +266,8 @@ function isBlank(v: unknown): boolean {
   return v === null || v === undefined || (typeof v === 'string' && v.trim() === '');
 }
 
-/** True only when EVERY field of the section is null/undefined/blank. One
- *  recorded value (0 included) and the tile renders the whole block as before. */
+/** True only when EVERY field of the group is null/undefined/blank; 0 is a
+ *  recorded value. */
 export function isBedTileSectionEmpty(o: BedOccupancyFull, section: BedTileSection): boolean {
   return BED_TILE_SECTION_FIELDS[section].every((f) => isBlank(o[f]));
 }

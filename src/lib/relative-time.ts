@@ -26,13 +26,18 @@ export function formatRelativeAge(
  * How long something has lasted, in Thai: "45 นาที", "5 ชม. 20 นาที",
  * "3 วัน 4 ชม.". Keeps counting past a day on purpose: a woman on the labour
  * board for three days is the thing to notice, and a calendar date hides it.
- * A start a few minutes ahead (hospital clock running fast) reads as just now.
+ * A start a few minutes ahead (hospital clock running fast) reads as just now;
+ * `justNow` words that for things other than an admission.
  */
-export function formatDurationTh(iso: string | null | undefined, now: number = Date.now()): string | null {
+export function formatDurationTh(
+  iso: string | null | undefined,
+  now: number = Date.now(),
+  justNow = 'เพิ่งรับ',
+): string | null {
   const start = iso ? Date.parse(iso) : NaN;
   if (Number.isNaN(start)) return null;
   const mins = Math.floor((now - start) / 60_000);
-  if (mins < 1) return 'เพิ่งรับ';
+  if (mins < 1) return justNow;
   if (mins < 60) return `${mins} นาที`;
   const hours = Math.floor(mins / 60);
   if (hours < 24) return mins % 60 === 0 ? `${hours} ชม.` : `${hours} ชม. ${mins % 60} นาที`;

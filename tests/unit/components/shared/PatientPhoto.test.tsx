@@ -1,6 +1,6 @@
 /* @vitest-environment jsdom */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import type { ReactNode } from 'react';
 
@@ -68,5 +68,20 @@ describe('PatientPhoto', () => {
     await waitFor(() => expect(mockPhoto).toHaveBeenCalled());
     expect(screen.getByTestId('patient-photo-placeholder')).toBeInTheDocument();
     expect(screen.queryByTestId('patient-photo')).not.toBeInTheDocument();
+  });
+
+  it('falls back to the placeholder when the photo file cannot be shown', async () => {
+    mockPhoto.mockResolvedValue({ ok: true, blob: new Blob(['not a picture'], { type: 'image/jpeg' }) });
+    render(<PatientPhoto hn="HN2" config={cfg} name="นาง ทดสอบ" />, { wrapper });
+    fireEvent.error(await screen.findByTestId('patient-photo'));
+    expect(screen.queryByTestId('patient-photo')).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'ไม่มีรูปผู้ป่วย นาง ทดสอบ' })).toBeInTheDocument();
+  });
+
+  it('the placeholder is the drawn portrait, described once for screen readers', () => {
+    render(<PatientPhoto hn="HN1" config={null} name="นาง ทดสอบ" />, { wrapper });
+    const box = screen.getByTestId('patient-photo-placeholder');
+    expect(box.querySelector('img')!.getAttribute('src')).toContain('patient-placeholder');
+    expect(screen.getAllByRole('img')).toHaveLength(1);
   });
 });

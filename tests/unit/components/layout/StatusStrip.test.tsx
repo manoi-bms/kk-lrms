@@ -50,7 +50,7 @@ describe('StatusStrip', () => {
   it('hospital: own freshness badge + ward high-risk link', () => {
     swrState.data = summary;
     render(<StatusStrip variant="hospital" />);
-    expect(screen.getByRole('status')).toHaveTextContent('ข้อมูลจาก HOSxP ล่าสุด');
+    expect(screen.getByRole('status')).toHaveTextContent('ส่งเข้า KK-LRMS ล่าสุด');
     expect(screen.getByRole('link', { name: 'CPD เสี่ยงสูง 1 ราย' })).toHaveAttribute('href', '/hospital-maternity-ward');
   });
 

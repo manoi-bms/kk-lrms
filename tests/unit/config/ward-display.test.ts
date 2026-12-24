@@ -126,7 +126,6 @@ describe('ward-display — stage pill + room summary', () => {
 import {
   BED_TILE_SECTION_EMPTY_TH,
   BED_TILE_SECTION_FIELDS,
-  BED_TILE_SECTIONS,
   PROLONGED_LATENT_HINT,
   PROLONGED_LATENT_RULE_TH,
   capacityAriaLabel,
@@ -134,6 +133,8 @@ import {
   isBedTileSectionEmpty,
   wardFeedChipDetail,
   wardFeedChipLabel,
+  wardHeadline,
+  type BedTileSection,
 } from '@/config/ward-display';
 import { PROLONGED_LATENT_RULE, type BedSummary } from '@/services/ward-board';
 import { makeOccupant } from '../../helpers/ward-fixtures';
@@ -154,9 +155,9 @@ const SUMMARY: BedSummary = {
 describe('ward-display — ward summary', () => {
   it('prolonged-latent rule text is built from PROLONGED_LATENT_RULE, never restated', () => {
     expect(PROLONGED_LATENT_RULE_TH).toBe(
-      `รับเข้า ≥${PROLONGED_LATENT_RULE.minHours} ชม. · ปากมดลูก <${PROLONGED_LATENT_RULE.cervixBelowCm} ซม.`,
+      `รับเข้า ≥${PROLONGED_LATENT_RULE.minHours} ชม. และปากมดลูก <${PROLONGED_LATENT_RULE.cervixBelowCm} ซม. หรือยังไม่มีบันทึก`,
     );
-    expect(PROLONGED_LATENT_RULE_TH).toBe('รับเข้า ≥12 ชม. · ปากมดลูก <4 ซม.');
+    expect(PROLONGED_LATENT_RULE_TH).toBe('รับเข้า ≥12 ชม. และปากมดลูก <4 ซม. หรือยังไม่มีบันทึก');
     expect(PROLONGED_LATENT_HINT.title).toBe('ระยะแฝงนาน');
     expect(PROLONGED_LATENT_HINT.body).toContain('อย่างน้อย 12 ชั่วโมง');
   });
@@ -189,11 +190,50 @@ describe('ward-display — ward summary', () => {
   });
 });
 
+describe('wardHeadline — the page heading', () => {
+  it('says how many women are in labour and how many beds are free, then which bed to see first', () => {
+    expect(wardHeadline(SUMMARY, ['06'])).toEqual({
+      title: 'ห้องคลอดมีผู้คลอด 4 ราย ว่าง 3 เตียง',
+      attention: 'เตียง 06 ต้องประเมินด่วน',
+      attentionTone: 'urgent',
+    });
+  });
+
+  it('names up to three beds, then gives the number', () => {
+    expect(wardHeadline({ ...SUMMARY, prolongedLatent: 3 }, ['02', '06', '08']).attention).toBe(
+      'เตียง 02, 06, 08 ต้องประเมินด่วน',
+    );
+    expect(wardHeadline({ ...SUMMARY, prolongedLatent: 4 }, ['02', '06', '08', '09']).attention).toBe(
+      'ระยะแฝงนาน 4 ราย ต้องประเมินด่วน',
+    );
+  });
+
+  it('a patient without a usable bed is counted, never left out of the sentence', () => {
+    // Two urgent patients, one of them not on a bed: naming only bed 06 would hide her.
+    expect(wardHeadline({ ...SUMMARY, prolongedLatent: 2 }, ['06']).attention).toBe('ระยะแฝงนาน 2 ราย ต้องประเมินด่วน');
+  });
+
+  it('nobody over the rule is said calmly, and only as far as the rule goes', () => {
+    expect(wardHeadline({ ...SUMMARY, prolongedLatent: 0 }, [])).toMatchObject({
+      attention: 'ไม่มีผู้คลอดระยะแฝงนาน',
+      attentionTone: 'calm',
+    });
+  });
+
+  it('an empty ward has no second line', () => {
+    expect(wardHeadline({ ...SUMMARY, patients: 0, prolongedLatent: 0, free: 7 }, [])).toEqual({
+      title: 'ห้องคลอดยังไม่มีผู้คลอด ว่าง 7 เตียง',
+    });
+  });
+});
+
 describe('ward-display — bed-tile empty sections', () => {
   const blank = makeOccupant({ an: 'AN-B', bedno: '01', roomno: 'LR1' });
 
   it('every section is "all empty" for a patient with nothing recorded', () => {
-    for (const s of BED_TILE_SECTIONS) expect(isBedTileSectionEmpty(blank, s)).toBe(true);
+    for (const s of Object.keys(BED_TILE_SECTION_FIELDS) as BedTileSection[]) {
+      expect(isBedTileSectionEmpty(blank, s)).toBe(true);
+    }
     expect(BED_TILE_SECTION_EMPTY_TH).toBe('ยังไม่มีบันทึก');
   });
 
@@ -210,7 +250,7 @@ describe('ward-display — bed-tile empty sections', () => {
     ),
   )('%s: a value in %s alone makes the section non-empty (never hide a recorded value)', (section, field) => {
     const o = { ...blank, [field]: 1 };
-    expect(isBedTileSectionEmpty(o, section as (typeof BED_TILE_SECTIONS)[number])).toBe(false);
+    expect(isBedTileSectionEmpty(o, section as BedTileSection)).toBe(false);
   });
 
   it('each section lists exactly the fields its tile block renders', () => {

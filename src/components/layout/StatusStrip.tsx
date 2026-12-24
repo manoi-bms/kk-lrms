@@ -105,7 +105,7 @@ export function StatusStrip({ variant }: { variant: 'provincial' | 'hospital' })
             <FreshnessBadge
               lastSyncAt={data.own.lastSyncAt}
               health={data.own.health}
-              label="ข้อมูลจาก HOSxP ล่าสุด"
+              label="ส่งเข้า KK-LRMS ล่าสุด"
             />
             <HighRisk
               count={data.own.highRisk}

@@ -114,12 +114,29 @@ describe('WardLayoutViewFull — test ids and keyboard', () => {
     expect(screen.getByRole('region', { name: 'ยังไม่ได้จัดเตียง / ไม่ตรงผังเตียง' })).toBeInTheDocument();
   });
 
-  it('vacant and locked slots sit at the top of their grid row instead of stretching to the occupied tiles', () => {
-    const { container } = render(<WardLayoutViewFull beds={[...s.beds]} occupancy={[...s.occupancy]} now={NOW} />);
-    const slot = (b: string) => container.querySelector<HTMLElement>(`div[data-testid="bed-slot-${b}"]`)!;
-    for (const b of ['03', '05', '07', '08', '09']) expect(slot(b).className).toContain('self-start');
-    for (const b of ['01', '02', '04', '06']) expect(slot(b).className).not.toContain('self-start');
+  it('empty and closed beds share one compact cell after the patients, each in bed order', () => {
+    // Bed 02 is free between two occupied beds: it moves out of the patient row.
+    const beds = [makeBed('01', 'LR1', 1), makeBed('02', 'LR1', 2), makeBed('03', 'LR1', 3), makeBed('04', 'LR1', 4, { bed_lock: 'Y' })];
+    const { container } = render(
+      <WardLayoutViewFull beds={beds} occupancy={[occ('AN-A', '01', 'ลัดดา'), occ('AN-C', '03', 'อรุณี')]} now={NOW} />,
+    );
+    const order = [...container.querySelectorAll<HTMLElement>('article')].map((a) => a.dataset.testid);
+    expect(order).toEqual(['bed-01', 'bed-03', 'bed-02', 'bed-04']);
+    const spare = screen.getByTestId('ward-room-spare');
+    expect(within(spare).getByTestId('bed-slot-02')).toBeInTheDocument();
+    expect(within(spare).getByTestId('bed-slot-04')).toBeInTheDocument();
+    expect(within(spare).queryByTestId('bed-slot-01')).toBeNull();
     // Still a drop target: dnd-kit enrols every slot, empty ones included.
-    expect(slot('03').getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByTestId('bed-slot-02').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('a room with no patients lays its beds out across the full width', () => {
+    render(<WardLayoutViewFull beds={[makeBed('01', 'LR1', 1), makeBed('02', 'LR1', 2)]} occupancy={[]} now={NOW} />);
+    expect(screen.getByTestId('ward-room-spare').className).toContain('col-span-full');
+  });
+
+  it('a room with no spare beds has no spare cell', () => {
+    render(<WardLayoutViewFull beds={[makeBed('01', 'LR1', 1)]} occupancy={[occ('AN-A', '01', 'ลัดดา')]} now={NOW} />);
+    expect(screen.queryByTestId('ward-room-spare')).toBeNull();
   });
 });

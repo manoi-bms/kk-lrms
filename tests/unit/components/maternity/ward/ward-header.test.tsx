@@ -87,7 +87,7 @@ describe('WardHeaderActions', () => {
   });
 });
 
-describe('WardKpis — capacity + urgent panels', () => {
+describe('WardKpis — one bed-capacity card', () => {
   const summary: BedSummary = {
     totalBeds: 9,
     occupied: 4,
@@ -108,22 +108,15 @@ describe('WardKpis — capacity + urgent panels', () => {
     vi.restoreAllMocks();
   });
 
-  it('is one labelled region holding two panels that sit side by side only when the container is wide', () => {
+  it('is one card: no panel inside a panel', () => {
     render(<WardKpis summary={summary} />);
-    const region = screen.getByRole('region', { name: 'สรุปเตียงในห้องคลอด' });
-    expect(region.className).toContain('@container');
-    const capacity = within(region).getByRole('region', { name: 'ความจุเตียง' });
-    const urgent = within(region).getByRole('region', { name: 'ต้องประเมินด่วน' });
-    const grid = capacity.parentElement!;
-    expect(grid).toBe(urgent.parentElement);
-    expect(grid.className).toMatch(/@xl:grid-cols-/);
-    expect(grid.className).not.toMatch(/(^|\s)grid-cols-/); // stacked by default
+    expect(screen.getAllByRole('region')).toEqual([screen.getByRole('region', { name: 'สรุปเตียงในห้องคลอด' })]);
   });
 
-  it('capacity: "ใช้เตียง N%" in the header and a bed bar whose segments sum to the bed count', () => {
+  it('capacity: "ใช้ N%" and a bed bar whose segments sum to the bed count', () => {
     render(<WardKpis summary={summary} />);
-    const capacity = screen.getByRole('region', { name: 'ความจุเตียง' });
-    expect(within(capacity).getByText('ใช้เตียง 44%')).toBeInTheDocument();
+    const capacity = screen.getByRole('region', { name: 'สรุปเตียงในห้องคลอด' });
+    expect(within(capacity).getByText('ใช้ 44%')).toBeInTheDocument();
     const bar = within(capacity).getByRole('img');
     expect(bar).toHaveAttribute(
       'aria-label',
@@ -163,7 +156,7 @@ describe('WardKpis — capacity + urgent panels', () => {
     expect(screen.queryByText(/ยังไม่ได้จัดเตียง/)).toBeNull();
   });
 
-  it('I2/B1: patients can exceed occupied beds — the legend says so, the footer names unplaced/locked/shared', () => {
+  it('I2/B1: patients can exceed occupied beds — the legend says so, the card names unplaced/locked/shared', () => {
     render(
       <WardKpis
         summary={{ ...summary, patients: 6, unplaced: 1, sharedBeds: 1, lockedOccupied: 1 }}
@@ -172,10 +165,10 @@ describe('WardKpis — capacity + urgent panels', () => {
     const occupied = screen.getByTestId('ward-kpi-occupied');
     expect(value('occupied')).toHaveTextContent(/^6$/);
     expect(occupied).toHaveTextContent('ใช้ 4 เตียง');
-    const footer = screen.getByTestId('ward-kpi-total').parentElement!;
-    expect(footer).toHaveTextContent('ผู้คลอดบนเตียงล็อก 1');
-    expect(footer).toHaveTextContent('ยังไม่ได้จัดเตียง 1');
-    expect(footer).toHaveTextContent('เตียงซ้อน 1');
+    const card = screen.getByRole('region', { name: 'สรุปเตียงในห้องคลอด' });
+    expect(card).toHaveTextContent('ผู้คลอดบนเตียงล็อก 1');
+    expect(card).toHaveTextContent('ยังไม่ได้จัดเตียง 1');
+    expect(card).toHaveTextContent('เตียงซ้อน 1');
   });
 
   it('an empty ward shows no occupancy percentage and an explanatory bar label', () => {
@@ -191,22 +184,18 @@ describe('WardKpis — capacity + urgent panels', () => {
         }}
       />,
     );
-    expect(screen.getByRole('region', { name: 'ความจุเตียง' })).not.toHaveTextContent('%');
+    expect(screen.getByRole('region', { name: 'สรุปเตียงในห้องคลอด' })).not.toHaveTextContent('%');
     expect(screen.getByRole('img')).toHaveAttribute('aria-label', 'วอร์ดนี้ยังไม่มีเตียงในผัง');
   });
 
-  it('urgent > 0: danger tint with a left accent (never a solid red block), count, rule and the hint', () => {
+  it('urgent > 0: only the number and icon are red; the rule is spelled out beside it', () => {
     render(<WardKpis summary={summary} />);
-    const panel = screen.getByTestId('ward-kpi-prolonged-latent');
-    expect(panel).toHaveAttribute('data-tone', 'danger');
-    expect(panel.className).toContain('bg-danger-tint');
-    expect(panel.className).toContain('border-l-danger');
-    expect(panel.className.split(/\s+/)).not.toContain('bg-danger');
-    expect(panel).toHaveTextContent('ระยะแฝงนาน');
+    const row = screen.getByTestId('ward-kpi-prolonged-latent');
+    expect(row.className).not.toMatch(/bg-danger|border-l-danger/);
+    expect(row).toHaveTextContent('ระยะแฝงนาน');
     expect(value('prolonged-latent')).toHaveTextContent(/^1$/);
     expect(value('prolonged-latent')!.className).toContain('text-danger-text');
-    expect(panel).toHaveTextContent('ราย');
-    expect(panel).toHaveTextContent('รับเข้า ≥12 ชม. · ปากมดลูก <4 ซม.');
+    expect(row).toHaveTextContent('รับเข้า ≥12 ชม. และปากมดลูก <4 ซม. หรือยังไม่มีบันทึก');
     expect(screen.getByRole('button', { name: 'คำอธิบาย: ระยะแฝงนาน' })).toBeInTheDocument();
   });
 
@@ -222,14 +211,9 @@ describe('WardKpis — capacity + urgent panels', () => {
     expect(document.activeElement).toBe(tile);
   });
 
-  it('urgent = 0: a calm ok panel with a check, no count button', () => {
+  it('urgent = 0: no urgent row — the page heading already says so', () => {
     render(<WardKpis summary={{ ...summary, prolongedLatent: 0 }} />);
-    const panel = screen.getByTestId('ward-kpi-prolonged-latent');
-    expect(panel).toHaveAttribute('data-tone', 'ok');
-    expect(panel.className).toContain('bg-ok-tint');
-    expect(panel.className).not.toContain('danger');
-    expect(panel).toHaveTextContent('ไม่มีผู้คลอดระยะแฝงนาน');
+    expect(screen.queryByTestId('ward-kpi-prolonged-latent')).toBeNull();
     expect(screen.queryByRole('button', { name: /ดูเตียง/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'คำอธิบาย: ระยะแฝงนาน' })).toBeInTheDocument();
   });
 });

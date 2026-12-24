@@ -6,6 +6,7 @@ import { BedTileFull } from '@/components/maternity/BedTileFull';
 import type { BedOccupancyFull } from '@/types/maternity-ward';
 import type { MaternalScreenSummaryItem } from '@/types/api';
 import { assertNoGreenInTree } from '../../../helpers/assertNoGreen';
+import { makeOccupant } from '../../../helpers/ward-fixtures';
 
 // Forbidden green tokens — mirrors tests/unit/components/MaternalScreenCell.test.tsx
 // and tests/unit/config/maternal-screen-display.test.ts (GC-U1 regression lock);
@@ -75,10 +76,10 @@ describe('BedTileFull', () => {
     expect(screen.getByText('O')).toBeInTheDocument();
     expect(screen.getByText('ดร.X')).toBeInTheDocument();
     expect(screen.getByText('ประกันสุขภาพถ้วนหน้า')).toBeInTheDocument();
-    expect(screen.getByText('BW 59 kg · Ht 161 cm · BSA 1.62')).toBeInTheDocument();
+    expect(screen.getByText('BW 59 kg Ht 161 cm BSA 1.62')).toBeInTheDocument();
     expect(screen.getByText('เจ็บครรภ์คลอด')).toBeInTheDocument();
     expect(screen.getByText('120/80')).toBeInTheDocument();
-    expect(screen.getByText('37.2')).toBeInTheDocument();
+    expect(screen.getByText('37.2 °C')).toBeInTheDocument();
     expect(screen.getByText('98')).toBeInTheDocument();
     expect(screen.getByText('99')).toBeInTheDocument();
     expect(screen.getByText('142')).toBeInTheDocument();
@@ -114,18 +115,7 @@ describe('BedTileFull', () => {
 
   it('labels are Thai; clinical abbreviations stay', () => {
     render(<BedTileFull bedno="01" bedLock="N" occupant={occupant} now={now} />);
-    for (const t of [
-      'เตียง 01',
-      'สัญญาณชีพ (บันทึกพยาบาล)',
-      'ความก้าวหน้าการคลอด (พาร์โทกราฟ)',
-      'การหดรัดตัว',
-      'สารน้ำและยา',
-      'แพทย์',
-      'สิทธิ',
-      'อาการแรกรับ',
-      '4 ซม.',
-      '3/10 นาที · 45 วินาที · moderate',
-    ]) {
+    for (const t of ['เตียง 01', 'ความดัน', 'ชีพจร', 'หัวใจทารก', 'หดรัดตัว', '3 ใน 10 นาที', 'แพทย์', 'สิทธิ', 'อาการแรกรับ']) {
       expect(screen.getByText(t)).toBeInTheDocument();
     }
     for (const t of ['BED', 'Vitals', 'Labour Progress', 'Interventions', 'Doctor', 'NKDA', 'Admit']) {
@@ -133,11 +123,27 @@ describe('BedTileFull', () => {
     }
   });
 
+  it('the cervix reads as centimetres on a 0–10 scale, with how long ago it was examined', () => {
+    render(<BedTileFull bedno="01" bedLock="N" occupant={occupant} now={now} />);
+    const track = screen.getByTestId('bed-cervix');
+    expect(track).toHaveTextContent('ปากมดลูก 4 ซม.');
+    expect(track).toHaveTextContent('ตรวจ 2 ชม. 30 นาทีก่อน');
+    expect(track.querySelector<HTMLElement>('[data-fill]')!.style.width).toBe('40%');
+  });
+
+  it('no cervix record says so instead of drawing an empty scale as 0 cm', () => {
+    render(<BedTileFull bedno="01" bedLock="N" occupant={{ ...occupant, last_cervix_cm: null }} now={now} />);
+    const track = screen.getByTestId('bed-cervix');
+    expect(track).toHaveTextContent('ปากมดลูก ยังไม่มีบันทึก');
+    expect(track.querySelector('[data-fill]')).toBeNull();
+    expect(track).not.toHaveTextContent('ก่อน');
+  });
+
   it('B1: a patient on a locked bed stays visible, flagged as locked in HOSxP', () => {
     render(<BedTileFull bedno="01" bedLock="Y" occupant={occupant} now={now} />);
     expect(screen.getByText(/นาง ทดสอบ ร\./)).toBeInTheDocument();
     expect(screen.getByTestId('bed-locked-occupied')).toHaveTextContent('เตียงถูกล็อกใน HOSxP');
-    expect(screen.queryByText('ปิดบำรุง')).toBeNull();
+    expect(screen.queryByText('ปิดใช้งาน')).toBeNull();
   });
 });
 
@@ -290,95 +296,33 @@ describe('BedTileFull — fix wave minors', () => {
   });
 });
 
-// ─── feat/ward-summary: compact vacant tiles, empty clinical sections ──────
-describe('BedTileFull — compact vacant and locked tiles', () => {
+describe('BedTileFull — vacant and locked beds are one short line', () => {
   it.each([
-    ['N', 'empty', 'เตียงว่าง', 'ว่าง', 'พร้อมรับผู้คลอด'],
-    ['Y', 'locked', 'ปิดใช้งาน', 'ปิดบำรุง', 'ล็อกใน HOSxP'],
-  ] as const)('bedLock %s → a short %s card: head, chip and status line, no forced height', (lock, stage, chip, word, line) => {
+    ['N', 'empty', 'ว่าง'],
+    ['Y', 'locked', 'ปิดใช้งาน'],
+  ] as const)('bedLock %s → %s: bed number and one word', (lock, stage, word) => {
     render(<BedTileFull bedno="05" bedLock={lock} occupant={null} now={now} />);
     const tile = screen.getByTestId('bed-05');
     expect(tile.dataset.stage).toBe(stage);
-    expect(tile).toHaveTextContent('เตียง 05');
-    expect(screen.getByText(chip)).toBeInTheDocument();
-    expect(screen.getByText(word)).toBeInTheDocument();
-    expect(screen.getByText(line)).toBeInTheDocument();
+    expect(tile.textContent).toBe(`เตียง 05${word}`);
     expect(tile.className).not.toMatch(/\bmin-h-/);
-    expect(tile.querySelector('.flex-1')).toBeNull();
   });
 });
 
-describe('BedTileFull — a section with nothing recorded collapses to one muted line', () => {
-  const blank: BedOccupancyFull = {
-    ...occupant,
-    incharge_doctor_name: null,
-    pttype_name: null,
-    prediag: null,
-    admit_bw_kg: null,
-    patient_height: null,
-    last_weight: null,
-    last_height: null,
-    last_bsa: null,
-    last_bp_sys: null,
-    last_bp_dia: null,
-    last_temp: null,
-    last_pulse: null,
-    last_rr: null,
-    last_spo2: null,
-    last_spo2_o2: null,
-    last_cervix_cm: null,
-    last_station: null,
-    last_amniotic: null,
-    last_pain: null,
-    last_contr_freq: null,
-    last_contr_duration: null,
-    last_contr_strength: null,
-    last_fhr: null,
-    last_iv_fluids: null,
-    last_oxytocin_uml: null,
-    last_oxytocin_drops: null,
-  };
-  const section = (name: string) => document.querySelector<HTMLElement>(`[data-section="${name}"]`)!;
+describe('BedTileFull — what has no record is said once', () => {
+  const blank = makeOccupant({ an: 'AN1', bedno: '01', roomno: 'LR1' });
 
-  it('all five sections empty → each keeps its heading plus "ยังไม่มีบันทึก", no dash grids', () => {
+  it('one quiet line names the gaps; there is no dash grid and no repeated "ยังไม่มีบันทึก"', () => {
     render(<BedTileFull bedno="01" bedLock="N" occupant={blank} now={now} />);
-    for (const [name, heading] of [
-      ['admission', 'แพทย์ · สิทธิ · ร่างกาย'],
-      ['vitals', 'สัญญาณชีพ (บันทึกพยาบาล)'],
-      ['progress', 'ความก้าวหน้าการคลอด (พาร์โทกราฟ)'],
-      ['contractionFhr', 'การหดรัดตัว · FHR'],
-      ['fluids', 'สารน้ำและยา'],
-    ] as const) {
-      const el = section(name);
-      expect(el.dataset.empty).toBe('true');
-      expect(el).toHaveTextContent(heading);
-      expect(el).toHaveTextContent('ยังไม่มีบันทึก');
-      expect(el).not.toHaveTextContent('—');
-    }
-    expect(screen.getAllByText('ยังไม่มีบันทึก')).toHaveLength(5);
-    expect(screen.queryByText('BP')).toBeNull();
-    expect(screen.queryByText('Oxytocin')).toBeNull();
+    expect(screen.getByTestId('bed-missing')).toHaveTextContent(
+      'ยังไม่มีบันทึก: สัญญาณชีพ, การหดรัดตัวและหัวใจทารก, ส่วนนำ, ถุงน้ำ, ปวด, สารน้ำและยา, แพทย์และสิทธิ',
+    );
+    expect(screen.queryByText('ความดัน')).toBeNull();
     expect(screen.queryByTestId('fhr-pulse')).toBeNull();
   });
 
-  it.each([
-    ['admission', { pttype_name: 'UC' }, ['แพทย์', 'สิทธิ', 'ร่างกาย', 'UC']],
-    ['vitals', { last_pulse: 88 }, ['BP', 'T (°C)', 'P', '88', 'SpO₂ RA']],
-    ['progress', { last_pain: 0 }, ['ปากมดลูก', 'ส่วนนำ', 'ถุงน้ำ', '0/10']],
-    ['contractionFhr', { last_fhr: 140 }, ['การหดรัดตัว', 'FHR (ครั้ง/นาที)', '140']],
-    ['fluids', { last_oxytocin_drops: 0 }, ['IV', 'Oxytocin', 'หยด', '0 หยด/นาที']],
-  ] as const)('%s: one recorded value renders the whole section exactly as before', (name, patch, texts) => {
-    render(<BedTileFull bedno="01" bedLock="N" occupant={{ ...blank, ...patch }} now={now} />);
-    const el = section(name);
-    expect(el.dataset.empty).toBe('false');
-    expect(el).not.toHaveTextContent('ยังไม่มีบันทึก');
-    for (const t of texts) expect(el).toHaveTextContent(t);
-    expect(screen.getAllByText('ยังไม่มีบันทึก')).toHaveLength(4);
-  });
-
-  it('a fully recorded tile shows no "ยังไม่มีบันทึก" line at all', () => {
+  it('a fully recorded tile has no such line', () => {
     render(<BedTileFull bedno="01" bedLock="N" occupant={occupant} now={now} />);
-    expect(screen.queryByText('ยังไม่มีบันทึก')).toBeNull();
-    expect(document.querySelectorAll('[data-section][data-empty="false"]')).toHaveLength(5);
+    expect(screen.queryByTestId('bed-missing')).toBeNull();
   });
 });

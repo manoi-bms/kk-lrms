@@ -1,5 +1,5 @@
 // src/components/maternity/ward/WardHeaderActions.tsx
-// PageHeader actions for the ward board: ward picker (only with more than one
+// Header actions for the ward board: ward picker (only with more than one
 // maternity ward), live HOSxP feed status with the ward's own last-update
 // time (the page's single freshness indicator), the HOSxP → KK-LRMS sync
 // status (same chip as `/`), and a manual refresh that also runs a sync cycle.

@@ -1,29 +1,24 @@
-// BedTileFull — one bed on the ward board (direction C, sub-project 3 spec).
-// A self-contained patient summary: identity, admission context, nurse-note
-// vitals, labour progress, contractions/FHR, fluids and chronology. Colour
-// marks only the labour stage and alarms (spec D3/D4). The stage rule is
-// classifyLabourStage (src/services/ward-board.ts), shared with the KPI
-// masthead. Sources: BP/T/P/R/SpO2/pain = ipd_nurse_note; Cx/Stn/FHR/
+// BedTileFull — one bed on the ward board: who she is, how far labour has
+// got, the readings a nurse asks for first, and what nobody has recorded yet.
+// Every recorded value stays on the tile (src/lib/bed-tile-facts.ts). A red
+// border marks only the prolonged-latent alarm. The stage rule is
+// classifyLabourStage (src/services/ward-board.ts), shared with the page
+// heading. Sources: BP/T/P/R/SpO2/pain = ipd_nurse_note; Cx/Stn/FHR/
 // contractions/oxytocin/IV/membranes = ipt_labour_partograph (latest rows).
 'use client';
 
 import type { ReactNode } from 'react';
-import { Lock } from 'lucide-react';
+import { CircleDashed, Lock } from 'lucide-react';
 import type { BedOccupancyFull } from '@/types/maternity-ward';
 import type { ConnectionConfig } from '@/types/bms-browser';
 import type { MaternalScreenSummaryItem } from '@/types/api';
+import { bedTileFacts, type BedFact } from '@/lib/bed-tile-facts';
 import { maskName } from '@/lib/pii-mask';
+import { formatDurationTh } from '@/lib/relative-time';
 import { cn } from '@/lib/utils';
 import { PatientPhoto } from '@/components/shared/PatientPhoto';
 import { classifyLabourStage, LABOUR_STAGE_CM } from '@/services/ward-board';
-import {
-  BED_TILE_SECTION_EMPTY_TH,
-  BED_TILE_SECTION_TITLE,
-  allergyStatus,
-  isBedTileSectionEmpty,
-  labourStageDisplay,
-  type BedTileSection,
-} from '@/config/ward-display';
+import { BED_TILE_SECTION_EMPTY_TH, allergyStatus, labourStageDisplay } from '@/config/ward-display';
 import {
   MATERNAL_SCREEN_TIER_LABEL_TH,
   MATERNAL_SCREEN_TIER_COLOR,
@@ -64,38 +59,7 @@ export interface BedTileFullProps {
   maternalScreenSummary?: MaternalScreenSummaryItem | null;
 }
 
-// ─── formatting (old output, Thai units) ────────────────────────────────────
-
-function fmt(v: unknown, suffix = ''): string {
-  if (v === null || v === undefined || v === '') return '—';
-  return `${v}${suffix}`;
-}
-
-function fmtBp(sys: number | null, dia: number | null): string {
-  if (sys === null && dia === null) return '—';
-  return `${sys ?? '—'}/${dia ?? '—'}`;
-}
-
-function fmtTemp(t: number | null): string {
-  if (t === null || t === undefined) return '—';
-  return t.toFixed(1);
-}
-
-function fmtDecimal(v: number | null | undefined, digits = 1): string {
-  if (v === null || v === undefined || Number.isNaN(v)) return '—';
-  return v.toFixed(digits).replace(/\.0+$/, '');
-}
-
-function fmtBodyMetrics(o: BedOccupancyFull): string {
-  const weight = o.last_weight ?? o.admit_bw_kg;
-  const height = o.last_height ?? o.patient_height;
-  const items = [
-    weight !== null && weight !== undefined ? `BW ${fmtDecimal(weight)} kg` : null,
-    height !== null && height !== undefined ? `Ht ${Math.round(height)} cm` : null,
-    o.last_bsa !== null && o.last_bsa !== undefined ? `BSA ${fmtDecimal(o.last_bsa, 2)}` : null,
-  ].filter(Boolean);
-  return items.length > 0 ? items.join(' · ') : '—';
-}
+// ─── formatting ─────────────────────────────────────────────────────────────
 
 /** Age of the maternal-screen assessment, from the tile's `now`
  *  (render purity: no Date.now() in render). */
@@ -108,20 +72,6 @@ function fmtScreenAge(assessedAt: string | null, now: number): string | null {
   const diffHr = Math.floor(diffMin / 60);
   if (diffHr < 24) return `${diffHr} ชม.`;
   return `${Math.floor(diffHr / 24)} วัน`;
-}
-
-function fmtHours(regdate: string, regtime: string | null, now: number): string {
-  const ms = Date.parse(`${regdate}T${regtime ?? '00:00:00'}`);
-  if (!Number.isFinite(ms)) return '—';
-  const diff = Math.max(0, now - ms);
-  const h = Math.floor(diff / 3_600_000);
-  const m = Math.floor((diff % 3_600_000) / 60_000);
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-}
-
-function fmtAssessTime(date: string | null, time: string | null): string {
-  if (!date && !time) return '—';
-  return time ? time.slice(0, 5) : '—';
 }
 
 function thaiName(o: BedOccupancyFull): string {
@@ -138,20 +88,10 @@ function calcAge(birthday: string | null, now: number): number | null {
   return Math.floor(ageMs / (365.25 * 24 * 3_600_000));
 }
 
-function contractionText(o: BedOccupancyFull): string {
-  if (o.last_contr_freq === null && o.last_contr_duration === null && o.last_contr_strength === null) return '—';
-  return [
-    o.last_contr_freq !== null ? `${o.last_contr_freq}/10 นาที` : '—',
-    o.last_contr_duration !== null ? `${o.last_contr_duration} วินาที` : '—',
-    o.last_contr_strength ?? '—',
-  ].join(' · ');
-}
-
-/** Cervix bar colour, unchanged: < 4 cm red, ≥ 7 cm amber, otherwise brand
+/** Cervix colour, unchanged: < 4 cm red, ≥ 7 cm amber, otherwise brand
  *  (the same cut-offs as the stage rule). */
 type CxTone = 'danger' | 'warn' | 'brand';
-function cervixTone(cx: number | null): CxTone {
-  if (cx === null) return 'brand';
+function cervixTone(cx: number): CxTone {
   if (cx >= LABOUR_STAGE_CM.transitionFrom) return 'warn';
   if (cx < LABOUR_STAGE_CM.activeFrom) return 'danger';
   return 'brand';
@@ -159,14 +99,8 @@ function cervixTone(cx: number | null): CxTone {
 const CX_BAR: Record<CxTone, string> = { danger: 'bg-danger', warn: 'bg-warn', brand: 'bg-brand' };
 const CX_TEXT: Record<CxTone, string> = { danger: 'text-danger-text', warn: 'text-warn-text', brand: 'text-ink' };
 
-function cervixFillPercent(cx: number | null): number {
-  if (cx === null) return 0;
-  return Math.min(100, Math.max(0, (cx / 10) * 100));
-}
-
 // ─── building blocks ────────────────────────────────────────────────────────
 
-const TILE = 'flex min-w-0 flex-col overflow-hidden rounded-2xl border';
 const PILL = 'inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-caption font-semibold';
 const ALLERGY_PILL: Record<ReturnType<typeof allergyStatus>['kind'], string> = {
   allergy: 'border-danger bg-danger text-white',
@@ -174,86 +108,75 @@ const ALLERGY_PILL: Record<ReturnType<typeof allergyStatus>['kind'], string> = {
   unknown: 'border-warn/40 bg-warn-tint text-warn-text',
 };
 
-function TileHead({ label, pill, className }: { label: string; pill: ReactNode; className?: string }) {
-  return (
-    <div className={cn('flex items-center justify-between gap-2 border-b border-border px-4 py-2', className)}>
-      <span className="text-title tabular-nums text-ink">{label}</span>
-      {pill}
-    </div>
-  );
-}
-
-const SECTION_TITLE = 'mb-1 text-caption font-semibold text-brand';
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="border-b border-border px-4 py-2">
-      <div className={SECTION_TITLE}>{title}</div>
-      {children}
-    </div>
-  );
-}
-
-/**
- * One clinical block of the tile. When EVERY field of the block is blank it
- * collapses to its heading plus one muted line; any recorded value renders
- * the block exactly as before (`children`), so nothing recorded is hidden.
- */
-function TileSection({
-  section,
-  occupant,
-  children,
-}: {
-  section: BedTileSection;
-  occupant: BedOccupancyFull;
-  children: ReactNode;
-}) {
-  const empty = isBedTileSectionEmpty(occupant, section);
-  return (
-    <div data-section={section} data-empty={empty ? 'true' : 'false'}>
-      {empty ? (
-        <div className="border-b border-border px-4 py-2">
-          <div className={SECTION_TITLE}>{BED_TILE_SECTION_TITLE[section]}</div>
-          <p className="text-label text-ink-muted">{BED_TILE_SECTION_EMPTY_TH}</p>
-        </div>
-      ) : (
-        children
-      )}
-    </div>
-  );
-}
-
-function Field({ k, v, className }: { k: string; v: string; className?: string }) {
-  return (
-    <div className={cn('min-w-0', className)}>
-      <div className="text-caption text-ink-muted">{k}</div>
-      <div title={v} className="truncate text-body font-semibold tabular-nums text-ink">
-        {v}
-      </div>
-    </div>
-  );
-}
-
-/** Vacant/locked bed: a short card (content height) — the grid slot keeps it
- *  from stretching to the occupied tiles beside it (WardLayoutViewFull). */
+/** Vacant or closed bed: number and one word. Still a drop target for a move. */
 function VacantTile({ bedno, locked }: { bedno: string; locked: boolean }) {
   return (
     <article
       data-testid={`bed-${bedno}`}
       data-stage={locked ? 'locked' : 'empty'}
-      className={cn(TILE, 'border-dashed border-border bg-surface-page', locked ? 'cursor-not-allowed' : 'cursor-default')}
+      title={locked ? 'เตียงถูกล็อกใน HOSxP' : undefined}
+      className={cn(
+        'flex min-w-0 flex-wrap items-center justify-between gap-x-3 rounded-xl px-4 py-3 text-ink-muted',
+        locked ? 'cursor-not-allowed bg-surface-muted' : 'cursor-default border border-dashed border-ink-subtle/50',
+      )}
     >
-      <TileHead
-        label={`เตียง ${bedno}`}
-        className="bg-surface-muted"
-        pill={<span className={cn(PILL, 'border-border text-ink-muted')}>{locked ? 'ปิดใช้งาน' : 'เตียงว่าง'}</span>}
-      />
-      <div className="flex items-baseline gap-2 px-4 py-3">
-        {locked && <Lock aria-hidden="true" className="h-4 w-4 shrink-0 self-center text-ink-muted" />}
-        <span className={cn('text-body-lg', locked ? 'text-ink-muted' : 'text-brand')}>{locked ? 'ปิดบำรุง' : 'ว่าง'}</span>
-        <span className="text-label text-ink-muted">{locked ? 'ล็อกใน HOSxP' : 'พร้อมรับผู้คลอด'}</span>
-      </div>
+      <span className="text-body-lg tabular-nums text-ink">เตียง {bedno}</span>
+      <span className="inline-flex items-center gap-1 text-label">
+        {locked && <Lock aria-hidden="true" className="h-4 w-4 shrink-0" />}
+        <span>{locked ? 'ปิดใช้งาน' : 'ว่าง'}</span>
+      </span>
     </article>
+  );
+}
+
+/** Dilatation on a 0–10 cm scale, marked where active and transition begin. */
+function CervixScale({ cm, examinedAgo }: { cm: number | null; examinedAgo: string | null }) {
+  const tone = cm === null ? null : cervixTone(cm);
+  return (
+    <div data-testid="bed-cervix">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <span className="text-label text-ink-muted">
+          ปากมดลูก{' '}
+          {tone === null ? (
+            BED_TILE_SECTION_EMPTY_TH
+          ) : (
+            <b className={cn('text-body-lg font-semibold tabular-nums', CX_TEXT[tone])}>{cm} ซม.</b>
+          )}
+        </span>
+        {cm !== null && examinedAgo && <span className="text-caption text-ink-muted">ตรวจ {examinedAgo}ก่อน</span>}
+      </div>
+      <div aria-hidden="true" className="relative mt-1.5 h-2 rounded-full bg-surface-muted">
+        {cm !== null && tone !== null && (
+          <div
+            data-fill
+            className={cn('h-full rounded-full', CX_BAR[tone])}
+            style={{ width: `${Math.min(100, Math.max(0, cm * 10))}%` }}
+          />
+        )}
+        {Object.values(LABOUR_STAGE_CM).map((at) => (
+          <span key={at} className="absolute inset-y-0 w-0.5 bg-surface-card" style={{ left: `${at * 10}%` }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MainFact({ fact, pulse }: { fact: BedFact; pulse: boolean }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-caption text-ink-muted">{fact.label}</dt>
+      <dd className="flex items-center gap-1.5 text-body-lg font-semibold tabular-nums text-ink">
+        <span>{fact.value ?? '—'}</span>
+        {pulse && (
+          <span
+            data-testid="fhr-pulse"
+            aria-hidden="true"
+            className="h-2 w-2 shrink-0 rounded-full bg-brand motion-safe:animate-[kk-heartbeat_0.85s_ease-in-out_infinite]"
+          />
+        )}
+      </dd>
+      {fact.note && <dd className="text-caption text-ink-muted">{fact.note}</dd>}
+    </div>
   );
 }
 
@@ -288,9 +211,9 @@ export function BedTileFull({
   const cx = occupant.last_cervix_cm;
   const display = labourStageDisplay(stage, cx);
   const alarm = stage === 'prolongedLatent';
+  const facts = bedTileFacts(occupant);
   const name = thaiName(occupant);
   const age = calcAge(occupant.birthday, now);
-  const cxTone = cervixTone(cx);
   const allergy = allergyStatus(occupant.allergy_count);
 
   // Cross-source maternal-screen pills (Task H4): zero DOM unless one axis is present (GC-H4).
@@ -303,12 +226,13 @@ export function BedTileFull({
     age !== null ? `อายุ ${age} ปี` : null,
     occupant.gravida !== null ? `G${occupant.gravida}` : null,
     occupant.ga !== null ? `GA ${occupant.ga} สัปดาห์` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ].filter((d) => d !== null);
 
   const headLabel = bedLabel ?? `เตียง ${bedno}`;
   const open = () => onClick?.(occupant.an);
+  // HOSxP sends local date and time; both parse as local, like hoursSinceAdmit.
+  const admittedFor = formatDurationTh(`${occupant.regdate}T${occupant.regtime ?? '00:00:00'}`, now);
+  const noted = occupant.last_assess_time?.slice(0, 5);
 
   return (
     // A keyboard-operable button (Enter/Space). Keys stop here so the dnd-kit
@@ -327,179 +251,127 @@ export function BedTileFull({
         open();
       }}
       className={cn(
-        TILE,
-        'cursor-pointer bg-surface-card shadow-soft transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2',
-        alarm ? 'border-2 border-danger' : 'border-border',
+        'flex min-w-0 flex-1 cursor-pointer flex-col gap-4 rounded-2xl border-2 bg-surface-card p-5 shadow-soft transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2',
+        alarm ? 'border-danger' : 'border-transparent',
       )}
     >
-      <TileHead
-        label={headLabel}
-        className={alarm ? 'bg-danger-tint' : 'bg-surface-muted'}
-        pill={
-          <span title={display.hint} className={cn('whitespace-nowrap rounded-full px-3 py-1 text-label', display.className)}>
-            {display.labelTh}
-          </span>
-        }
-      />
-
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-2 text-label text-ink-muted">
-        <span>
-          AN <b className="font-semibold text-ink">{occupant.an}</b>
-        </span>
-        <span>
-          HN <b className="font-semibold text-ink">{occupant.hn}</b>
-        </span>
-        <span className="flex flex-wrap items-center gap-1">
-          <span title={allergy.titleTh} className={cn(PILL, ALLERGY_PILL[allergy.kind])}>
-            {allergy.labelTh}
-          </span>
-          {occupant.blood_grp && (
-            <span title={`หมู่เลือด ${occupant.blood_grp}`} className={cn(PILL, 'border-border text-ink')}>
-              {occupant.blood_grp}
-            </span>
-          )}
-          {bedLock === 'Y' && (
-            <span data-testid="bed-locked-occupied" className={cn(PILL, 'border-warn/40 bg-warn-tint text-warn-text')}>
-              เตียงถูกล็อกใน HOSxP
-            </span>
-          )}
-          {showScreenPills && (
-            <span
-              data-testid="bed-maternal-screen"
-              title="การคัดกรองท้องถิ่น (โหมดเงา — ยังไม่ได้รับการรับรอง)"
-              className="flex items-center gap-1"
-            >
-              {screenTier && (
-                <ScreenPill
-                  testId="bed-maternal-screen-tier"
-                  color={MATERNAL_SCREEN_TIER_COLOR[screenTier] ?? MATERNAL_SCREEN_FALLBACK_COLOR}
-                >
-                  {MATERNAL_SCREEN_TIER_LABEL_TH[screenTier]}
-                </ScreenPill>
-              )}
-              {screenAcuity && (
-                <ScreenPill
-                  testId="bed-maternal-screen-acuity"
-                  color={EMERGENCY_ACUITY_COLOR[screenAcuity] ?? MATERNAL_SCREEN_FALLBACK_COLOR}
-                >
-                  {EMERGENCY_ACUITY_LABEL_TH[screenAcuity]}
-                </ScreenPill>
-              )}
-              {screenAgeLabel && (
-                <span data-testid="bed-maternal-screen-age" className="text-caption text-ink-muted">
-                  {screenAgeLabel}
-                </span>
-              )}
-            </span>
-          )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-title tabular-nums text-ink">{headLabel}</span>
+        <span title={display.hint} className={cn('rounded-full px-3 py-1 text-label', display.className)}>
+          {display.labelTh}
         </span>
       </div>
 
-      <div className="flex items-center gap-3 border-b border-border px-4 py-2">
-        <PatientPhoto hn={occupant.hn} config={config} marketplaceToken={marketplaceToken} name={name} size={46} />
+      <div className="flex items-start gap-3">
+        <PatientPhoto hn={occupant.hn} config={config} marketplaceToken={marketplaceToken} name={name} size={56} />
         <div className="min-w-0">
           <div className="truncate text-body-lg font-semibold text-ink">{name}</div>
-          {demographics && <div className="text-label text-ink-muted">{demographics}</div>}
+          {demographics.length > 0 && (
+            <div className="flex flex-wrap gap-x-3 text-label text-ink-muted">
+              {demographics.map((d) => (
+                <span key={d}>{d}</span>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-x-3 text-caption text-ink-muted">
+            <span>
+              AN <span className="text-ink">{occupant.an}</span>
+            </span>
+            <span>
+              HN <span className="text-ink">{occupant.hn}</span>
+            </span>
+          </div>
         </div>
       </div>
 
-      <TileSection section="admission" occupant={occupant}>
-        <div className="grid grid-cols-2 gap-x-3 gap-y-1 border-b border-border bg-surface-page px-4 py-2">
-          <Field k="แพทย์" v={fmt(occupant.incharge_doctor_name)} />
-          <Field k="สิทธิ" v={fmt(occupant.pttype_name)} />
-          <Field k="ร่างกาย" v={fmtBodyMetrics(occupant)} className="col-span-2" />
-          {occupant.prediag && (
-            <div className="col-span-2 min-w-0">
-              <div className="text-caption font-semibold text-warn-text">อาการแรกรับ</div>
-              <div title={occupant.prediag} className="truncate text-body text-ink">
-                {occupant.prediag}
-              </div>
-            </div>
-          )}
-        </div>
-      </TileSection>
-
-      <TileSection section="vitals" occupant={occupant}>
-        <Section title={BED_TILE_SECTION_TITLE.vitals}>
-          <div className="grid grid-cols-3 gap-x-3 gap-y-1">
-            <Field k="BP" v={fmtBp(occupant.last_bp_sys, occupant.last_bp_dia)} />
-            <Field k="T (°C)" v={fmtTemp(occupant.last_temp)} />
-            <Field k="P" v={fmt(occupant.last_pulse)} />
-            <Field k="R" v={fmt(occupant.last_rr)} />
-            <Field k="SpO₂ RA" v={fmt(occupant.last_spo2)} />
-            <Field k="O₂" v={fmt(occupant.last_spo2_o2)} />
-          </div>
-        </Section>
-      </TileSection>
-
-      <TileSection section="progress" occupant={occupant}>
-        <Section title={BED_TILE_SECTION_TITLE.progress}>
-          <div className="grid grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] gap-x-3 gap-y-1">
-            <div className="min-w-0">
-              <div className="text-caption text-ink-muted">ปากมดลูก</div>
-              <div className={cn('text-body font-semibold tabular-nums', CX_TEXT[cxTone])}>
-                {cx !== null ? `${cx} ซม.` : '—'}
-              </div>
-              <div aria-hidden="true" className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
-                <div className={cn('h-full rounded-full', CX_BAR[cxTone])} style={{ width: `${cervixFillPercent(cx)}%` }} />
-              </div>
-            </div>
-            <Field k="ส่วนนำ" v={fmt(occupant.last_station)} />
-            <Field k="ถุงน้ำ" v={fmt(occupant.last_amniotic)} />
-            <Field k="ปวด" v={occupant.last_pain !== null ? `${occupant.last_pain}/10` : '—'} />
-          </div>
-        </Section>
-      </TileSection>
-
-      <TileSection section="contractionFhr" occupant={occupant}>
-        <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] border-b border-border">
-          <div className="min-w-0 px-4 py-2">
-            <div className="mb-1 text-caption font-semibold text-brand">การหดรัดตัว</div>
-            <div className="text-body font-semibold tabular-nums text-ink">{contractionText(occupant)}</div>
-          </div>
-          <div className="min-w-0 border-l border-border px-4 py-2 text-right">
-            <div className="mb-1 text-caption font-semibold text-brand">FHR (ครั้ง/นาที)</div>
-            <div className="flex items-center justify-end gap-2">
-              <span className="text-title tabular-nums text-ink">{fmt(occupant.last_fhr)}</span>
-              {occupant.last_fhr !== null && (
-                <span
-                  data-testid="fhr-pulse"
-                  aria-hidden="true"
-                  className="h-2.5 w-2.5 rounded-full bg-brand motion-safe:animate-[kk-heartbeat_0.85s_ease-in-out_infinite]"
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      </TileSection>
-
-      <TileSection section="fluids" occupant={occupant}>
-        <Section title={BED_TILE_SECTION_TITLE.fluids}>
-          <div className="grid grid-cols-3 gap-x-3 gap-y-1">
-            <Field k="IV" v={fmt(occupant.last_iv_fluids)} />
-            <Field k="Oxytocin" v={occupant.last_oxytocin_uml !== null ? `${occupant.last_oxytocin_uml} mU/นาที` : '—'} />
-            <Field k="หยด" v={fmt(occupant.last_oxytocin_drops, ' หยด/นาที')} />
-          </div>
-        </Section>
-      </TileSection>
-
-      <div
-        className={cn(
-          'mt-auto flex flex-wrap justify-between gap-x-3 gap-y-1 px-4 py-2 text-label tabular-nums',
-          alarm ? 'bg-danger-tint text-danger-text' : 'bg-surface-muted text-ink',
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span title={allergy.titleTh} className={cn(PILL, ALLERGY_PILL[allergy.kind])}>
+          {allergy.labelTh}
+        </span>
+        {occupant.blood_grp && (
+          <span title={`หมู่เลือด ${occupant.blood_grp}`} className={cn(PILL, 'border-border text-ink')}>
+            {occupant.blood_grp}
+          </span>
         )}
-      >
+        {bedLock === 'Y' && (
+          <span data-testid="bed-locked-occupied" className={cn(PILL, 'border-warn/40 bg-warn-tint text-warn-text')}>
+            เตียงถูกล็อกใน HOSxP
+          </span>
+        )}
+        {showScreenPills && (
+          <span
+            data-testid="bed-maternal-screen"
+            title="การคัดกรองท้องถิ่น (โหมดเงา — ยังไม่ได้รับการรับรอง)"
+            className="flex items-center gap-1"
+          >
+            {screenTier && (
+              <ScreenPill
+                testId="bed-maternal-screen-tier"
+                color={MATERNAL_SCREEN_TIER_COLOR[screenTier] ?? MATERNAL_SCREEN_FALLBACK_COLOR}
+              >
+                {MATERNAL_SCREEN_TIER_LABEL_TH[screenTier]}
+              </ScreenPill>
+            )}
+            {screenAcuity && (
+              <ScreenPill
+                testId="bed-maternal-screen-acuity"
+                color={EMERGENCY_ACUITY_COLOR[screenAcuity] ?? MATERNAL_SCREEN_FALLBACK_COLOR}
+              >
+                {EMERGENCY_ACUITY_LABEL_TH[screenAcuity]}
+              </ScreenPill>
+            )}
+            {screenAgeLabel && (
+              <span data-testid="bed-maternal-screen-age" className="text-caption text-ink-muted">
+                {screenAgeLabel}
+              </span>
+            )}
+          </span>
+        )}
+      </div>
+
+      <CervixScale cm={cx} examinedAgo={formatDurationTh(occupant.last_observation_at, now, 'ไม่ถึง 1 นาที')} />
+
+      {facts.main.length > 0 && (
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+          {facts.main.map((f) => (
+            <MainFact key={f.label} fact={f} pulse={f.label === 'หัวใจทารก' && f.value !== null} />
+          ))}
+        </dl>
+      )}
+
+      {facts.details.length > 0 && (
+        <dl className="flex flex-wrap gap-x-4 gap-y-1 text-label font-normal">
+          {facts.details.map((f) => (
+            <div key={f.label} className="flex min-w-0 max-w-full gap-1.5">
+              <dt className="shrink-0 text-ink-muted">{f.label}</dt>
+              <dd title={f.value ?? undefined} className="truncate tabular-nums text-ink">
+                {f.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {facts.missing.length > 0 && (
+        <p data-testid="bed-missing" className="flex items-start gap-1.5 text-caption text-ink-muted">
+          <CircleDashed aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            {BED_TILE_SECTION_EMPTY_TH}: {facts.missing.join(', ')}
+          </span>
+        </p>
+      )}
+
+      <div className="mt-auto flex flex-wrap justify-between gap-x-4 border-t border-border pt-3 text-label text-ink-muted">
         <span>
-          <span className="text-ink-muted">รับเข้า</span> {(occupant.regtime ?? '').slice(0, 5) || '—'}
+          รับไว้{' '}
+          <b className={cn('font-semibold tabular-nums', alarm ? 'text-danger-text' : 'text-ink')}>{admittedFor ?? '—'}</b>
         </span>
-        <span>
-          <span className="text-ink-muted">นาน</span> {fmtHours(occupant.regdate, occupant.regtime, now)} ชม.
-        </span>
-        <span>
-          <span className="text-ink-muted">บันทึกล่าสุด</span>{' '}
-          {fmtAssessTime(occupant.last_assess_date, occupant.last_assess_time)}
-          {occupant.last_assess_staff ? ` · ${occupant.last_assess_staff}` : ''}
-        </span>
+        {noted && (
+          <span>
+            บันทึกล่าสุด <span className="tabular-nums text-ink">{noted}</span>
+            {occupant.last_assess_staff ? ` โดย ${occupant.last_assess_staff}` : ''}
+          </span>
+        )}
       </div>
     </article>
   );

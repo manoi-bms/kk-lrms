@@ -9,6 +9,7 @@ import {
   groupBedsByRoom,
   hoursSinceAdmit,
   placeOccupants,
+  prolongedLatentBeds,
   summarizeBeds,
 } from '@/services/ward-board';
 import { HOUR, localParts, makeBed, makeOccupant, wardScenario } from '../../helpers/ward-fixtures';
@@ -208,6 +209,18 @@ describe('placeOccupants duplicates and bed-number whitespace', () => {
     const p = placeOccupants(padded, [occAt(1, 5, '06')]);
     expect(p.byBed.get(' 06')).toHaveLength(1);
     expect(p.unplaced).toHaveLength(0);
+  });
+});
+
+describe('prolongedLatentBeds', () => {
+  it('names the bed of each patient over the rule; one without a usable bed is absent', () => {
+    const s = wardScenario(NOW);
+    expect(prolongedLatentBeds([...s.beds], [...s.occupancy], NOW)).toEqual(['06']);
+    const late = s.occupancy.find((o) => o.bedno === '06')!;
+    const noBed = { ...late, an: 'AN-NOBED', bedno: '' };
+    const all = [...s.occupancy, noBed];
+    expect(prolongedLatentBeds([...s.beds], all, NOW)).toEqual(['06']);
+    expect(summarizeBeds([...s.beds], all, NOW).prolongedLatent).toBe(2);
   });
 });
 

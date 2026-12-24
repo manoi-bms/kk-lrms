@@ -1,15 +1,16 @@
 // PatientPhoto — reusable patient face-photo thumbnail. Fetches the JPEG from
 // HOSxP's REST BLOB endpoint (keyed by HN) via getPatientPhoto and renders it
-// in an <img>, degrading to a neutral person-silhouette placeholder while
-// loading, when no photo is on file (404), or on any error. A patient photo is
-// decorative, so failures never surface as an error — they just show the
-// placeholder.
+// in an <img>, degrading to a drawn portrait while loading, when no photo is on
+// file (404), when the file cannot be displayed, or on any error. A patient
+// photo is decorative, so failures never surface as an error.
 'use client';
 
-import { useEffect, useMemo } from 'react';
-import type { CSSProperties } from 'react';
+import Image from 'next/image';
+import { useEffect, useMemo, useState } from 'react';
 import useSWR from 'swr';
 import { getPatientPhoto, type PatientPhotoResponse } from '@/lib/bms-browser-client';
+import { PATIENT_PLACEHOLDER_SRC } from '@/config/illustrations';
+import { cn } from '@/lib/utils';
 import type { ConnectionConfig } from '@/types/bms-browser';
 
 interface PatientPhotoProps {
@@ -52,21 +53,12 @@ export function PatientPhoto({
     return () => URL.revokeObjectURL(objectUrl);
   }, [objectUrl]);
 
-  const box: CSSProperties = {
-    width: size,
-    height: size,
-    flex: '0 0 auto',
-    borderRadius: 6,
-    overflow: 'hidden',
-    background: '#F1F5F9',
-    border: '1px solid #E2E8F0',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    color: '#94A3B8',
-  };
+  // The URL that failed, not a flag: a new photo gets its own chance.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
-  if (objectUrl) {
+  const box = cn('shrink-0 rounded-xl bg-surface-muted object-cover', className);
+
+  if (objectUrl && objectUrl !== failedUrl) {
     return (
       // next/image can't optimize a client-side blob: object URL — plain <img>.
       // eslint-disable-next-line @next/next/no-img-element
@@ -76,30 +68,23 @@ export function PatientPhoto({
         alt={name ? `รูปผู้ป่วย ${name}` : 'รูปผู้ป่วย'}
         width={size}
         height={size}
-        className={className}
-        style={{ ...box, objectFit: 'cover' }}
+        className={box}
+        style={{ width: size, height: size }}
+        onError={() => setFailedUrl(objectUrl)}
       />
     );
   }
 
   return (
-    <div
+    <span
       data-testid="patient-photo-placeholder"
-      className={className}
-      style={box}
+      className={cn(box, 'block overflow-hidden')}
+      style={{ width: size, height: size }}
       role="img"
       aria-label={name ? `ไม่มีรูปผู้ป่วย ${name}` : 'ไม่มีรูปผู้ป่วย'}
       title={name ?? undefined}
     >
-      <PersonGlyph size={Math.round(size * 0.6)} />
-    </div>
-  );
-}
-
-function PersonGlyph({ size }: { size: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0 2c-4.42 0-8 2.69-8 6v2h16v-2c0-3.31-3.58-6-8-6Z" />
-    </svg>
+      <Image src={PATIENT_PLACEHOLDER_SRC} alt="" width={size} height={size} className="h-full w-full object-cover" />
+    </span>
   );
 }

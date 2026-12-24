@@ -25,7 +25,7 @@ const COPY = {
   roomSummary: (r: { total: number; occupied: number; free: number; locked: number }) =>
     `${r.total} เตียง · มีผู้คลอด ${r.occupied} · ว่าง ${r.free}${r.locked > 0 ? ` · ปิดใช้งาน ${r.locked}` : ''}`,
   emptyBody: 'ว่าง',
-  lockedBody: 'ปิดบำรุง',
+  lockedBody: 'ปิดใช้งาน',
 };
 
 const NOW = new Date('2026-04-19T14:00:00').getTime();
@@ -43,8 +43,7 @@ describe('WardLayoutViewFull — characterization', () => {
   it('renders each room with its code, name and bed counts', () => {
     render(<WardLayoutViewFull beds={[...s.beds]} occupancy={[...s.occupancy]} now={NOW} />);
     for (const [roomno, r] of Object.entries(s.expected.rooms)) {
-      expect(screen.getByText(COPY.roomCode(roomno))).toBeInTheDocument();
-      expect(screen.getByText(r.name)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 2, name: r.name })).toHaveAttribute('title', COPY.roomCode(roomno));
       expect(screen.getByText(COPY.roomSummary(r))).toBeInTheDocument();
     }
   });
