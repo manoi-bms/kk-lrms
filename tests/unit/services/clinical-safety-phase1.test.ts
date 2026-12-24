@@ -29,7 +29,8 @@ describe('P0-5: Partograph CDSS safety fixes', () => {
         obs({ cervicalDilationCm: 6.5 }, tAt(14 * 60)),
       ]);
       const action = alerts.find(
-        (a) => a.section === 'CERVIX' && a.severity === 'CRITICAL' && a.message.includes('Action line'),
+        (a) =>
+          a.section === 'CERVIX' && a.severity === 'CRITICAL' && a.message.includes('Action line'),
       );
       expect(action).toBeDefined();
       expect(action?.obsIndex).toBe(1);
@@ -41,7 +42,8 @@ describe('P0-5: Partograph CDSS safety fixes', () => {
         obs({ cervicalDilationCm: 7 }, tAt(6 * 60)),
       ]);
       const action = alerts.find(
-        (a) => a.section === 'CERVIX' && a.severity === 'CRITICAL' && a.message.includes('Action line'),
+        (a) =>
+          a.section === 'CERVIX' && a.severity === 'CRITICAL' && a.message.includes('Action line'),
       );
       expect(action).toBeDefined();
     });
@@ -52,7 +54,8 @@ describe('P0-5: Partograph CDSS safety fixes', () => {
         obs({ cervicalDilationCm: 9 }, tAt(11 * 60)),
       ]);
       const action = alerts.find(
-        (a) => a.section === 'CERVIX' && a.severity === 'CRITICAL' && a.message.includes('Action line'),
+        (a) =>
+          a.section === 'CERVIX' && a.severity === 'CRITICAL' && a.message.includes('Action line'),
       );
       expect(action).toBeDefined();
     });
@@ -119,21 +122,22 @@ describe('P0-5: Partograph CDSS safety fixes', () => {
       expect(alerts).toHaveLength(2);
     });
 
-    it.each(['1+', '+1', '+', 'Trace', 'NEG', '0'])('does not flag low/negative grade %s', (grade) => {
-      expect(analyzeUrine([obs({ urineProtein: grade }, tAt(0))])).toEqual([]);
-    });
+    it.each(['1+', '+1', '+', 'Trace', 'NEG', '0'])(
+      'does not flag low/negative grade %s',
+      (grade) => {
+        expect(analyzeUrine([obs({ urineProtein: grade }, tAt(0))])).toEqual([]);
+      },
+    );
   });
 
   describe('Liquor (Thai + WHO M1-M3/MSAF + amnioticTypeName) and Moulding (2+/3+)', () => {
     it('flags Thai thick meconium and M3 as CRITICAL, including via amnioticTypeName', () => {
       expect(
-        analyzeLiquorMoulding([obs({ amnioticFluid: null, amnioticTypeName: 'น้ำคร่ำขี้เทาข้น' }, tAt(0))]),
-      ).toContainEqual(
-        expect.objectContaining({ severity: 'CRITICAL', section: 'LIQUOR' }),
-      );
-      expect(
-        analyzeLiquorMoulding([obs({ amnioticFluid: 'M3' }, tAt(0))]),
-      ).toContainEqual(
+        analyzeLiquorMoulding([
+          obs({ amnioticFluid: null, amnioticTypeName: 'น้ำคร่ำขี้เทาข้น' }, tAt(0)),
+        ]),
+      ).toContainEqual(expect.objectContaining({ severity: 'CRITICAL', section: 'LIQUOR' }));
+      expect(analyzeLiquorMoulding([obs({ amnioticFluid: 'M3' }, tAt(0))])).toContainEqual(
         expect.objectContaining({ severity: 'CRITICAL', section: 'LIQUOR' }),
       );
     });
@@ -152,8 +156,12 @@ describe('P0-5: Partograph CDSS safety fixes', () => {
     });
 
     it('flags moulding 3+/+3 as CRITICAL and 2+/+2 as ALERT, while 1+ stays silent', () => {
-      expect(analyzeLiquorMoulding([obs({ moulding: '3+' }, tAt(0))])[0]?.severity).toBe('CRITICAL');
-      expect(analyzeLiquorMoulding([obs({ moulding: '+3' }, tAt(0))])[0]?.severity).toBe('CRITICAL');
+      expect(analyzeLiquorMoulding([obs({ moulding: '3+' }, tAt(0))])[0]?.severity).toBe(
+        'CRITICAL',
+      );
+      expect(analyzeLiquorMoulding([obs({ moulding: '+3' }, tAt(0))])[0]?.severity).toBe(
+        'CRITICAL',
+      );
       expect(analyzeLiquorMoulding([obs({ moulding: '2+' }, tAt(0))])[0]?.severity).toBe('ALERT');
       expect(analyzeLiquorMoulding([obs({ moulding: '+2' }, tAt(0))])[0]?.severity).toBe('ALERT');
       expect(analyzeLiquorMoulding([obs({ moulding: '1+' }, tAt(0))])).toEqual([]);
@@ -229,13 +237,10 @@ describe('P0-6: Maternal screening emergencyAcuity safety rules', () => {
     ['major hemorrhage >= 1000 mL', { estimatedBleedingMl: 1200 }, 'EMERGENCY'],
     ['obtunded AVPU VOICE', { consciousness: 'VOICE' as const }, 'URGENT'],
     ['active MODERATE bleeding', { bleedingRate: 'MODERATE' as const }, 'URGENT'],
-  ] as const)(
-    'never labels %s as STABLE -> expects %s',
-    (_label, override, expectedAcuity) => {
-      const res = evaluateMaternalScreen({ ...stableBaseline, ...override }, EVALUATED_AT);
-      expect(res.emergencyAcuity).toBe(expectedAcuity);
-    },
-  );
+  ] as const)('never labels %s as STABLE -> expects %s', (_label, override, expectedAcuity) => {
+    const res = evaluateMaternalScreen({ ...stableBaseline, ...override }, EVALUATED_AT);
+    expect(res.emergencyAcuity).toBe(expectedAcuity);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -401,7 +406,9 @@ describe('P0-8: ANC Lab parsing, Rh-negative presentation, and Khon Kaen thalass
       syncedAt: '2026-03-02T00:00:00.000Z',
     };
     expect(presentLabResult(base).tone).toBe('abnormal');
-    expect(presentLabResult({ ...base, rawResult: 'O+', normalizedValue: 'O+' }).tone).toBe('neutral');
+    expect(presentLabResult({ ...base, rawResult: 'O+', normalizedValue: 'O+' }).tone).toBe(
+      'neutral',
+    );
   });
 
   it('requires BOTH MCV and DCIP/HbE (non-PENDING) before suppressing Khon Kaen thalassemia overdue check', () => {
@@ -415,9 +422,12 @@ describe('P0-8: ANC Lab parsing, Rh-negative presentation, and Khon Kaen thalass
       dcipResult: null as string | null,
       hbEResult: null as string | null,
       thalassemiaTestsDone: [],
+      lastGlucoseTestWeek: null,
     };
     // MCV alone without DCIP/HbE must still flag thalassemia overdue (misses HbE carriers!)
-    expect(overdueInvestigations({ ...base, mcvFl: 82 }).map((r) => r.key)).toContain('thalassemia');
+    expect(overdueInvestigations({ ...base, mcvFl: 82 }).map((r) => r.key)).toContain(
+      'thalassemia',
+    );
     // MCV + PENDING DCIP must still flag
     expect(
       overdueInvestigations({ ...base, mcvFl: 82, dcipResult: 'PENDING' }).map((r) => r.key),

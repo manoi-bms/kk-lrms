@@ -3,12 +3,13 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Sparkline } from '@/components/charts/Sparkline';
+import { TrendCharts, chartsWithData, type TrendChart } from '@/components/charts/TrendCharts';
 import { LabTile, type LabTileStatus } from '@/components/patient/LabTile';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { LoadingState } from '@/components/shared/LoadingState';
+import { NoRecordLine } from '@/components/shared/NoRecordLine';
 import { SectionCard } from '@/components/shared/SectionCard';
 import {
   ANC_LAB_ACCESS_DENIED,
@@ -19,6 +20,7 @@ import {
 } from '@/config/anc-lab-display';
 import { useJourneyLabs } from '@/hooks/useJourneyLabs';
 import { formatBangkokDate, formatBangkokStamp } from '@/lib/bangkok-time';
+import { cn } from '@/lib/utils';
 import type { JourneyLabResult } from '@/services/anc-lab-results';
 import {
   buildJourneyLabPanel,
@@ -39,35 +41,38 @@ const STATUS_FOR_TONE: Record<LabTone, LabTileStatus> = {
   none: 'missing',
 };
 
-const GRID = 'grid gap-1.5';
-const GRID_COLUMNS = { gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))' };
+const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-x-6 gap-y-5';
 
-function resultContext(r: JourneyLabResult): string {
-  return [
+/** When, how far along and where; each entry stays whole when the line wraps. */
+function ResultContext({ r }: { r: JourneyLabResult }) {
+  const parts = [
     r.resultDate ? formatBangkokDate(new Date(r.resultDate)) : 'ไม่ระบุวันที่',
-    r.gaWeeks === null ? null : `GA ${r.gaWeeks} สัปดาห์`,
+    r.gaWeeks !== null && `GA ${r.gaWeeks} สัปดาห์`,
     r.hospitalName,
     ANC_LAB_SOURCE_LABEL[r.source],
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ].filter((p): p is string => Boolean(p));
+  return (
+    <span className="flex flex-wrap gap-x-3">
+      {parts.map((p) => (
+        <span key={p}>{p}</span>
+      ))}
+    </span>
+  );
 }
 
 function ResultNotes({ r }: { r: JourneyLabResult }) {
   const p = presentLabResult(r);
   return (
-    <div className="text-caption leading-snug text-[var(--ink-navy-dim)]">
-      <div>{resultContext(r)}</div>
+    <div className="text-caption text-ink-muted">
+      <ResultContext r={r} />
       {r.normalReference && <div>ค่าอ้างอิง HOSxP: {r.normalReference}</div>}
       {r.canonicalTest === null && p.hosxpFlagged && <div>HOSxP ระบุว่าผิดปกติ</div>}
       {r.classificationNote === 'value_shape_mismatch' && (
         <div>รูปแบบผลไม่ตรงกับชื่อการตรวจ กรุณาตรวจสอบใน HOSxP</div>
       )}
-      {p.note && <div className="text-[var(--risk-medium-text)]">{p.note}</div>}
+      {p.note && <div className="text-warn-text">{p.note}</div>}
       {p.contextUnreadable && p.tone !== 'unreadable' && (
-        <div className="text-[var(--risk-medium-text)]">
-          อ่านข้อมูลประกอบบางส่วนไม่ได้ กรุณาตรวจสอบใน HOSxP
-        </div>
+        <div className="text-warn-text">อ่านข้อมูลประกอบบางส่วนไม่ได้ กรุณาตรวจสอบใน HOSxP</div>
       )}
     </div>
   );
@@ -76,20 +81,25 @@ function ResultNotes({ r }: { r: JourneyLabResult }) {
 function OlderResults({ rows }: { rows: JourneyLabResult[] }) {
   if (rows.length === 0) return null;
   return (
-    <ul className="mt-1 border-t pt-1 text-caption" style={{ borderColor: 'var(--rule-hair)' }}>
+    <ul aria-label="ผลก่อนหน้า" className="mt-1 flex flex-col gap-1.5 text-caption text-ink-muted">
       {rows.map((r) => {
         const p = presentLabResult(r);
+        const abnormal = p.tone === 'abnormal';
         return (
-          <li key={r.id} className="text-[var(--ink-navy-dim)]">
-            <span
-              className="font-mono font-semibold tabular-nums"
-              style={p.tone === 'abnormal' ? { color: 'var(--risk-high-text)' } : undefined}
-            >
-              {p.value ?? p.stateLabel ?? '—'}
-              {p.value !== null && r.unit ? ` ${r.unit}` : ''}
-            </span>{' '}
-            {p.value !== null && p.stateLabel ? `${p.stateLabel} · ` : ''}
-            {resultContext(r)}
+          <li key={r.id}>
+            <span className="flex flex-wrap gap-x-2">
+              <span
+                className={cn(
+                  'font-semibold tabular-nums',
+                  abnormal ? 'text-danger-text' : 'text-ink',
+                )}
+              >
+                {p.value ?? p.stateLabel ?? '—'}
+                {p.value !== null && r.unit ? ` ${r.unit}` : ''}
+              </span>
+              {p.value !== null && p.stateLabel}
+            </span>
+            <ResultContext r={r} />
           </li>
         );
       })}
@@ -121,8 +131,7 @@ function ResultTile({
       {earlierPositive && (
         <div
           data-testid="lab-earlier-positive"
-          className="text-caption font-semibold"
-          style={{ color: 'var(--risk-high-text)' }}
+          className="text-caption font-semibold text-danger-text"
         >
           {ANC_LAB_EARLIER_POSITIVE_NOTE}{' '}
           {earlierPositive.resultDate
@@ -136,54 +145,48 @@ function ResultTile({
   );
 }
 
-function SubHeading({ children }: { children: ReactNode }) {
+function Group({
+  title,
+  testId,
+  children,
+}: {
+  title: string;
+  testId?: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="mb-1 mt-3 font-mono text-caption uppercase tracking-[0.12em] text-[var(--ink-navy-muted)]">
+    <div data-testid={testId}>
+      <h3 className="mb-3 text-body font-semibold text-ink">{title}</h3>
       {children}
     </div>
   );
 }
 
-function TrendCard({ trend }: { trend: LabTrend }) {
-  const first = trend.points[0];
-  const last = trend.points[trend.points.length - 1];
-  return (
-    <div className="border bg-white px-2.5 py-1.5" style={{ borderColor: 'var(--rule-strong)' }}>
-      <div className="font-mono text-caption font-bold text-[var(--ink-navy)]">
-        {trend.labelTh} {last.value}
-        {trend.unit ? ` ${trend.unit}` : ''}
-      </div>
-      <Sparkline
-        values={trend.points.map((p) => p.value)}
-        width={200}
-        ariaLabel={`แนวโน้ม ${trend.labelTh} ${trend.points.length} ครั้ง`}
-      />
-      <div className="text-caption text-[var(--ink-navy-dim)]">
-        {formatBangkokDate(new Date(first.date))} ถึง {formatBangkokDate(new Date(last.date))} ·{' '}
-        {trend.points.length} ครั้ง
-      </div>
-    </div>
-  );
-}
+type TrendPoint = LabTrend['points'][number];
+
+const trendChart = (t: LabTrend): TrendChart<TrendPoint> => ({
+  title: t.labelTh,
+  unit: t.unit ?? '',
+  series: [{ key: t.test, label: t.labelTh, read: (p) => p.value }],
+  marks: [],
+});
 
 function MissingTests({ items }: { items: JourneyLabPanelModel['missing'] }) {
   if (items.length === 0) return null;
   return (
-    <div data-testid="lab-missing-list" className="mt-3 text-caption text-[var(--ink-navy-dim)]">
-      <span className="font-semibold">ยังไม่มีผลในระบบ: </span>
-      {items.map((m) => m.labelTh).join(' · ')}
+    <div data-testid="lab-missing-list">
+      <NoRecordLine what="ผล" names={items.map((m) => m.labelTh)} />
     </div>
   );
 }
 
 function Provenance({ sources }: { sources: JourneyLabPanelModel['sources'] }) {
   return (
-    <p data-testid="lab-provenance" className="text-caption text-[var(--ink-navy-muted)]">
-      แหล่งข้อมูล: HOSxP
+    <p data-testid="lab-provenance" className="flex flex-wrap gap-x-4 text-label text-ink-muted">
+      <span>แหล่งข้อมูล: HOSxP</span>
       {sources.map((s) => (
         <span key={s.hospitalName}>
-          {' '}
-          · {s.hospitalName} ซิงก์ล่าสุด {formatBangkokStamp(new Date(s.lastSyncedAt))}
+          {s.hospitalName} ซิงก์ล่าสุด {formatBangkokStamp(new Date(s.lastSyncedAt))}
         </span>
       ))}
     </p>
@@ -199,26 +202,23 @@ function PanelBody({
   showMissing: boolean;
 }) {
   return (
-    <>
-      <Provenance sources={panel.sources} />
-      <p className="mt-1 text-caption text-[var(--ink-navy-muted)]">
-        สีแดงแสดงเฉพาะผลที่ HOSxP หรือตัวผลตรวจระบุว่าผิดปกติ ระบบไม่ได้ประเมินค่าตัวเลขในส่วนนี้
-      </p>
-      <p className="mt-1 text-caption text-[var(--ink-navy-muted)]">{ANC_LAB_GREY_LEGEND}</p>
+    <div className="flex flex-col gap-6">
+      <div>
+        <Provenance sources={panel.sources} />
+        <p className="mt-1 text-caption text-ink-muted">
+          สีแดงแสดงเฉพาะผลที่ HOSxP หรือตัวผลตรวจระบุว่าผิดปกติ ระบบไม่ได้ประเมินค่าตัวเลขในส่วนนี้
+        </p>
+        <p className="text-caption text-ink-muted">{ANC_LAB_GREY_LEGEND}</p>
+      </div>
       {panel.trends.length > 0 && (
-        <>
-          <SubHeading>แนวโน้ม</SubHeading>
-          <div className={GRID} style={GRID_COLUMNS}>
-            {panel.trends.map((t) => (
-              <TrendCard key={t.test} trend={t} />
-            ))}
-          </div>
-        </>
+        <TrendCharts
+          charts={panel.trends.flatMap((t) => chartsWithData([trendChart(t)], t.points))}
+          nameOf={(p: TrendPoint) => formatBangkokDate(new Date(p.date))}
+        />
       )}
       {panel.groups.map((group) => (
-        <div key={group.id}>
-          <SubHeading>{group.titleTh}</SubHeading>
-          <div className={GRID} style={GRID_COLUMNS}>
+        <Group key={group.id} title={group.titleTh}>
+          <div className={GRID}>
             {group.tests.map((t) => (
               <ResultTile
                 key={t.test}
@@ -229,12 +229,11 @@ function PanelBody({
               />
             ))}
           </div>
-        </div>
+        </Group>
       ))}
       {panel.other.length > 0 && (
-        <div data-testid="lab-other">
-          <SubHeading>ผลตรวจอื่น ๆ</SubHeading>
-          <div className={GRID} style={GRID_COLUMNS}>
+        <Group title="ผลตรวจอื่น ๆ" testId="lab-other">
+          <div className={GRID}>
             {panel.other.map((r) => (
               <ResultTile
                 key={r.id}
@@ -243,10 +242,10 @@ function PanelBody({
               />
             ))}
           </div>
-        </div>
+        </Group>
       )}
       {showMissing && <MissingTests items={panel.missing} />}
-    </>
+    </div>
   );
 }
 
@@ -293,11 +292,7 @@ export function JourneyLabPanel({ journeyId }: { journeyId: string }) {
         {results.length === 0 ? (
           <>
             <EmptyState
-              title={
-                ownResultsOnly
-                  ? 'โรงพยาบาลนี้ยังไม่มีผลตรวจของผู้ป่วยรายนี้'
-                  : 'ยังไม่มีผลตรวจในระบบ'
-              }
+              title={ownResultsOnly ? 'โรงพยาบาลนี้ยังไม่มีผลตรวจของผู้ป่วยรายนี้' : 'ยังไม่มีผลตรวจในระบบ'}
               description="ผลตรวจจะแสดงเมื่อ HOSxP ของโรงพยาบาลซิงก์ข้อมูลเข้ามา"
             />
             {!ownResultsOnly && <MissingTests items={panel.missing} />}

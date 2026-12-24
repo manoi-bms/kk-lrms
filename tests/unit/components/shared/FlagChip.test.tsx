@@ -14,15 +14,13 @@ describe('FlagChip', () => {
     render(
       <>
         <FlagChip tone="danger">เกินกำหนด</FlagChip>
-        <FlagChip tone="neutral" title="อายุ 35 ปีขึ้นไป">35+</FlagChip>
+        <FlagChip tone="neutral" title="อายุ 35 ปีขึ้นไป">
+          35+
+        </FlagChip>
       </>,
     );
     expect(screen.getByText('เกินกำหนด').className).toContain('text-danger-text');
     expect(screen.getByText('35+').className).toContain('text-ink-muted');
     expect(screen.getByText('35+')).toHaveAttribute('title', 'อายุ 35 ปีขึ้นไป');
-  });
-  it('legacy color prop still works for /patients/[an]', () => {
-    render(<FlagChip color="var(--risk-high)">APGAR</FlagChip>);
-    expect(screen.getByText('APGAR').getAttribute('style')).toContain('var(--risk-high)');
   });
 });

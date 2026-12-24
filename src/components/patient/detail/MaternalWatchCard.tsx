@@ -1,4 +1,5 @@
-// เฝ้าระวังมารดา: shock index, PIH, PPH and MEOWS for one woman. Each row gives
+// เฝ้าระวังมารดา: shock index, PIH, PPH and MEOWS for one woman; before she is
+// admitted only PIH and PPH, which need no pulse. Each row gives
 // the finding, what it rests on, what was not recorded, and when. "Not enough
 // data" is said in words, and nothing here is ever green.
 import { HintButton } from '@/components/shared/HintButton';
@@ -25,9 +26,10 @@ const TEXT: Record<WatchLevel, string> = {
 
 const ORDER: readonly WatchKey[] = ['shock', 'pih', 'pph', 'meows'];
 
-function Row({ name, watch }: { name: WatchKey; watch: MaternalWatch }) {
+function Row({ name, watch }: { name: WatchKey; watch: Partial<MaternalWatch> }) {
   const w = watch[name];
-  const value = name === 'shock' ? watch.shock.value : null;
+  if (!w) return null;
+  const value = name === 'shock' ? (watch.shock?.value ?? null) : null;
   return (
     <li
       data-testid={`watch-${name}`}
@@ -68,12 +70,12 @@ function Row({ name, watch }: { name: WatchKey; watch: MaternalWatch }) {
   );
 }
 
-export function MaternalWatchCard({ watch }: { watch: MaternalWatch | null }) {
+export function MaternalWatchCard({ watch }: { watch: Partial<MaternalWatch> | null }) {
   return (
     <SectionCard title="เฝ้าระวังมารดา" description={WATCH_PROVISIONAL_TH}>
       {watch === null ? (
         <p className="text-body text-ink-muted">
-          ยังคำนวณไม่ได้ในขณะนี้ ให้ดูสัญญาณชีพและประวัติฝากครรภ์โดยตรง ระบบจะลองใหม่ภายใน 30 วินาที
+          ยังคำนวณไม่ได้ในขณะนี้ ให้ดูสัญญาณชีพและประวัติฝากครรภ์โดยตรง ระบบจะลองใหม่ให้เองในรอบถัดไป
         </p>
       ) : (
         <ul className="-my-3 divide-y divide-border">

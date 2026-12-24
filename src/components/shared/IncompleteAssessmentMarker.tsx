@@ -1,33 +1,25 @@
-// IncompleteAssessmentMarker — amber "assessment incomplete" chip. Extracted
-// from the journey detail page (WHO containment T6: an incomplete LOW
-// assessment must never display as a bare confirmed-LOW chip) so the
-// maternal labor-triage screening card (Phase 4 U2) can reuse the identical
-// visual for its own `isComplete: false` state without duplicating markup.
-'use client';
-
+// Beside a risk level that was worked out from an incomplete record, so that an
+// unfinished LOW never passes for a confirmed one (WHO containment T6).
 import { AlertTriangle } from 'lucide-react';
-
-interface IncompleteAssessmentMarkerProps {
-  missingCount: number;
-  /** Overrides the default testid — lets a second consumer pick its own selector. */
-  'data-testid'?: string;
-}
+import { STATUS_TONE } from '@/config/status-tone';
+import { cn } from '@/lib/utils';
 
 export function IncompleteAssessmentMarker({
   missingCount,
   'data-testid': testId = 'anc-assessment-incomplete-marker',
-}: IncompleteAssessmentMarkerProps) {
+}: {
+  missingCount: number;
+  'data-testid'?: string;
+}) {
   return (
     <span
-      className="inline-flex items-center gap-1 border px-2 py-0.5 font-mono text-caption font-semibold tracking-[0.06em]"
-      style={{
-        color: 'var(--risk-medium)',
-        borderColor: 'var(--risk-medium)',
-        background: 'rgba(234, 179, 8, 0.08)',
-      }}
       data-testid={testId}
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-caption font-semibold',
+        STATUS_TONE.warn.chip,
+      )}
     >
-      <AlertTriangle className="h-3 w-3" />
+      <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
       {`การประเมินความเสี่ยงไม่สมบูรณ์ (ขาดข้อมูล ${missingCount} รายการ)`}
     </span>
   );

@@ -12,6 +12,11 @@ export const VITAL_PLAUSIBLE = {
   spo2: { min: 40, max: 100 },
   /** Every birth loses some blood; 0 is what the form holds when nobody typed. */
   bloodLossMl: { min: 1, max: 15_000 },
+  /** One woman's record holds 8105 kg, one 158158 cm, one week -6585. */
+  weightKg: { min: 25, max: 250 },
+  heightCm: { min: 120, max: 210 },
+  /** Week 0 is a default, not a finding: nobody knows she is pregnant yet. */
+  gaWeeks: { min: 1, max: 45 },
 } as const;
 
 export type VitalName = keyof typeof VITAL_PLAUSIBLE;

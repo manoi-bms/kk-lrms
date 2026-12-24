@@ -6,6 +6,8 @@ import { ensureInit } from '@/lib/ensure-init';
 import { logger } from '@/lib/logger';
 import { requireSession } from '@/lib/session-guard';
 import { readJourneyDetailForHospital } from '@/services/journey-access';
+import { tryJourneyWatch } from '@/services/watch-overview';
+import type { JourneyDetailResponse } from '@/types/api';
 
 export async function GET(
   _request: NextRequest,
@@ -36,8 +38,9 @@ export async function GET(
       metadata: { serologyWithheld: detail.serologyWithheld },
     });
 
+    const body: JourneyDetailResponse = { ...detail, watch: await tryJourneyWatch(db, journeyId) };
     // Can carry HIV and syphilis results, so it must not sit in a shared cache.
-    return NextResponse.json(detail, { headers: { 'Cache-Control': 'private, no-store' } });
+    return NextResponse.json(body, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     logger.error('journey_detail_api_failed', { error });
     // In non-prod, surface the underlying error message so the client error
@@ -46,9 +49,7 @@ export async function GET(
     // the placeholder to avoid leaking DB internals to end users.
     const detail = error instanceof Error ? error.message : String(error);
     const message =
-      process.env.NODE_ENV === 'production'
-        ? 'เกิดข้อผิดพลาด กรุณาลองใหม่'
-        : `เกิดข้อผิดพลาด: ${detail}`;
+      process.env.NODE_ENV === 'production' ? 'เกิดข้อผิดพลาด กรุณาลองใหม่' : `เกิดข้อผิดพลาด: ${detail}`;
     return NextResponse.json(
       { error: { code: 'INTERNAL_ERROR', message, details: null } },
       { status: 500 },

@@ -537,6 +537,56 @@ describe('journey-list service', () => {
       expect((await getJourneyDetail(db, id))!.thalassemiaTestsDone).toEqual([]);
     });
 
+    it('says in which week her last sugar test was done', async () => {
+      const id = await insertJourney(db, { name: 'Sugar', gaWeeks: 32, edc: daysAheadIso(56) });
+      const insertGlucose = (test: string, daysAgo: number, value: number | null) =>
+        db.execute(
+          `INSERT INTO cached_anc_lab_results
+             (id, journey_id, hospital_id, source, source_key, canonical_test, numeric_value,
+              result_date, content_hash, synced_at, created_at)
+           VALUES (?, ?, ?, 'lab_order', ?, ?, ?, ?, 'hash', ?, ?)`,
+          [
+            crypto.randomUUID(),
+            id,
+            HOSP_A,
+            crypto.randomUUID(),
+            test,
+            value,
+            daysAgoIso(daysAgo),
+            daysAgoIso(0),
+            daysAgoIso(0),
+          ],
+        );
+      expect((await getJourneyDetail(db, id))!.lastGlucoseTestWeek).toBeNull();
+      await insertGlucose('GST', 20 * 7, 118);
+      await insertGlucose('OGTT_2H', 5 * 7, 132);
+      // Ordered, but no number came back: that is not a test done.
+      await insertGlucose('OGTT_2H', 7, null);
+      expect((await getJourneyDetail(db, id))!.lastGlucoseTestWeek).toBe(27);
+    });
+
+    // The board works her week out from the due date; her own page said "unknown".
+    it('gives the same week as the pregnancy board', async () => {
+      const derived = await insertJourney(db, {
+        name: 'No week',
+        gaWeeks: null,
+        edc: daysAheadIso(70),
+        lastAncDate: daysAgoIso(5),
+      });
+      const impossible = await insertJourney(db, {
+        name: 'Entry error',
+        gaWeeks: -231,
+        edc: null,
+        lastAncDate: daysAgoIso(5),
+      });
+      const board = await listJourneys(db, { stage: 'PREGNANCY', perPage: 50 });
+      const onBoard = (id: string) => board.journeys.find((j) => j.id === id)!.gaWeeks;
+      expect(onBoard(derived)).toBe(30);
+      expect((await getJourneyDetail(db, derived))!.journey.gaWeeks).toBe(30);
+      expect(onBoard(impossible)).toBeNull();
+      expect((await getJourneyDetail(db, impossible))!.journey.gaWeeks).toBeNull();
+    });
+
     it('ancAssessment is null when there is no cached_anc_risks row at all', async () => {
       const id = await insertJourney(db, { name: 'No Screening', gaWeeks: 30 });
       const res = await getJourneyDetail(db, id);

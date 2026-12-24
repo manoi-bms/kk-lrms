@@ -85,50 +85,39 @@ export function sevFetalMovement(ok: boolean | null | undefined): Severity {
 export const WHO_CONTACT_WEEKS = [12, 20, 26, 30, 34, 36, 38, 40];
 export const WHO_CONTACT_WINDOW_W = 1; // ±1w counts as "attended".
 
-// WHO containment T2 (2026-07-14): a discriminated union so callers can
-// distinguish "GA unknown — the schedule cannot be evaluated at all" from
-// "genuinely complete — all 8 contacts attended". Both used to collapse to
-// a bare `null` (see git history), which made the journey detail page
-// render the same green "8 contacts complete" copy for a patient whose GA
-// was never recorded as it did for one who actually finished the schedule.
-export type WhoContactSchedule =
-  | { status: 'UNKNOWN_GA' }
-  | { status: 'COMPLETE' }
-  | {
-      status: 'NEXT';
-      ga: number;
-      dueStatus: 'overdue' | 'due-now' | 'upcoming';
-      weeksAway: number;
-    };
+export type ContactState = 'attended' | 'missed' | 'due' | 'ahead' | 'unknown';
 
-// Compute the next WHO contact-week that hasn't been attended, together
-// with whether it's overdue / due-now / upcoming — or UNKNOWN_GA / COMPLETE
-// when there is no "next" target to report.
-export function nextContactDue(
+export interface ContactSchedule {
+  /** Every target week, first to last. 'unknown' = her own week is not known. */
+  contacts: Array<{ week: number; state: ContactState }>;
+  /** The next target she can still attend; null = none left, or week unknown. */
+  next: { week: number; weeksAway: number; due: boolean } | null;
+}
+
+/**
+ * Where she stands on the schedule. A target that has gone is "missed", never
+ * "next": nobody at 30 weeks can attend week 12. A visit near two targets still
+ * counts for both; changing the window needs clinical approval.
+ */
+export function contactSchedule(
   currentGa: number | null,
-  attendedWeeks: number[],
-): WhoContactSchedule {
-  if (currentGa == null) return { status: 'UNKNOWN_GA' };
-  for (const w of WHO_CONTACT_WEEKS) {
-    // NOTE (Phase 4 scope, not fixed here): a single encounter can satisfy
-    // two adjacent targets' ±1w windows (e.g. a visit at GA 27 attends both
-    // the week-26 and, near its own boundary, could be mistaken for
-    // week-28-ish coverage). Fixing the window overlap requires clinically
-    // approved window redefinition and is out of scope for this
-    // containment pass — the ±1w window and boundaries below are
-    // unchanged from the pre-existing logic.
-    const attended = attendedWeeks.some((v) => Math.abs(v - w) <= WHO_CONTACT_WINDOW_W);
-    if (attended) continue;
-    const diff = w - currentGa;
-    if (diff < -WHO_CONTACT_WINDOW_W) {
-      return { status: 'NEXT', ga: w, dueStatus: 'overdue', weeksAway: diff };
-    }
-    if (Math.abs(diff) <= WHO_CONTACT_WINDOW_W) {
-      return { status: 'NEXT', ga: w, dueStatus: 'due-now', weeksAway: diff };
-    }
-    return { status: 'NEXT', ga: w, dueStatus: 'upcoming', weeksAway: diff };
-  }
-  return { status: 'COMPLETE' };
+  attendedWeeks: readonly number[],
+): ContactSchedule {
+  const stateOf = (week: number): ContactState => {
+    if (attendedWeeks.some((v) => Math.abs(v - week) <= WHO_CONTACT_WINDOW_W)) return 'attended';
+    if (currentGa === null) return 'unknown';
+    if (Math.abs(week - currentGa) <= WHO_CONTACT_WINDOW_W) return 'due';
+    return week < currentGa ? 'missed' : 'ahead';
+  };
+  const contacts = WHO_CONTACT_WEEKS.map((week) => ({ week, state: stateOf(week) }));
+  const next = contacts.find((c) => c.state === 'due' || c.state === 'ahead');
+  return {
+    contacts,
+    next:
+      next && currentGa !== null
+        ? { week: next.week, weeksAway: next.week - currentGa, due: next.state === 'due' }
+        : null,
+  };
 }
 
 // ─── Pre-pregnancy BMI ───────────────────────────────────────────────────────
@@ -156,6 +145,8 @@ export interface OverdueInvestigation {
   labelTh: string;
   dueBy: string;
   severity: 'warn' | 'high';
+  /** What is on record instead, in Thai. */
+  note?: string;
 }
 
 export interface OverdueInvestigationInput {
@@ -171,7 +162,13 @@ export interface OverdueInvestigationInput {
   hbEResult: string | null | undefined;
   /** Tests with a result among the lab rows; OF has no summary field above. */
   thalassemiaTestsDone: readonly ThalassemiaScreenTest[] | null | undefined;
+  /** Week of her last GCT or OGTT with a number, from the lab rows. HOSxP never
+   *  fills `ogttResult`, so without this the reminder never goes away. */
+  lastGlucoseTestWeek: number | null | undefined;
 }
+
+/** Start of the 24-28 week window: an earlier test has to be repeated. */
+const GLUCOSE_SCREEN_FROM_WEEK = 24;
 
 // RTCOG OB 66-029 (2566) — investigation-overdue checks. Each fires when the
 // clinical window has passed without the corresponding result.
@@ -186,12 +183,17 @@ export function overdueInvestigations(input: OverdueInvestigationInput): Overdue
       severity: 'warn',
     });
   }
-  if (ga > 30 && (input.ogttResult == null || input.ogttResult === 'PENDING')) {
+  const glucoseWeek = input.lastGlucoseTestWeek ?? null;
+  const glucoseDone =
+    (input.ogttResult != null && input.ogttResult !== 'PENDING') ||
+    (glucoseWeek !== null && glucoseWeek >= GLUCOSE_SCREEN_FROM_WEEK);
+  if (ga > 30 && !glucoseDone) {
     overdue.push({
       key: 'ogtt',
       labelTh: 'OGTT (24-28 สัปดาห์)',
       dueBy: '28w',
       severity: 'high',
+      ...(glucoseWeek === null ? {} : { note: `ตรวจน้ำตาลครั้งล่าสุดเมื่อ ${glucoseWeek} สัปดาห์` }),
     });
   }
   if (ga >= 37 && (!input.gbsResult || input.gbsResult === 'PENDING')) {

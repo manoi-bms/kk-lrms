@@ -1,7 +1,6 @@
-// Journey detail page — behavior tests for the 2026-07-09 redesign:
-// HOSxP sync freshness stamp, labor-admission cross-link, Thai risk-rule
-// labels (instead of raw rule IDs), and the high-risk history panel.
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+// Pregnancy detail page: what it says, and what it must never say. The rules
+// behind it have their own tests (journey-findings, anc-clinical, key-labs).
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { ANC_LAB_SEROLOGY_WITHHELD_NOTE } from '@/config/anc-lab-display';
 import { render, screen, within, act } from '@testing-library/react';
 import { Suspense } from 'react';
@@ -91,7 +90,16 @@ const fixture = {
     laborStatus: 'ACTIVE',
     admitDate: new Date(Date.now() - 6 * HOURS).toISOString(),
   },
+  watch: null as object | null,
 };
+
+/** The same woman before she was admitted. */
+const pregnant = {
+  ...fixture,
+  journey: { ...fixture.journey, careStage: 'PREGNANCY' },
+  laborAdmission: null,
+};
+const visitTable = () => screen.findByRole('table', { name: 'ประวัติการฝากครรภ์' });
 
 async function renderPage() {
   await act(async () => {
@@ -183,10 +191,9 @@ async function renderJourneyWith(ancVisits: object[]) {
 const renderPageWithVisits = () => renderJourneyWith(fixtureWithVisits.ancVisits);
 
 describe('JourneyDetailPage — redesign', () => {
-  it('shows the HOSxP sync freshness stamp', async () => {
+  it('says how fresh the HOSxP data is', async () => {
     await renderPage();
-    expect(await screen.findByTestId('sync-stamp')).toBeInTheDocument();
-    expect(screen.getByText(/ข้อมูลจาก HOSxP/)).toBeInTheDocument();
+    expect(await screen.findByText(/ข้อมูลจาก HOSxP/)).toHaveTextContent(/10 นาที/);
   });
 
   it('cross-links to the labor admission when one exists', async () => {
@@ -214,7 +221,7 @@ describe('JourneyDetailPage — redesign', () => {
 describe('JourneyDetailPage — never says more than the record does', () => {
   it('never claims the labs are fine just because no risk rule fired', async () => {
     await renderJourneyWith([]);
-    expect(await screen.findByTestId('sync-stamp')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'ผลตรวจสำคัญ' })).toBeInTheDocument();
     expect(screen.queryByText('ไม่พบค่าผิดปกติ')).toBeNull();
   });
 
@@ -227,42 +234,45 @@ describe('JourneyDetailPage — never says more than the record does', () => {
       visit({ presentation: 'FOOT', engagement: 'Breech' }, 3),
       visit({ presentation: 'LOA', engagement: 'HE' }, 4),
     ]);
-    expect(await screen.findByText('ท่าก้น')).toBeInTheDocument();
-    expect(screen.getByText('ท่าขวาง')).toBeInTheDocument();
-    expect(screen.getByText('ท่าเท้า')).toBeInTheDocument();
-    expect(screen.getByText('LOA')).toBeInTheDocument();
+    const table = within(await visitTable());
+    for (const position of ['ท่าก้น', 'ท่าขวาง', 'ท่าเท้า', 'LOA']) {
+      expect(table.getByText(position)).toBeInTheDocument();
+    }
     expect(screen.queryByText(/CEPHALIC/)).toBeNull();
   });
 
   it('shows the engagement note as the hospital recorded it', async () => {
     await renderJourneyWith([visit({ engagement: 'HPE' }, 1), visit({ engagement: 'Breech' }, 2)]);
-    expect(await screen.findByText('HPE')).toBeInTheDocument();
-    expect(screen.getByText('Breech')).toBeInTheDocument();
+    const table = within(await visitTable());
+    expect(table.getByText('HPE')).toBeInTheDocument();
+    expect(table.getByText('Breech')).toBeInTheDocument();
     expect(screen.queryByText('ENGAGED')).toBeNull();
   });
 });
 
 describe('JourneyDetailPage — unknown-state observation severities (WHO containment T1)', () => {
-  it('never shows the green OK badge for a visit whose clinical fields are all missing, and shows the not-fully-recorded badge instead', async () => {
+  it('never calls a visit with missing checks normal, and says it is incomplete', async () => {
     await renderPageWithVisits();
-    // "OK" only ever appears as the fully-known-good visit badge on this
-    // page; asserting its total absence proves the all-null visit did not
-    // fall through to the green check.
-    expect(screen.queryByText('OK')).toBeNull();
-    expect(await screen.findByText('ไม่ได้บันทึกครบ')).toBeInTheDocument();
+    const table = within(await visitTable());
+    expect(table.queryByText('ไม่พบความผิดปกติ')).toBeNull();
+    expect(table.getByText('ไม่ได้บันทึกครบ')).toBeInTheDocument();
   });
 
-  it('still fires the red BP-high flag when systolic is abnormal even though diastolic is missing', async () => {
+  it('still raises a high systolic whose diastolic is missing', async () => {
     await renderPageWithVisits();
-    expect(await screen.findByText('BP HIGH')).toBeInTheDocument();
+    const table = within(await visitTable());
+    expect(table.getByText('ความดันสูง')).toBeInTheDocument();
+    expect(table.getByText('200/—')).toBeInTheDocument();
+  });
+
+  it('calls a visit clear only when every core check was recorded', async () => {
+    await renderJourneyWith([{ ...contactVisit(30, 1), urineProtein: 'NEG' }]);
+    expect(within(await visitTable()).getByText('ไม่พบความผิดปกติ')).toBeInTheDocument();
   });
 });
 
-// WHO containment T2 — unknown-GA schedule semantics. `nextContactDue`
-// previously returned `null` for both "GA unknown" and "genuinely complete"
-// (all 8 WHO contacts attended), so the page rendered the same green "8
-// contacts complete" copy for both — hiding the fact that a patient with no
-// recorded GA cannot have their schedule evaluated at all.
+// WHO containment T2: with no known week the schedule cannot be judged, so the
+// page must not say it is complete.
 const contactVisit = (gaWeeks: number, visitNumber: number) => ({
   ...baseVisit,
   visitDate: new Date(Date.now() - (400 - gaWeeks) * 24 * HOURS).toISOString(),
@@ -283,14 +293,14 @@ const allEightContactsVisits = [12, 20, 26, 30, 34, 36, 38, 40].map((w, i) =>
 );
 
 const fixtureUnknownGaAllAttended = {
-  ...fixture,
-  journey: { ...fixture.journey, gaWeeks: null },
+  ...pregnant,
+  journey: { ...pregnant.journey, gaWeeks: null },
   ancVisits: allEightContactsVisits,
 };
 
 const fixtureKnownGaAllAttended = {
-  ...fixture,
-  journey: { ...fixture.journey, gaWeeks: 41 },
+  ...pregnant,
+  journey: { ...pregnant.journey, gaWeeks: 41 },
   ancVisits: allEightContactsVisits,
 };
 
@@ -313,18 +323,29 @@ async function renderPageWithFixture<T>(f: T) {
 }
 
 describe('JourneyDetailPage — unknown-GA schedule semantics (WHO containment T2)', () => {
-  it('never renders "8 contacts complete" when current GA is unknown, and shows the unknown-GA caveat instead', async () => {
+  it('does not call the schedule complete when her week is unknown', async () => {
     await renderPageWithFixture(fixtureUnknownGaAllAttended);
     expect((await screen.findAllByText(/ไม่ทราบอายุครรภ์/)).length).toBeGreaterThan(0);
-    expect(screen.queryByText('ครบ 8 contact')).toBeNull();
-    expect(screen.queryByText('ครบทั้ง 8 contact แล้ว')).toBeNull();
+    expect(screen.queryByText(/ครบทั้ง 8 ช่วง/)).toBeNull();
   });
 
-  it('still renders the green "8 contacts complete" copy when GA is known and the schedule is genuinely complete', async () => {
+  it('calls it complete when her week is known and every contact was kept', async () => {
     await renderPageWithFixture(fixtureKnownGaAllAttended);
-    expect(await screen.findByText('ครบทั้ง 8 contact แล้ว')).toBeInTheDocument();
-    expect(screen.getByText('ครบ 8 contact')).toBeInTheDocument();
+    expect(await screen.findByText(/ครบทั้ง 8 ช่วง/)).toBeInTheDocument();
     expect(screen.queryByText(/ไม่ทราบอายุครรภ์/)).toBeNull();
+  });
+
+  // Nobody at 39 weeks can attend week 12: the page used to ask for exactly that.
+  it('asks for the next contact she can still attend, and lists the ones that passed', async () => {
+    await renderPageWithFixture({
+      ...pregnant,
+      journey: { ...pregnant.journey, gaWeeks: 31 },
+      ancVisits: [contactVisit(20, 1), contactVisit(30, 2)],
+    });
+    const card = await screen.findByRole('region', { name: 'นัดและการตรวจ' });
+    expect(card).toHaveTextContent('นัดถัดไปช่วงสัปดาห์ที่ 34');
+    expect(card).toHaveTextContent('อีก 3 สัปดาห์');
+    expect(card).toHaveTextContent('ไม่มีบันทึกการตรวจช่วงสัปดาห์ที่ 12, 26');
   });
 });
 
@@ -366,13 +387,13 @@ describe('JourneyDetailPage — assessment-completeness marker (WHO containment 
   it('never renders the marker when ancAssessment.incomplete is false', async () => {
     await renderPageWithFixture(fixtureComplete);
     // Wait for the page to finish rendering before asserting absence.
-    await screen.findByText('LOW');
+    expect((await screen.findAllByText('LOW')).length).toBeGreaterThan(0);
     expect(screen.queryByText(/การประเมินความเสี่ยงไม่สมบูรณ์/)).toBeNull();
   });
 
   it('never renders the marker when ancAssessment is null (e.g. webhook-sourced screening)', async () => {
     await renderPageWithFixture(fixtureNullAssessment);
-    await screen.findByText('LOW');
+    expect((await screen.findAllByText('LOW')).length).toBeGreaterThan(0);
     expect(screen.queryByText(/การประเมินความเสี่ยงไม่สมบูรณ์/)).toBeNull();
   });
 });
@@ -398,90 +419,200 @@ describe('JourneyDetailPage — thalassemia reminder', () => {
   });
 });
 
-describe('JourneyDetailPage — sub-project 4 chrome', () => {
+describe('JourneyDetailPage — tests the hospital may have done but not sent', () => {
+  it('says there is no result in the system, not that nobody did the test', async () => {
+    await renderPageWithFixture(pregnant);
+    const card = await screen.findByRole('region', { name: 'นัดและการตรวจ' });
+    expect(card).toHaveTextContent('ถึงกำหนดแล้ว แต่ยังไม่มีผลในระบบ');
+    expect(card).toHaveTextContent('Tdap (27-36 สัปดาห์)');
+    expect(card).not.toHaveTextContent(/OVERDUE|NOT GIVEN|DUE ≤/);
+  });
+
+  it('drops the sugar test once the lab rows hold one from the right weeks', async () => {
+    await renderPageWithFixture({ ...pregnant, lastGlucoseTestWeek: 26 });
+    const card = await screen.findByRole('region', { name: 'นัดและการตรวจ' });
+    expect(card).toHaveTextContent('GBS culture');
+    expect(card).not.toHaveTextContent('OGTT');
+  });
+
+  it('lists vaccines and scans without a record as unknown', async () => {
+    await renderPageWithFixture(pregnant);
+    const card = await screen.findByRole('region', { name: 'วัคซีนและอัลตราซาวด์' });
+    expect(card).toHaveTextContent(/ยังไม่มีข้อมูลในระบบ:.*Tdap.*ตรวจโครงสร้างทารก/);
+  });
+
+  it('shows the scan and wellbeing results that did arrive', async () => {
+    await renderPageWithFixture({
+      ...pregnant,
+      journey: {
+        ...pregnant.journey,
+        anatomyScanDate: '2026-10-01T00:00:00.000Z',
+        anatomyScanResult: 'ABNORMAL',
+        datingMethod: 'US',
+      },
+      ancVisits: [{ ...contactVisit(34, 1), nstResult: 'NON_REACTIVE', bppScore: 6 }],
+    });
+    const card = await screen.findByRole('region', { name: 'วัคซีนและอัลตราซาวด์' });
+    expect(within(card).getByText('ผิดปกติ').closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'danger',
+    );
+    expect(within(card).getByText('Non-reactive').closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'danger',
+    );
+    expect(card).toHaveTextContent('6 / 10');
+    expect(card).toHaveTextContent('อัลตราซาวด์');
+  });
+});
+
+describe('JourneyDetailPage — PIH and PPH watch', () => {
+  const none = { level: 'clear', label: '', reasons: [], missing: [], at: null };
+  const pih = {
+    ...none,
+    level: 'danger',
+    label: 'ความดันสูงมาก 170/112',
+    reasons: ['โปรตีนในปัสสาวะ 2+'],
+  };
+
+  it('leads the page with a dangerous pressure and explains it in the card', async () => {
+    await renderPageWithFixture({ ...pregnant, watch: { pih, pph: none } });
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
+      'ความดันสูงมาก 170/112',
+    );
+    expect(screen.getByTestId('watch-pih')).toHaveTextContent('โปรตีนในปัสสาวะ 2+');
+    expect(screen.getByTestId('watch-pph')).toHaveTextContent('ไม่ถึงเกณฑ์เฝ้าระวัง');
+    // Pulse and MEOWS belong to a ward; no visit record holds them.
+    expect(screen.queryByTestId('watch-shock')).toBeNull();
+  });
+
+  it('says so when it could not be worked out', async () => {
+    await renderPageWithFixture({ ...pregnant, watch: null });
+    expect(await screen.findByRole('region', { name: 'เฝ้าระวังมารดา' })).toHaveTextContent(
+      'ยังคำนวณไม่ได้',
+    );
+  });
+
+  it('leaves it to the labour page once she is admitted', async () => {
+    await renderPage();
+    expect(await screen.findByTestId('labor-admission-link')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'เฝ้าระวังมารดา' })).toBeNull();
+  });
+});
+
+describe('JourneyDetailPage — the figures at the top', () => {
+  const facts = async () => within(await screen.findByRole('region', { name: 'ค่าสำคัญของครรภ์นี้' }));
+
+  it('marks a passed due date only while she is still pregnant', async () => {
+    const edc = new Date(Date.now() - 5 * 24 * HOURS).toISOString();
+    await renderPageWithFixture({ ...pregnant, journey: { ...pregnant.journey, edc } });
+    const note = (await facts()).getByText('เกินกำหนด 5 วัน');
+    expect(note.closest('[data-tone]')).toHaveAttribute('data-tone', 'danger');
+  });
+
+  // "Preterm" is about a birth. Seven weeks pregnant is simply seven weeks.
+  it.each([7, 30, 36])('does not call a pregnancy of %i weeks preterm', async (gaWeeks) => {
+    await renderPageWithFixture({ ...pregnant, journey: { ...pregnant.journey, gaWeeks } });
+    const week = (await facts()).getByText(String(gaWeeks)).closest('[data-tone]')!;
+    expect(week).toHaveAttribute('data-tone', 'none');
+    expect(week).not.toHaveTextContent('ก่อนกำหนด');
+  });
+
+  it.each([
+    [38, 'ครบกำหนด', 'none'],
+    [42, 'เกินกำหนด', 'danger'],
+  ])('says where %i weeks stands at term', async (gaWeeks, words, tone) => {
+    await renderPageWithFixture({ ...pregnant, journey: { ...pregnant.journey, gaWeeks } });
+    const week = (await facts()).getByText(String(gaWeeks)).closest('[data-tone]')!;
+    expect(week).toHaveTextContent(words);
+    expect(week).toHaveAttribute('data-tone', tone);
+  });
+
+  it('raises nothing about dates after the birth', async () => {
+    const long = new Date(Date.now() - 90 * 24 * HOURS).toISOString();
+    await renderPageWithFixture({
+      ...pregnant,
+      journey: {
+        ...pregnant.journey,
+        careStage: 'DELIVERED',
+        gaWeeks: 41,
+        edc: long,
+        lastAncDate: long,
+      },
+    });
+    const strip = await screen.findByRole('region', { name: 'ค่าสำคัญของครรภ์นี้' });
+    expect(strip.querySelector('[data-tone="danger"], [data-tone="warn"]')).toBeNull();
+    expect(strip).not.toHaveTextContent('เกินกำหนด');
+    expect(screen.queryByText(/นัดถัดไป/)).toBeNull();
+  });
+});
+
+describe('JourneyDetailPage — layout', () => {
   it('no zoom; one h1 with the masked name; Thai back button', async () => {
     await renderPage();
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(document.querySelector('[style*="zoom"]')).toBeNull();
     expect(screen.getByRole('button', { name: /ย้อนกลับ/ })).toBeInTheDocument();
-    expect(screen.queryByText('BACK')).toBeNull();
   });
 
-  it('main sections are Thai SectionCards, not SectionLabels', async () => {
-    await renderPage();
+  it('leaves the trends out until something was measured twice', async () => {
+    await renderPageWithVisits();
+    expect(await screen.findByRole('region', { name: 'ประวัติการฝากครรภ์' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'แนวโน้มจากการฝากครรภ์' })).toBeNull();
+  });
+
+  it('is written in Thai, without shorthand or numbered panels', async () => {
+    await renderJourneyWith([contactVisit(26, 1), contactVisit(30, 2)]);
     for (const name of [
-      'แนวโน้มสัญญาณชีพ',
+      'แนวโน้มจากการฝากครรภ์',
       'ประวัติการฝากครรภ์',
-      'ผลตรวจทางห้องปฏิบัติการ คัดกรอง และโรคประจำตัว',
-      'วัคซีน',
-      'อัลตราซาวด์และสุขภาพทารกในครรภ์',
+      'ผลตรวจสำคัญ',
+      'วัคซีนและอัลตราซาวด์',
+      'ความเสี่ยงของครรภ์นี้',
+      'นัดและการตรวจ',
+      'การดูแล',
     ]) {
       expect(await screen.findByRole('region', { name })).toBeInTheDocument();
     }
-    for (const en of [
-      'PROVINCIAL REGISTRY',
-      'JOURNEY DETAIL',
-      'Vital trends',
-      'ANC visit timeline',
-      'Immunization',
-      'JOURNEY ID',
-      'REFRESHING EVERY',
-      'Risk ·',
-    ]) {
-      expect(screen.queryByText(new RegExp(en))).toBeNull();
-    }
-    expect(screen.getByText(/รีเฟรชอัตโนมัติทุก/)).toBeInTheDocument();
+    const text = document.body.textContent ?? '';
+    expect(text).not.toMatch(
+      /METRIC|LATEST|TREND|RISK ASSESSMENT|Next action|HCODE|REGISTERED|SCREENED|LABOR RECORD|WHO CONTACT|d ago/i,
+    );
+    expect(document.querySelector('.font-mono')).toBeNull();
   });
 
-  it('the clinical summary rail always renders (it was hidden below the lg viewport)', async () => {
+  it('keeps the risk rail in the page at every width, first on a phone', async () => {
     await renderPage();
     const rail = await screen.findByTestId('journey-rail');
     expect(rail.className).not.toMatch(/(^|\s)hidden(\s|$)/);
     expect(rail.className).toContain('@min-[1160px]:');
-  });
-
-  it('summary tiles are Thai', async () => {
-    await renderPage();
-    expect(await screen.findByText('อายุครรภ์ (GA)')).toBeInTheDocument();
-    expect(screen.getByText('กำหนดคลอด (EDC)')).toBeInTheDocument();
-    expect(screen.getByText('นัดถัดไป')).toBeInTheDocument();
+    const table = screen.getByRole('region', { name: 'ประวัติการฝากครรภ์' });
+    expect(rail.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
-// A journey column can hold PENDING or free text from person_anc; only an exact
-// NEG may read as a normal result.
-describe('JourneyDetailPage — serology tiles', () => {
-  const tileStatus = (label: string) =>
-    screen.getByText(label).closest('[data-status]')?.getAttribute('data-status');
+describe('JourneyDetailPage — serology', () => {
+  const labTone = async (label: string) =>
+    within(await screen.findByRole('region', { name: 'ผลตรวจสำคัญ' }))
+      .getByText(label)
+      .closest('[data-tone]')
+      ?.getAttribute('data-tone');
 
-  describe('when the server withholds serology', () => {
-    const shared = fixture as unknown as Record<string, unknown>;
-    const risk = fixture.latestRisk as unknown as { triggeredRules: string[] };
-    const rulesBefore = risk.triggeredRules;
-
-    beforeEach(() => {
-      shared.serologyWithheld = true;
-      risk.triggeredRules = [];
+  it('explains withheld results, and never claims there are no risk factors', async () => {
+    await renderPageWithFixture({
+      ...fixture,
+      serologyWithheld: true,
+      latestRisk: { ...fixture.latestRisk, triggeredRules: [] },
     });
-
-    afterEach(() => {
-      delete shared.serologyWithheld;
-      risk.triggeredRules = rulesBefore;
-    });
-
-    it.each([['VDRL'], ['HIV']])('marks the %s tile restricted, not missing', async (label) => {
-      await renderPage();
-      expect(tileStatus(label)).toBe('concealed');
-    });
-
-    it('does not claim there are no risk factors, and says why some are hidden', async () => {
-      await renderPage();
-      expect(screen.queryByText('ไม่มีปัจจัยเสี่ยง')).toBeNull();
-      expect(screen.getByTestId('serology-withheld-note').textContent).toBe(
-        ANC_LAB_SEROLOGY_WITHHELD_NOTE,
-      );
-    });
+    expect((await screen.findByTestId('serology-withheld-note')).textContent).toBe(
+      ANC_LAB_SEROLOGY_WITHHELD_NOTE,
+    );
+    expect(screen.queryByText('ไม่มีปัจจัยเสี่ยง')).toBeNull();
+    const labs = screen.getByRole('region', { name: 'ผลตรวจสำคัญ' });
+    // Restricted is a state of its own, so neither test is listed as missing.
+    expect(within(labs).getByText('HIV')).toBeInTheDocument();
+    expect(within(labs).getByText(/ยังไม่มีผลในระบบ/)).not.toHaveTextContent('HIV');
   });
 
   it('shows no restriction note when serology is visible', async () => {
@@ -489,50 +620,13 @@ describe('JourneyDetailPage — serology tiles', () => {
     expect(screen.queryByTestId('serology-withheld-note')).toBeNull();
   });
 
-  it.each([
-    ['hbsagResult', 'HBsAg'],
-    ['dcipResult', 'DCIP'],
-    ['hbEResult', 'Hb E'],
-    ['gbsResult', 'GBS (35-37w)'],
-  ])('does not paint %s green unless it is NEG', async (field, label) => {
-    const journey = fixture.journey as Record<string, unknown>;
-    const before = journey[field];
-    journey[field] = 'Non-reactive';
-    try {
-      await renderPage();
-      expect(tileStatus(label)).toBe('neutral');
-    } finally {
-      journey[field] = before;
-    }
-  });
-
-  // person_anc free text: interpreted, because these two columns are not coded.
-  it.each([
-    ['vdrlResult', 'VDRL', 'Positive', 'abnormal'],
-    ['vdrlResult', 'VDRL', 'Reactive', 'abnormal'],
-    ['vdrlResult', 'VDRL', 'neg', 'normal'],
-    ['vdrlResult', 'VDRL', 'Non-reactive', 'normal'],
-    ['vdrlResult', 'VDRL', '-', 'neutral'],
-    ['vdrlResult', 'VDRL', '1:8', 'neutral'],
-    ['hivResult', 'HIV', 'Positive', 'abnormal'],
-    ['hivResult', 'HIV', 'Reactive', 'abnormal'],
-    ['hivResult', 'HIV', 'neg', 'normal'],
-    ['hivResult', 'HIV', 'Non-reactive', 'normal'],
-    ['hivResult', 'HIV', '-', 'neutral'],
-  ])('reads %s on the %s tile holding %j as %s', async (field, label, value, status) => {
-    const journey = fixture.journey as Record<string, unknown>;
-    const before = journey[field];
-    journey[field] = value;
-    try {
-      await renderPage();
-      expect(tileStatus(label)).toBe(status);
-    } finally {
-      journey[field] = before;
-    }
-  });
-
-  it('paints NEG normal', async () => {
-    await renderPage();
-    expect(tileStatus('HBsAg')).toBe('normal');
+  it('colours only an abnormal result', async () => {
+    await renderPageWithFixture({
+      ...fixture,
+      journey: { ...fixture.journey, hbsagResult: 'POS', vdrlResult: '1:8' },
+    });
+    expect(await labTone('HBsAg')).toBe('danger');
+    expect(await labTone('VDRL')).toBe('none');
+    expect(await labTone('HIV')).toBe('none');
   });
 });

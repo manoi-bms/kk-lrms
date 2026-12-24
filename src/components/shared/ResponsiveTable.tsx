@@ -12,6 +12,8 @@ import { cn } from '@/lib/utils';
 const FROM = {
   /** ~5 compact columns (hospital roster). */
   sm: { table: 'hidden @min-[560px]:block', cards: '@min-[560px]:hidden' },
+  /** ~7 short columns beside a side column (visits of one pregnancy). */
+  md: { table: 'hidden @min-[760px]:block', cards: '@min-[760px]:hidden' },
   /** 6–7 columns (registries, referral queue, births). */
   lg: { table: 'hidden @min-[880px]:block', cards: '@min-[880px]:hidden' },
 } as const;

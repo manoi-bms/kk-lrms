@@ -43,6 +43,7 @@ of `2026-10-11-ui-redesign-owner-signoff.md`).
 | --- | --- |
 | Dashboard | Counts per condition for labour and pregnancy; reasons on each labour row; headline goes red only for a dangerous reading or high CPD |
 | Pregnancy board | Four counts, each opening exactly the women it counts; reason on the row |
+| Pregnancy page | A card with PIH and PPH while she is pregnant; a dangerous pressure leads the page |
 | Patient page | A card with all four, the values behind them and what is missing; charts |
 | Hospital page | Reasons on the row, shock index and the age of every reading |
 | Ward board | Shock index under the pulse; chips for the rest |

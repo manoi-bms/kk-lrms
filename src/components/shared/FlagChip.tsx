@@ -1,8 +1,5 @@
-// FlagChip — small clinical flag chip (LBW, เกินกำหนด, HR3, อายุ < 20 …).
-// `tone` renders token text on a token tint (AA, foundation deviation 5).
-// `color` is the legacy marker-colour mode. Remaining consumers: the journey
-// detail page flag rows (/pregnancies/[journeyId]), NewbornOutcomesCard and
-// ReferralHistoryCard (patient detail). Do not use it in new code.
+// FlagChip — small clinical flag chip (LBW, เกินกำหนด, HR3, อายุ < 20 …):
+// token text on a token tint (AA, foundation deviation 5).
 import type { ReactNode } from 'react';
 import { STATUS_TONE, type StatusTone } from '@/config/status-tone';
 import { cn } from '@/lib/utils';
@@ -20,32 +17,21 @@ const TONE: Record<FlagTone, string> = {
 };
 
 export function FlagChip({
-  tone,
-  color,
+  tone = 'neutral',
   title,
   children,
 }: {
   tone?: FlagTone;
-  /** @deprecated legacy marker colour — use `tone`. */
-  color?: string;
   title?: string;
   children: ReactNode;
 }) {
-  if (tone || !color) {
-    return (
-      <span
-        title={title}
-        className={cn('inline-block rounded-md border px-1.5 py-px text-caption font-semibold', TONE[tone ?? 'neutral'])}
-      >
-        {children}
-      </span>
-    );
-  }
   return (
     <span
       title={title}
-      className="inline-block border px-1 py-px font-mono text-caption font-semibold tracking-[0.04em]"
-      style={{ color, borderColor: color, background: 'transparent' }}
+      className={cn(
+        'inline-block rounded-md border px-1.5 py-px text-caption font-semibold',
+        TONE[tone],
+      )}
     >
       {children}
     </span>

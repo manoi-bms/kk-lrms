@@ -71,6 +71,29 @@ Each says what is shipped today and what to decide.
     - Urine protein written in a way the system cannot read is now "unknown",
       and "trace" is not abnormal.
 
+12. **Pregnancy page (added 2026-12-24).** What it tells staff to do changed.
+    The guideline weeks themselves did not. — Confirm each:
+    - Next visit: the next of the eight contact weeks she can still attend.
+      It used to be the first one missed, so 48% of current women were told
+      week 12, long gone. Missed weeks are now listed separately.
+    - Sugar test: a GCT or OGTT with a number, from week 24 on, counts as done,
+      whatever the result. An earlier one is named beside the reminder. The page
+      used to look only at a field HOSxP never fills, so 58 women past week 30
+      who had been tested were shown as overdue.
+    - Tests without a result: amber, "ถึงกำหนดแล้ว แต่ยังไม่มีผลในระบบ", with a
+      note to look in HOSxP before repeating the test. Was red "OVERDUE". No
+      hospital has ever sent vaccines, anatomy scans or GBS results.
+    - After the birth: no due-date, follow-up or test reminders. A late first
+      visit is amber (was red). GA below 37 weeks carries no "preterm" label
+      while the pregnancy goes on.
+    - Impossible values (pressure 0/0, week -6585, weight 8105 kg) are treated
+      as not recorded. They used to count as normal.
+    - GA is worked out from the due date when HOSxP sends none, as on the board.
+    - New words for visits: สงสัยครรภ์เป็นพิษ (140/90 with protein), ความดันสูง,
+      ความดันค่อนข้างสูง, ลูกดิ้นน้อยลง, ห้ามให้ธาตุเหล็ก (Hb H, β-thalassemia
+      major, β-thalassemia / Hb E). "ไม่พบความผิดปกติ" appears only when
+      pressure, fetal heart, Hb, urine protein and movement were all recorded.
+
 ## Privacy / PDPA (data protection owner)
 
 7. **About page** previously claimed patient names are never shown. New text

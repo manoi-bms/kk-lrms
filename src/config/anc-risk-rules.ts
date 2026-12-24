@@ -597,6 +597,16 @@ export const MANDATORY_ANC_RISK_INPUTS = [
   'hb',
 ] as const;
 
+export const ANC_RISK_INPUT_LABEL_TH: Record<string, string> = {
+  heightCm: 'ส่วนสูง',
+  prePregnancyBmi: 'BMI ก่อนตั้งครรภ์',
+  bpSystolic: 'ความดันตัวบน',
+  bpDiastolic: 'ความดันตัวล่าง',
+  o2Sat: 'ค่าออกซิเจน',
+  hct: 'Hct',
+  hb: 'Hb',
+} satisfies Record<(typeof MANDATORY_ANC_RISK_INPUTS)[number], string>;
+
 export function classifyAncRisk(input: AncRiskInput): {
   level: AncRiskLevel;
   triggeredRules: string[];

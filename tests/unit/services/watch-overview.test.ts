@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'crypto';
 import type { DatabaseAdapter } from '@/db/adapter';
 import { ANC_CLASSIFYING_CANON } from '@/config/anc-classifying-canon';
-import { getWatchOverview, loadAncWatch, loadLaborWatch } from '@/services/watch-overview';
+import {
+  getWatchOverview,
+  loadAncWatch,
+  loadLaborWatch,
+  tryJourneyWatch,
+} from '@/services/watch-overview';
 import { getHighRiskPatients } from '@/services/dashboard';
 import { listJourneys } from '@/services/journey-list';
 import { createTestDb } from '../../helpers/testDb';
@@ -209,6 +214,31 @@ describe('loadAncWatch', () => {
     const j = await journey({ ga_weeks: 20 });
     await risk(j, []);
     expect((await loadAncWatch(db, NOW)).get(j)?.pph.level).toBe('clear');
+  });
+});
+
+describe('tryJourneyWatch', () => {
+  it('says the same about one woman as the pregnancy board', async () => {
+    const j = await journey();
+    await visit(j, 20, { bp_systolic: 145, bp_diastolic: 85, urine_protein: '+2' });
+    const { pih, pph } = (await loadAncWatch(db, NOW)).get(j)!;
+    expect(await tryJourneyWatch(db, j)).toEqual({ pih, pph });
+    expect(pih.level).toBe('danger');
+  });
+
+  it('still answers for a woman the board no longer lists', async () => {
+    const j = await journey({ last_anc_date: daysAgo(90) });
+    await visit(j, 90, { bp_systolic: 120, bp_diastolic: 70 });
+    expect((await loadAncWatch(db, NOW)).has(j)).toBe(false);
+    expect((await tryJourneyWatch(db, j))?.pih.level).toBe('clear');
+  });
+
+  // Once she is admitted, the labour watch on the patient page takes over.
+  it('has nothing to say after the pregnancy, or when it fails', async () => {
+    const j = await journey({ care_stage: 'DELIVERED' });
+    expect(await tryJourneyWatch(db, j)).toBeNull();
+    const broken = { query: () => Promise.reject(new Error('down')) } as unknown as DatabaseAdapter;
+    expect(await tryJourneyWatch(broken, j)).toBeNull();
   });
 });
 

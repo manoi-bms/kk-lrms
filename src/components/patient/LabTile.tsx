@@ -1,17 +1,20 @@
-// One lab result tile. Abnormal tiles use a saturated red treatment so they
-// stand out from a row of otherwise unremarkable results.
+// One lab result: its name with a dot for how it was read, the value, then
+// where it came from. Only an abnormal value is coloured; a grey dot means the
+// system did not judge the result, which is not the same as normal.
 import type { ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 export type LabTileStatus =
   'normal' | 'abnormal' | 'missing' | 'neutral' | 'concealed' | 'unreadable';
 
-const PALETTE: Record<Exclude<LabTileStatus, 'abnormal'>, { fg: string; accent: string; bg: string }> = {
-  normal: { fg: 'var(--ink-navy)', accent: 'var(--risk-low)', bg: 'rgba(34, 197, 94, 0.06)' },
-  missing: { fg: 'var(--ink-navy-muted)', accent: 'var(--ink-navy-muted)', bg: 'white' },
-  neutral: { fg: 'var(--ink-navy)', accent: 'var(--rule-strong)', bg: 'white' },
-  concealed: { fg: 'var(--ink-navy-muted)', accent: 'var(--ink-navy-muted)', bg: 'var(--surface-muted)' },
-  unreadable: { fg: 'var(--risk-medium-text)', accent: 'var(--risk-medium)', bg: 'var(--risk-medium-tint)' },
+const LOOK: Record<LabTileStatus, { dot: string; value: string }> = {
+  abnormal: { dot: 'bg-danger', value: 'text-danger-text' },
+  normal: { dot: 'bg-ok', value: 'text-ink' },
+  neutral: { dot: 'bg-ink-muted/40', value: 'text-ink' },
+  unreadable: { dot: 'bg-warn', value: 'text-warn-text' },
+  concealed: { dot: 'bg-ink-muted/40', value: 'text-ink-muted' },
+  missing: { dot: 'bg-ink-muted/40', value: 'text-ink-muted' },
 };
 
 export function LabTile({
@@ -32,69 +35,27 @@ export function LabTile({
   testId?: string;
   children?: ReactNode;
 }) {
-  const shown = value ?? statusLabel ?? '—';
-  const stateNote = value !== null && statusLabel ? statusLabel : null;
-  const unitText = value !== null && unit ? <span className="font-normal"> {unit}</span> : null;
-
-  if (status === 'abnormal') {
-    return (
-      <div
-        data-testid={testId}
-        data-status={status}
-        className="flex flex-col gap-0.5 border px-2.5 py-1.5 print:break-inside-avoid"
-        style={{
-          borderColor: 'var(--risk-high)',
-          background: 'rgba(239, 68, 68, 0.14)',
-          boxShadow: 'inset 3px 0 0 var(--risk-high)',
-        }}
-      >
-        <div
-          className="inline-flex items-center gap-1 font-mono text-caption font-bold uppercase tracking-[0.12em]"
-          style={{ color: 'var(--risk-high)' }}
-        >
-          <AlertTriangle className="h-2.5 w-2.5" />
-          {label}
-        </div>
-        <div
-          className="inline-flex w-fit items-center rounded-sm px-1.5 py-0.5 font-mono text-caption font-bold tabular-nums text-white"
-          style={{ background: 'var(--risk-high)' }}
-        >
-          {shown}
-          {unitText}
-        </div>
-        {stateNote && (
-          <div className="text-caption font-semibold" style={{ color: 'var(--risk-high-text)' }}>
-            {stateNote}
-          </div>
-        )}
-        {children}
-      </div>
-    );
-  }
-  const palette = PALETTE[status];
+  const look = LOOK[status];
   return (
     <div
       data-testid={testId}
       data-status={status}
-      className="flex flex-col gap-0.5 border px-2.5 py-1.5 print:break-inside-avoid"
-      style={{
-        borderColor: 'var(--rule-strong)',
-        borderLeftColor: palette.accent,
-        borderLeftWidth: 3,
-        background: palette.bg,
-      }}
+      className="flex min-w-0 flex-col gap-0.5 border-t border-border pt-3 print:break-inside-avoid"
     >
-      <div className="font-mono text-caption uppercase tracking-[0.12em] text-[var(--ink-navy-muted)]">
+      <div className="flex items-center gap-2 text-label text-ink-muted">
+        {status === 'abnormal' ? (
+          <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 text-danger" />
+        ) : (
+          <span aria-hidden="true" className={cn('h-2 w-2 shrink-0 rounded-full', look.dot)} />
+        )}
         {label}
       </div>
-      <div className="font-mono text-caption font-bold tabular-nums" style={{ color: palette.fg }}>
-        {shown}
-        {unitText}
+      <div className={cn('text-body-lg font-semibold wrap-anywhere tabular-nums', look.value)}>
+        {value ?? statusLabel ?? '—'}
+        {value !== null && unit && <span className="text-label font-normal"> {unit}</span>}
       </div>
-      {stateNote && (
-        <div className="text-caption font-semibold" style={{ color: palette.fg }}>
-          {stateNote}
-        </div>
+      {value !== null && statusLabel && (
+        <div className={cn('text-label font-semibold', look.value)}>{statusLabel}</div>
       )}
       {children}
     </div>

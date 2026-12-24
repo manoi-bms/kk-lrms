@@ -133,9 +133,6 @@ interface AdmissionRow {
   deliveredAt: string | null;
 }
 
-/** Heights and weights outside these are entry errors (one is 158158 cm). */
-const HEIGHT_CM = { min: 120, max: 210 };
-const WEIGHT_KG = { min: 25, max: 250 };
 /** Below this the admission was not for a birth, or the age is an error. */
 const BIRTH_GA_WEEKS = { min: 20, max: 45 };
 const within = (v: number | null, r: { min: number; max: number }): v is number =>
@@ -152,8 +149,8 @@ function admissionFactors(a: AdmissionRow): WatchFactor[] {
   }
   // Weight before pregnancy only: weight at term would call too many women obese.
   if (
-    within(a.heightCm, HEIGHT_CM) &&
-    within(a.weightKg, WEIGHT_KG) &&
+    within(a.heightCm, VITAL_PLAUSIBLE.heightCm) &&
+    within(a.weightKg, VITAL_PLAUSIBLE.weightKg) &&
     a.weightKg / (a.heightCm / 100) ** 2 >= PIH_BMI
   ) {
     found.push('bmi_35');
@@ -184,15 +181,28 @@ export async function tryLatestReadings(
   });
 }
 
+/** One pregnancy, judged as on the board; null once she is admitted or on failure. */
+export async function tryJourneyWatch(
+  db: DatabaseAdapter,
+  journeyId: string,
+): Promise<AncWatch | null> {
+  const found = await orNobody('journey_watch_failed', [journeyId], async () => {
+    const where = `mj.id = ? AND mj.care_stage = 'PREGNANCY'`;
+    const histories = await loadHistories(db, where, [journeyId]);
+    return new Map(histories.map((h) => [h.id, ancWatchOf(h)]));
+  });
+  return found.get(journeyId) ?? null;
+}
+
 async function orNobody<T>(
   event: string,
-  patientIds: readonly string[],
+  ids: readonly string[],
   load: () => Promise<Map<string, T>>,
 ): Promise<Map<string, T>> {
   try {
     return await load();
   } catch (error) {
-    logger.error(event, { error, women: patientIds.length });
+    logger.error(event, { error, women: ids.length });
     return new Map();
   }
 }

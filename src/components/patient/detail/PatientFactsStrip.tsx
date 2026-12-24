@@ -1,16 +1,11 @@
 // The five figures a labour patient is judged by, in one row under her name.
 import { FactGrid, type Fact } from '@/components/shared/FactGrid';
-import {
-  GA_TERM_LABEL_TH,
-  GA_TERM_TONE,
-  LABOUR_PHASE_LABEL_TH,
-  classifyGaTerm,
-} from '@/config/obstetric-display';
+import { gestationFact } from '@/components/shared/pregnancy-facts';
+import { LABOUR_PHASE_LABEL_TH } from '@/config/obstetric-display';
 import { CPD_MAX_SCORE, RISK_LEVELS } from '@/config/risk-levels';
 import { formatDurationTh, formatRelativeAge } from '@/lib/relative-time';
 import { formatRelativeTime } from '@/lib/utils';
 import { cpdTone, hoursAdmitted, stayTone } from '@/services/hospital-console';
-import { formatGa } from '@/services/patient-findings';
 import type { Timed } from '@/services/vital-readings';
 import type { RiskLevel } from '@/types/domain';
 import { fmtDateTimeTh } from './format';
@@ -26,16 +21,6 @@ function cervixFact(last: Timed<number> | null): Fact {
     ...base,
     note: `${LABOUR_PHASE_LABEL_TH[phase]} ${formatRelativeAge(last.at)}ก่อน`,
     ...(phase === 'transition' ? { tone: 'warn' as const } : {}),
-  };
-}
-
-function gestation(weeks: number | null): Pick<Fact, 'tone' | 'note'> {
-  const term = classifyGaTerm(weeks);
-  if (!term) return {};
-  const tone = GA_TERM_TONE[term];
-  return {
-    note: GA_TERM_LABEL_TH[term],
-    tone: tone === 'danger' || tone === 'warn' ? tone : undefined,
   };
 }
 
@@ -67,12 +52,7 @@ export function PatientFactsStrip({
       note: cpd ? RISK_LEVELS[cpd.riskLevel].labelTh : 'ยังไม่มีคะแนน',
       tone: cpdTone(cpd?.riskLevel ?? null) ?? undefined,
     },
-    {
-      label: 'อายุครรภ์',
-      value: gaWeeks === null ? null : formatGa(gaWeeks, gaDay),
-      unit: 'สัปดาห์',
-      ...gestation(gaWeeks),
-    },
+    gestationFact(gaWeeks, { day: gaDay }),
     cervixFact(cervix),
     inLabour
       ? {

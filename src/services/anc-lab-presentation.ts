@@ -16,6 +16,7 @@ import {
   ANC_LAB_SEROLOGY_WITHHELD_LABEL,
   ANC_LAB_TEST_LABEL,
   ANC_LAB_TREND_TESTS,
+  labCodeWord,
 } from '@/config/anc-lab-display';
 import {
   ANC_LAB_RH_FORM_WORD_NOTE,
@@ -24,6 +25,7 @@ import {
 } from '@/config/anc-lab-canon';
 import { interpretStoredResult, testNamedBy } from '@/services/anc-lab-classifier';
 import type { JourneyLabResult } from '@/services/anc-lab-results';
+import type { JourneyDetailResponse } from '@/types/api';
 
 export type LabTone = 'abnormal' | 'normal' | 'neutral' | 'concealed' | 'unreadable' | 'none';
 
@@ -113,6 +115,107 @@ export function serologyTile(
     status: serologyTextTileStatus(value, test),
     statusLabel: null,
   };
+}
+
+// ------------------------------------------------- the booking tests in one list
+
+type Journey = JourneyDetailResponse['journey'];
+
+export interface KeyLab {
+  label: string;
+  /** null = no result in the system. */
+  value: string | null;
+  status: 'missing' | 'normal' | 'abnormal' | 'neutral' | 'concealed';
+}
+
+/** Below this, small red cells: screen for thalassemia (RTCOG OB 66-029). */
+const MCV_LOW_FL = 80;
+
+const RH_SIGN: Record<string, string> = { POS: 'Rh+', NEG: 'Rh-' };
+const THALASSEMIA_TYPE_TH: Record<string, string> = {
+  HB_H: 'Hb H disease',
+  BETA_THAL_MAJOR: 'β-thalassemia major',
+  BETA_THAL_HB_E: 'β-thalassemia / Hb E',
+  TRAIT: 'พาหะ',
+  NORMAL: 'ปกติ',
+};
+const ANEUPLOIDY_METHOD: Record<string, string> = {
+  SERUM_T1: 'เลือดไตรมาส 1',
+  QUAD_T2: 'Quad test',
+  CFDNA: 'cfDNA',
+};
+const ANEUPLOIDY_RESULT_TH: Record<string, string> = {
+  LOW_RISK: 'ความเสี่ยงต่ำ',
+  HIGH_RISK: 'ความเสี่ยงสูง',
+};
+const CERVICAL_METHOD: Record<string, string> = { PAP: 'Pap smear', HPV: 'HPV' };
+
+/** The tests every pregnancy should have, in the order they are asked about. */
+export function keyLabs(j: Journey, withheld?: boolean): KeyLab[] {
+  const coded = (
+    label: string,
+    value: string | null | undefined,
+    normal = 'NEG',
+    abnormal = 'POS',
+  ): KeyLab => ({
+    label,
+    value: labCodeWord(value),
+    status: codedTileStatus(value, normal, abnormal),
+  });
+  const serology = (label: string, value: string | null, test: AncLabTest): KeyLab => {
+    const tile = serologyTile(value, test, withheld);
+    return { label, value: labCodeWord(tile.value) ?? tile.statusLabel, status: tile.status };
+  };
+  /** A result with the method it came from, e.g. "HPV ผิดปกติ". */
+  const byMethod = (
+    lab: KeyLab,
+    method: string | undefined,
+    words: Record<string, string> = {},
+  ): KeyLab =>
+    lab.value === null
+      ? lab
+      : { ...lab, value: [method, words[lab.value] ?? lab.value].filter(Boolean).join(' ') };
+
+  const blood = [j.bloodGroup, j.rhFactor && (RH_SIGN[j.rhFactor] ?? j.rhFactor)].filter(Boolean);
+  const type = j.thalassemiaType;
+  return [
+    {
+      label: 'หมู่เลือด',
+      value: blood.length > 0 ? blood.join(' ') : null,
+      status:
+        blood.length === 0
+          ? 'missing'
+          : j.rhFactor
+            ? codedTileStatus(j.rhFactor, 'POS', 'NEG')
+            : 'neutral',
+    },
+    coded('HBsAg', j.hbsagResult),
+    serology('VDRL', j.vdrlResult, 'VDRL_RPR'),
+    serology('HIV', j.hivResult, 'HIV'),
+    coded('OGTT', j.ogttResult, 'NORMAL', 'ABNORMAL'),
+    {
+      label: 'MCV',
+      value: j.mcvFl == null ? null : `${j.mcvFl} fL`,
+      status: j.mcvFl == null ? 'missing' : j.mcvFl < MCV_LOW_FL ? 'abnormal' : 'normal',
+    },
+    coded('DCIP', j.dcipResult),
+    coded('Hb E', j.hbEResult),
+    {
+      label: 'ธาลัสซีเมีย',
+      value: type ? (THALASSEMIA_TYPE_TH[type] ?? type) : null,
+      status: !type ? 'missing' : type === 'NORMAL' || type === 'TRAIT' ? 'normal' : 'abnormal',
+    },
+    coded('GBS', j.gbsResult),
+    byMethod(
+      coded('คัดกรองมะเร็งปากมดลูก', j.cervicalScreenResult, 'NORMAL', 'ABNORMAL'),
+      CERVICAL_METHOD[j.cervicalScreenType ?? ''],
+    ),
+    byMethod(
+      coded('คัดกรองโครโมโซมทารก', j.aneuploidyResult, 'LOW_RISK', 'HIGH_RISK'),
+      ANEUPLOIDY_METHOD[j.aneuploidyMethod ?? ''],
+      ANEUPLOIDY_RESULT_TH,
+    ),
+  ];
 }
 
 function isMissing(r: JourneyLabResult): boolean {

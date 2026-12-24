@@ -12,11 +12,13 @@ import { decryptSafe } from '@/lib/encryption';
 import { CareStage } from '@/types/domain';
 import { ancFreshnessCutoffs, ancRegistryScopeSql, ANC_MAX_GA_WEEKS } from '@/config/anc-freshness';
 import {
+  GLUCOSE_SCREEN_TESTS,
   THALASSEMIA_SCREEN_TESTS,
   type AncLabInterpretation,
   type ThalassemiaScreenTest,
 } from '@/config/anc-lab-canon';
 import { ANC_OPS, ancOpsCutoffs } from '@/config/anc-ops';
+import { plausibleVital } from '@/config/vital-plausibility';
 import type {
   AncOpsCounts,
   JourneyHospitalFacet,
@@ -196,7 +198,8 @@ export function effectiveGaWeeks(
   edc: string | null,
   now: Date = new Date(),
 ): number | null {
-  if (gaWeeks != null) return gaWeeks;
+  const recorded = plausibleVital('gaWeeks', gaWeeks);
+  if (recorded !== null) return recorded;
   if (!edc) return null;
   const gaDays = GESTATION_DAYS - Math.round((new Date(edc).getTime() - now.getTime()) / DAY_MS);
   const weeks = Math.floor(gaDays / 7);
@@ -640,6 +643,25 @@ async function getThalassemiaTestsDone(
   return rows.map((row) => row.canonical_test);
 }
 
+/** Week of her last sugar test that came back with a number. */
+async function getLastGlucoseTestWeek(
+  db: DatabaseAdapter,
+  journeyId: string,
+  edc: string | null,
+): Promise<number | null> {
+  if (!edc) return null;
+  const rows = await db.query<{ last: string | Date | null }>(
+    `SELECT MAX(result_date) AS last
+       FROM cached_anc_lab_results
+      WHERE journey_id = ?
+        AND canonical_test IN (${GLUCOSE_SCREEN_TESTS.map(() => '?').join(', ')})
+        AND numeric_value IS NOT NULL`,
+    [journeyId, ...GLUCOSE_SCREEN_TESTS],
+  );
+  const last = toIsoString(rows[0]?.last ?? null);
+  return last === null ? null : effectiveGaWeeks(null, edc, new Date(last));
+}
+
 /** Newborn records for one journey — shared by journey + patient details. */
 export async function getJourneyNewborns(
   db: DatabaseAdapter,
@@ -780,6 +802,7 @@ export async function getJourneyDetail(
         }
       : null;
 
+  const edc = toIsoString(r.edc as string | Date | null);
   return {
     journey: {
       id: r.id as string,
@@ -788,9 +811,9 @@ export async function getJourneyDetail(
       age: r.age as number,
       gravida: r.gravida as number,
       para: r.para as number,
-      gaWeeks: r.ga_weeks as number | null,
+      gaWeeks: effectiveGaWeeks(r.ga_weeks as number | null, edc),
       lmp: toIsoString(r.lmp as string | Date | null),
-      edc: toIsoString(r.edc as string | Date | null),
+      edc,
       careStage: r.care_stage as string,
       ancRiskLevel: r.anc_risk_level as string,
       ancVisitCount: r.anc_visit_count as number,
@@ -851,5 +874,6 @@ export async function getJourneyDetail(
     newborns,
     laborAdmission,
     thalassemiaTestsDone: await getThalassemiaTestsDone(db, journeyId),
+    lastGlucoseTestWeek: await getLastGlucoseTestWeek(db, journeyId, edc),
   };
 }

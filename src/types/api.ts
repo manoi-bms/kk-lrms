@@ -672,6 +672,10 @@ export interface JourneyDetailResponse {
   } | null;
   /** Thalassemia tests that have a result in the lab rows. Names only. */
   thalassemiaTestsDone: ThalassemiaScreenTest[];
+  /** Week of her last GCT or OGTT that has a number in the lab rows. */
+  lastGlucoseTestWeek: number | null;
+  /** PIH and PPH risk while pregnant; null afterwards, or when it failed. */
+  watch?: Pick<MaternalWatch, 'pih' | 'pph'> | null;
 }
 
 /** See {@link JourneyDetailResponse.ancAssessment}. */

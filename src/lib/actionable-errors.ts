@@ -11,8 +11,7 @@ export interface ActionableError {
 }
 
 /** Generic remedy for a failed load — shared by every ErrorState that has no more specific advice. */
-export const NETWORK_RETRY_REMEDY =
-  'ตรวจสอบการเชื่อมต่อเครือข่าย แล้วกด ลองใหม่ หากยังไม่ได้ แจ้งผู้ดูแลระบบ';
+export const NETWORK_RETRY_REMEDY = 'ตรวจสอบการเชื่อมต่อเครือข่าย แล้วกด ลองใหม่ หากยังไม่ได้ แจ้งผู้ดูแลระบบ';
 
 const REOPEN = 'ปิดหน้านี้แล้วเปิด KK-LRMS จากเมนูใน HOSxP ใหม่อีกครั้งเพื่อสร้างเซสชันใหม่';
 
@@ -20,6 +19,16 @@ function errorText(err: unknown): string | undefined {
   if (err instanceof Error) return err.message;
   if (typeof err === 'string') return err;
   return undefined;
+}
+
+/** The global fetcher puts the HTTP status on the errors it throws. */
+function statusOf(err: unknown): number | null {
+  return err &&
+    typeof err === 'object' &&
+    'status' in err &&
+    typeof (err as { status: unknown }).status === 'number'
+    ? (err as { status: number }).status
+    : null;
 }
 
 /** Messages thrown by retrieveBmsSession / extractConnectionConfig
@@ -99,7 +108,8 @@ export function describeWardFeedError(
   const sinceDate = since ? new Date(since) : null;
   const parts = ['ไม่สามารถโหลดข้อมูลห้องคลอดจาก HOSxP'];
   if (feed) parts.push(` — ${WARD_FEED_LABEL_TH[feed]}`);
-  if (sinceDate && Number.isFinite(sinceDate.getTime())) parts.push(` · ล้มเหลวตั้งแต่ ${formatBangkokStamp(sinceDate)}`);
+  if (sinceDate && Number.isFinite(sinceDate.getTime()))
+    parts.push(` · ล้มเหลวตั้งแต่ ${formatBangkokStamp(sinceDate)}`);
   const base =
     'ตรวจสอบว่าเครื่อง HOSxP หรือ BMS ของโรงพยาบาลเปิดอยู่และเชื่อมต่ออินเทอร์เน็ตได้ แล้วกด ลองใหม่ หากยังไม่ได้ แจ้งผู้ดูแลระบบพร้อมข้อความด้านล่าง';
   return {
@@ -119,15 +129,13 @@ export function describeWardFeedStale(refreshSeconds: number): { message: string
 
 /** /api/patients/[an] failures (FetchError carries `status`). */
 export function describePatientLoadError(err: unknown): ActionableError {
-  const status =
-    err && typeof err === 'object' && 'status' in err && typeof (err as { status: unknown }).status === 'number'
-      ? (err as { status: number }).status
-      : null;
+  const status = statusOf(err);
   const detail = errorText(err);
   if (status === 400) {
     return {
       message: 'รูปแบบรหัสผู้คลอดในลิงก์ไม่ถูกต้อง',
-      remedy: 'เปิดผู้คลอดจากแดชบอร์ดหรือหน้ารายชื่อ — ลิงก์ต้องเป็น /patients/<รหัส รพ.>-<AN> เช่น /patients/10670-69000123',
+      remedy:
+        'เปิดผู้คลอดจากแดชบอร์ดหรือหน้ารายชื่อ — ลิงก์ต้องเป็น /patients/<รหัส รพ.>-<AN> เช่น /patients/10670-69000123',
       detail,
     };
   }
@@ -144,4 +152,17 @@ export function describePatientLoadError(err: unknown): ActionableError {
     remedy: NETWORK_RETRY_REMEDY,
     detail,
   };
+}
+
+/** GET /api/journeys/[journeyId] failures. */
+export function describeJourneyLoadError(err: unknown): ActionableError {
+  const detail = errorText(err);
+  if (statusOf(err) === 404) {
+    return {
+      message: 'ไม่พบข้อมูลการตั้งครรภ์รายนี้',
+      remedy: 'ค้นชื่อหรือ HN จากหน้าฝากครรภ์อีกครั้ง หากเพิ่งขึ้นทะเบียนให้รอรอบซิงค์ถัดไปจาก HOSxP',
+      detail,
+    };
+  }
+  return { message: 'โหลดข้อมูลการตั้งครรภ์ไม่สำเร็จ', remedy: NETWORK_RETRY_REMEDY, detail };
 }

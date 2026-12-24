@@ -5,7 +5,7 @@ import {
   sevHb,
   sevUrineProtein,
   sevFetalMovement,
-  nextContactDue,
+  contactSchedule,
   prePregnancyBmi,
   isLateFirstContact,
   overdueInvestigations,
@@ -149,53 +149,56 @@ describe('WHO 8-contact schedule', () => {
     expect(WHO_CONTACT_WINDOW_W).toBe(1);
   });
 
-  describe('nextContactDue', () => {
-    // WHO containment T2 (2026-07-14): nextContactDue returns a discriminated
-    // union so callers can distinguish "GA unknown — cannot evaluate the
-    // schedule" from "genuinely complete" — both used to collapse to `null`,
-    // which made the journey detail page render green "8 contacts complete"
-    // for patients whose GA was never recorded.
-    it('returns UNKNOWN_GA when current GA is unknown', () => {
-      expect(nextContactDue(null, [])).toEqual({ status: 'UNKNOWN_GA' });
-    });
-    it('reports the first contact as upcoming before it is due', () => {
-      expect(nextContactDue(8, [])).toEqual({
-        status: 'NEXT',
-        ga: 12,
-        dueStatus: 'upcoming',
-        weeksAway: 4,
-      });
-    });
-    it('skips contacts already attended within the ±1w window', () => {
-      // 27 counts as attending the week-26 contact (|27-26| <= 1).
-      expect(nextContactDue(25, [12, 20, 27])).toEqual({
-        status: 'NEXT',
-        ga: 30,
-        dueStatus: 'upcoming',
-        weeksAway: 5,
-      });
-    });
-    it('flags a contact due now when GA is within the window', () => {
-      expect(nextContactDue(25, [12, 20])).toEqual({
-        status: 'NEXT',
-        ga: 26,
-        dueStatus: 'due-now',
-        weeksAway: 1,
-      });
-    });
-    it('flags a missed contact as overdue', () => {
-      expect(nextContactDue(30, [12, 20])).toEqual({
-        status: 'NEXT',
-        ga: 26,
-        dueStatus: 'overdue',
-        weeksAway: -4,
-      });
-    });
-    it('returns COMPLETE once every scheduled contact is attended (GA known)', () => {
-      expect(nextContactDue(41, [12, 20, 26, 30, 34, 36, 38, 40])).toEqual({
-        status: 'COMPLETE',
-      });
-    });
+  const states = (ga: number | null, attended: number[]) =>
+    contactSchedule(ga, attended).contacts.map((c) => c.state);
+
+  it('counts a visit within one week of a target as that contact', () => {
+    expect(states(28, [12, 21, 27])).toEqual([
+      'attended',
+      'attended',
+      'attended',
+      'ahead',
+      'ahead',
+      'ahead',
+      'ahead',
+      'ahead',
+    ]);
+  });
+
+  // The old rule answered "next visit: week 12, 18 weeks late" to a woman at 30
+  // weeks who had missed the first one. Nobody can attend a week that has gone.
+  it('names the next contact she can still attend, and lists the ones that passed', () => {
+    const s = contactSchedule(30, [20]);
+    expect(s.next).toEqual({ week: 30, weeksAway: 0, due: true });
+    expect(s.contacts.filter((c) => c.state === 'missed').map((c) => c.week)).toEqual([12, 26]);
+  });
+
+  it('counts weeks to a contact that is not due yet', () => {
+    expect(contactSchedule(22, [12, 20]).next).toEqual({ week: 26, weeksAway: 4, due: false });
+  });
+
+  it('has nothing next once every target is behind her, attended or not', () => {
+    const all = contactSchedule(41, WHO_CONTACT_WEEKS);
+    expect(all.next).toBeNull();
+    expect(all.contacts.every((c) => c.state === 'attended')).toBe(true);
+    const late = contactSchedule(42, [12, 20]);
+    expect(late.next).toBeNull();
+    expect(late.contacts.filter((c) => c.state === 'missed')).toHaveLength(6);
+  });
+
+  // An unknown week is not week 0: nothing can be called missed, due or done.
+  it('says only which contacts were attended when her week is unknown', () => {
+    expect(contactSchedule(null, []).next).toBeNull();
+    expect(states(null, [20])).toEqual([
+      'unknown',
+      'attended',
+      'unknown',
+      'unknown',
+      'unknown',
+      'unknown',
+      'unknown',
+      'unknown',
+    ]);
   });
 });
 
@@ -237,6 +240,7 @@ describe('overdueInvestigations (RTCOG OB 66-029)', () => {
     dcipResult: null as string | null,
     hbEResult: null as string | null,
     thalassemiaTestsDone: [],
+    lastGlucoseTestWeek: null as number | null,
   };
 
   it('reports nothing in early pregnancy with no data', () => {
@@ -298,6 +302,7 @@ describe('overdueInvestigations (RTCOG OB 66-029)', () => {
       dcipResult: 'NEG',
       hbEResult: null,
       thalassemiaTestsDone: [],
+      lastGlucoseTestWeek: null,
     });
     expect(result).toEqual([]);
   });
@@ -307,6 +312,19 @@ describe('overdueInvestigations (RTCOG OB 66-029)', () => {
     expect(ogtt.map((r) => r.key)).toContain('ogtt');
     const gbs = overdueInvestigations({ ...clear, gaWeeks: 37, gbsResult: 'PENDING' });
     expect(gbs.map((r) => r.key)).toContain('gbs');
+  });
+
+  // The summary column is never filled by HOSxP; the result is in the lab rows.
+  it('counts a sugar test from the lab rows, if it was done inside the window', () => {
+    const at = (lastGlucoseTestWeek: number | null) =>
+      overdueInvestigations({ ...clear, gaWeeks: 32, lastGlucoseTestWeek }).find(
+        (r) => r.key === 'ogtt',
+      );
+    expect(at(26)).toBeUndefined();
+    expect(at(24)).toBeUndefined();
+    // An early test does not replace the one at 24-28 weeks, but it is mentioned.
+    expect(at(11)?.note).toBe('ตรวจน้ำตาลครั้งล่าสุดเมื่อ 11 สัปดาห์');
+    expect(at(null)?.note).toBeUndefined();
   });
 
   it('respects the GA boundaries (anatomy >22, ogtt >30, gbs/tdap thresholds)', () => {

@@ -152,6 +152,16 @@ export const THALASSEMIA_SCREEN_TESTS = [
 ] as const satisfies readonly AncLabTest[];
 export type ThalassemiaScreenTest = (typeof THALASSEMIA_SCREEN_TESTS)[number];
 
+/** Her own tests that count towards screening for diabetes in pregnancy. */
+export const GLUCOSE_SCREEN_TESTS = [
+  'GST',
+  'OGTT_FASTING',
+  'OGTT_1H',
+  'OGTT_2H',
+  'OGTT_3H',
+  'OGTT_UNSPECIFIED',
+] as const satisfies readonly AncLabTest[];
+
 export const ANC_LAB_TESTS: Record<AncLabTest, AncLabTestDefinition> = {
   HCT: {
     shape: { kind: 'numeric', min: HCT_PCT_PLAUSIBLE_MIN, max: HCT_PCT_PLAUSIBLE_MAX },

@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   describeBmsSessionError,
+  describeJourneyLoadError,
   describePatientLoadError,
   describeWardFeedError,
   describeWardFeedStale,
@@ -9,16 +10,32 @@ import {
 
 describe('describeBmsSessionError — every message bms-browser-client can throw', () => {
   it.each([
-    ['BMS session response missing bms_url', 'เซสชัน HOSxP ไม่มีที่อยู่เซิร์ฟเวอร์ BMS ของโรงพยาบาล', 'bms_url'],
+    [
+      'BMS session response missing bms_url',
+      'เซสชัน HOSxP ไม่มีที่อยู่เซิร์ฟเวอร์ BMS ของโรงพยาบาล',
+      'bms_url',
+    ],
     [
       'BMS session response missing bearer token (bms_session_code/key_value)',
       'เซสชัน HOSxP ไม่มีรหัสยืนยันตัวตน',
       'bms_session_code',
     ],
-    ['BMS session retrieval failed (HTTP 401): expired', 'ไม่พบเซสชัน HOSxP หรือเซสชันหมดอายุ', 'ลิงก์เดิม'],
+    [
+      'BMS session retrieval failed (HTTP 401): expired',
+      'ไม่พบเซสชัน HOSxP หรือเซสชันหมดอายุ',
+      'ลิงก์เดิม',
+    ],
     ['BMS session retrieval failed (HTTP 503): down', 'บริการเซสชัน HOSxP ขัดข้องชั่วคราว', '5 นาที'],
-    ['BMS session retrieval timed out after 30 seconds', 'เชื่อมต่อบริการเซสชัน HOSxP ไม่ทันเวลา (30 วินาที)', 'อินเทอร์เน็ต'],
-    ['Cannot connect to BMS session API: Failed to fetch', 'เชื่อมต่อบริการเซสชัน HOSxP ไม่ได้', 'ไฟร์วอลล์'],
+    [
+      'BMS session retrieval timed out after 30 seconds',
+      'เชื่อมต่อบริการเซสชัน HOSxP ไม่ทันเวลา (30 วินาที)',
+      'อินเทอร์เน็ต',
+    ],
+    [
+      'Cannot connect to BMS session API: Failed to fetch',
+      'เชื่อมต่อบริการเซสชัน HOSxP ไม่ได้',
+      'ไฟร์วอลล์',
+    ],
     ['something unexpected', 'เปิดเซสชัน HOSxP ไม่สำเร็จ', 'แจ้งผู้ดูแลระบบ'],
   ])('%s', (raw, message, remedyHint) => {
     const e = describeBmsSessionError(raw);
@@ -46,14 +63,18 @@ describe('ward feed errors', () => {
   it('stale banner quotes the real refresh cadence', () => {
     expect(describeWardFeedStale(20)).toEqual({
       message: 'ดึงข้อมูลเตียงจาก HOSxP ไม่สำเร็จ — แสดงข้อมูลเดิม',
-      remedy: 'ระบบจะลองใหม่อัตโนมัติทุก 20 วินาที หรือกด ลองใหม่ หากยังไม่ได้ ตรวจสอบว่าเครื่อง HOSxP ของโรงพยาบาลเปิดอยู่',
+      remedy:
+        'ระบบจะลองใหม่อัตโนมัติทุก 20 วินาที หรือกด ลองใหม่ หากยังไม่ได้ ตรวจสอบว่าเครื่อง HOSxP ของโรงพยาบาลเปิดอยู่',
     });
   });
 });
 
 describe('describeWardFeedError — what / since when / what to do (C1)', () => {
   it('names the feed that failed and when the failure began', () => {
-    const e = describeWardFeedError(new Error('HTTP 500'), { feed: 'occupancy', since: '2026-10-11T03:42:00Z' });
+    const e = describeWardFeedError(new Error('HTTP 500'), {
+      feed: 'occupancy',
+      since: '2026-10-11T03:42:00Z',
+    });
     expect(e.message).toBe(
       'ไม่สามารถโหลดข้อมูลห้องคลอดจาก HOSxP — รายชื่อผู้คลอดบนเตียง · ล้มเหลวตั้งแต่ 11 ต.ค. 2569 10:42 น.',
     );
@@ -67,7 +88,9 @@ describe('describeWardFeedError — what / since when / what to do (C1)', () => 
       expect(e.remedy).toContain('อย่าถือว่าห้องคลอดว่าง');
     }
     expect(describeWardFeedError(new Error('x'), { feed: 'beds' }).message).toContain('ผังเตียง');
-    expect(describeWardFeedError(new Error('x'), { feed: 'wards' }).message).toContain('รายการวอร์ดห้องคลอด');
+    expect(describeWardFeedError(new Error('x'), { feed: 'wards' }).message).toContain(
+      'รายการวอร์ดห้องคลอด',
+    );
   });
 });
 
@@ -86,5 +109,20 @@ describe('describePatientLoadError', () => {
   it('anything else → network remedy', () => {
     expect(describePatientLoadError(err(500)).message).toBe('โหลดข้อมูลผู้คลอดไม่สำเร็จ');
     expect(describePatientLoadError(null).message).toBe('โหลดข้อมูลผู้คลอดไม่สำเร็จ');
+  });
+});
+
+describe('describeJourneyLoadError', () => {
+  const err = (status: number) => Object.assign(new Error('x'), { status });
+  it('404 → closed or not yet synced, and where to look', () => {
+    const e = describeJourneyLoadError(err(404));
+    expect(e.message).toBe('ไม่พบข้อมูลการตั้งครรภ์รายนี้');
+    expect(e.remedy).toContain('หน้าฝากครรภ์');
+  });
+  it('anything else → network remedy, with the raw text kept for IT', () => {
+    expect(describeJourneyLoadError(err(500))).toMatchObject({
+      message: 'โหลดข้อมูลการตั้งครรภ์ไม่สำเร็จ',
+      detail: 'x',
+    });
   });
 });
