@@ -67,6 +67,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ an: st
     cpdScore,
     journeyContext,
     watch,
+    latest,
     vitals,
     contractions,
     isLoading,
@@ -120,11 +121,6 @@ export default function PatientDetailPage({ params }: { params: Promise<{ an: st
     );
   }
 
-  const currentDilationCm = partogram?.entries?.length
-    ? [...partogram.entries].sort(
-        (a, b) => new Date(b.measuredAt).getTime() - new Date(a.measuredAt).getTime(),
-      )[0].dilationCm
-    : null;
   const latestVitalAt = vitals.length > 0 ? vitals[vitals.length - 1].measuredAt : null;
 
   // Secondary feeds (vitals / contractions / partograph) load independently of
@@ -250,7 +246,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ an: st
           gaWeeks={patient.gaWeeks}
           gaDay={patient.gaDay}
           admitDate={patient.admitDate}
-          dilationCm={currentDilationCm}
+          cervix={latest?.cervixCm ?? null}
           latestVitalAt={latestVitalAt}
           cpd={cpd}
         />

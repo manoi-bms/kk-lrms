@@ -11,7 +11,7 @@ import { logger } from '@/lib/logger';
 import type { PatientDetailResponse } from '@/types/api';
 import { getJourneyByHn, getActiveJourneyByCid } from '@/services/journey';
 import { getJourneyReferrals, getJourneyNewborns } from '@/services/journey-list';
-import { tryLaborWatch } from '@/services/watch-overview';
+import { tryLaborWatch, tryLatestReadings } from '@/services/watch-overview';
 import { withholdRestrictedReferralsForHospital } from '@/services/journey-access';
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ an: string }> }) {
@@ -193,8 +193,13 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       };
     }
 
+    const [watches, latest] = await Promise.all([
+      tryLaborWatch(db, [p.id]),
+      tryLatestReadings(db, [p.id]),
+    ]);
     const response: PatientDetailResponse = {
-      watch: (await tryLaborWatch(db, [p.id])).get(p.id) ?? null,
+      watch: watches.get(p.id) ?? null,
+      latest: latest.get(p.id) ?? null,
       patient: {
         id: p.id,
         hn: p.hn,

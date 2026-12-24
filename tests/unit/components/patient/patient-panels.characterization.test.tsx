@@ -105,6 +105,6 @@ describe('LaborProgressCard — characterization', () => {
 
   it('empty partogram shows the empty message', () => {
     render(<LaborProgressCard partogramEntries={null} contractions={[]} />);
-    expect(screen.getByText('ยังไม่มีข้อมูลการขยายปากมดลูก')).toBeInTheDocument();
+    expect(screen.getByText('ยังไม่มีจุดปากมดลูกบนพาร์โทกราฟ')).toBeInTheDocument();
   });
 });

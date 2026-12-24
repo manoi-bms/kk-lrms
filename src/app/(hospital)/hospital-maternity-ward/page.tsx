@@ -31,7 +31,8 @@ import { ErrorState } from '@/components/shared/ErrorState';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { SceneHeader } from '@/components/shared/SceneHeader';
 import { getBedMoveReasons, movePatientBed } from '@/services/maternity-ward';
-import { findOccupantByAn, prolongedLatentBeds, summarizeBeds } from '@/services/ward-board';
+import { findOccupantByAn, summarizeBeds } from '@/services/ward-board';
+import { urgentWomen } from '@/services/ward-urgency';
 import { BED_MOVE_ALERTS, newbornsInWardNotice, wardHeadline } from '@/config/ward-display';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { cn } from '@/lib/utils';
@@ -218,7 +219,7 @@ export default function HospitalMaternityWardPage() {
   const stale = describeWardFeedStale(REFRESH_SECONDS);
   // C1 again: no number in the heading until both feeds have arrived.
   const headline = boardLoaded
-    ? wardHeadline(summary, prolongedLatentBeds(beds, occupancy, now))
+    ? wardHeadline(summary, urgentWomen(beds, occupancy, now))
     : { title: 'ห้องคลอด' };
 
   const handleBedMove = async (payload: BedMovePayload) => {

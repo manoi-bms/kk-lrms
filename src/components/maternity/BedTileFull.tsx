@@ -1,7 +1,7 @@
 // BedTileFull — one bed on the ward board: who she is, how far labour has
 // got, the readings a nurse asks for first, and what nobody has recorded yet.
 // Every recorded value stays on the tile (src/lib/bed-tile-facts.ts). A red
-// border marks only the prolonged-latent alarm. The stage rule is
+// border marks who to see first (ward-urgency.ts). The stage rule is
 // classifyLabourStage (src/services/ward-board.ts), shared with the page
 // heading. Sources: BP/T/P/R/SpO2/pain = ipd_nurse_note; Cx/Stn/FHR/
 // contractions/oxytocin/IV/membranes = ipt_labour_partograph (latest rows).
@@ -22,6 +22,7 @@ import { ScaleTrack } from '@/components/shared/ScaleTrack';
 import { cn } from '@/lib/utils';
 import { PatientPhoto } from '@/components/shared/PatientPhoto';
 import { classifyLabourStage, LABOUR_STAGE_CM } from '@/services/ward-board';
+import { isUrgentOnWard } from '@/services/ward-urgency';
 import {
   BED_TILE_SECTION_EMPTY_TH,
   allergyStatus,
@@ -242,7 +243,7 @@ export function BedTileFull({
   const stage = classifyLabourStage(occupant, now);
   const cx = occupant.last_cervix_cm;
   const display = labourStageDisplay(stage, cx);
-  const alarm = stage === 'prolongedLatent';
+  const alarm = isUrgentOnWard(occupant, now);
   const at = new Date(now);
   const facts = bedTileFacts(occupant, at);
   const live = bedWatch(occupant, at);

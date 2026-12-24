@@ -59,14 +59,6 @@ export function classifyLabourStage(
   return 'latent';
 }
 
-/** Beds of the prolonged-latent patients who are on a bed of this layout, in
- *  roster order. Shorter than BedSummary.prolongedLatent when someone is not. */
-export function prolongedLatentBeds(beds: BedSlot[], occupancy: BedOccupancyFull[], now: number): string[] {
-  return [...placeOccupants(beds, occupancy).byBed].flatMap(([bedno, list]) =>
-    list.filter((o) => classifyLabourStage(o, now) === 'prolongedLatent').map(() => bedno.trim()),
-  );
-}
-
 export interface RoomGroup {
   roomno: string;
   room_name: string | null;

@@ -1,6 +1,7 @@
 // T013: API response types per contracts/api-routes.md
 
 import type { MaternalWatch } from '@/services/maternal-watch';
+import type { LatestReadings } from '@/services/vital-readings';
 import type { AncWatch } from '@/services/watch-overview';
 import type { ThalassemiaScreenTest } from '@/config/anc-lab-canon';
 import type { RiskLevel, ConnectionStatus, HospitalLevel, LaborStatus } from './domain';
@@ -133,6 +134,7 @@ export interface LaborRiskResponse {
 export interface PatientDetailResponse {
   /** Null when it could not be worked out. */
   watch: MaternalWatch | null;
+  latest: LatestReadings | null;
   patient: {
     id: string;
     hn: string;

@@ -22,8 +22,12 @@ describe('ward-display', () => {
     });
   });
   it('bed-move alerts keep the page’s Thai copy, split into what happened / what to do', () => {
-    expect(BED_MOVE_ALERTS.writeFailed.title).toBe('ย้ายเตียงไม่สำเร็จ — เตียงอาจถูกย้ายแล้วแต่บันทึกประวัติไม่ครบ');
-    expect(BED_MOVE_ALERTS.writeFailed.remedy).toBe('ตรวจสอบสถานะเตียงใน HOSxP แล้วกด รีเฟรช ก่อนลองใหม่');
+    expect(BED_MOVE_ALERTS.writeFailed.title).toBe(
+      'ย้ายเตียงไม่สำเร็จ — เตียงอาจถูกย้ายแล้วแต่บันทึกประวัติไม่ครบ',
+    );
+    expect(BED_MOVE_ALERTS.writeFailed.remedy).toBe(
+      'ตรวจสอบสถานะเตียงใน HOSxP แล้วกด รีเฟรช ก่อนลองใหม่',
+    );
     expect(BED_MOVE_ALERTS.locked).toEqual({
       title: 'ย้ายเตียงไม่ได้ — เตียงปลายทางถูกล็อก',
       remedy: 'ปลดล็อกเตียงใน HOSxP ก่อน หรือเลือกเตียงว่างอื่น',
@@ -39,7 +43,11 @@ describe('ward-display', () => {
 
 describe('ward-display — stage pill + room summary', () => {
   it('stage labels reuse the shared Thai phase words; tones follow spec D4', () => {
-    expect(LABOUR_PHASE_LABEL_TH).toEqual({ latent: 'ระยะแฝง', active: 'ระยะเร่ง', transition: 'ระยะเปลี่ยนผ่าน' });
+    expect(LABOUR_PHASE_LABEL_TH).toEqual({
+      latent: 'ระยะแฝง',
+      active: 'ระยะเร่ง',
+      transition: 'ระยะเปลี่ยนผ่าน',
+    });
     expect(LABOUR_STAGE_DISPLAY.prolongedLatent).toMatchObject({
       labelTh: 'ระยะแฝงนาน · ประเมินด่วน',
       className: 'bg-danger text-white',
@@ -49,7 +57,10 @@ describe('ward-display — stage pill + room summary', () => {
       labelTh: 'ระยะที่ 1 · ระยะเปลี่ยนผ่าน',
       className: 'bg-warn-tint text-warn-text',
     });
-    expect(LABOUR_STAGE_DISPLAY.active).toMatchObject({ labelTh: 'ระยะที่ 1 · ระยะเร่ง', className: 'bg-ok-tint text-ok-text' });
+    expect(LABOUR_STAGE_DISPLAY.active).toMatchObject({
+      labelTh: 'ระยะที่ 1 · ระยะเร่ง',
+      className: 'bg-ok-tint text-ok-text',
+    });
     expect(LABOUR_STAGE_DISPLAY.latent).toMatchObject({
       labelTh: 'ระยะที่ 1 · ระยะแฝง',
       className: 'bg-brand-soft text-brand-strong',
@@ -70,7 +81,9 @@ describe('ward-display — stage pill + room summary', () => {
       occupancyPct: 60,
     };
     expect(formatRoomSummary(base)).toBe('5 เตียง · มีผู้คลอด 3 · ว่าง 2');
-    expect(formatRoomSummary({ ...base, lockedEmpty: 2 })).toBe('5 เตียง · มีผู้คลอด 3 · ว่าง 2 · ปิดใช้งาน 2');
+    expect(formatRoomSummary({ ...base, lockedEmpty: 2 })).toBe(
+      '5 เตียง · มีผู้คลอด 3 · ว่าง 2 · ปิดใช้งาน 2',
+    );
   });
 
   it('I2: room summary counts patients (not rows per tile) and calls out a shared bed', () => {
@@ -95,8 +108,12 @@ describe('ward-display — stage pill + room summary', () => {
       'ผู้คลอด 2 รายรับไว้ในวอร์ดนี้แต่ไม่มีเตียงในผัง — จัดหรือแก้เตียงใน HOSxP แล้วกด รีเฟรช',
     );
     expect(unplacedBedLabel({ reason: 'noBed', bedno: '' })).toBe('ยังไม่ได้จัดเตียง');
-    expect(unplacedBedLabel({ reason: 'notInLayout', bedno: '99' })).toBe('เตียง 99 · ไม่อยู่ในผังวอร์ดนี้');
-    expect(sharedBedNotice('01', 2)).toBe('เตียงซ้อน: 2 รายบนเตียง 01 ใน HOSxP — ตรวจและแก้เตียงใน HOSxP');
+    expect(unplacedBedLabel({ reason: 'notInLayout', bedno: '99' })).toBe(
+      'เตียง 99 · ไม่อยู่ในผังวอร์ดนี้',
+    );
+    expect(sharedBedNotice('01', 2)).toBe(
+      'เตียงซ้อน: 2 รายบนเตียง 01 ใน HOSxP — ตรวจและแก้เตียงใน HOSxP',
+    );
   });
 
   it('minor 7: prolonged latent with no cervix record has its own label; everything else is LABOUR_STAGE_DISPLAY', () => {
@@ -109,8 +126,16 @@ describe('ward-display — stage pill + room summary', () => {
   });
 
   it('minor 9: allergy status — unknown is not "none"', () => {
-    expect(allergyStatus(2)).toEqual({ kind: 'allergy', labelTh: 'แพ้ยา', titleTh: 'มีประวัติแพ้ยา 2 รายการ' });
-    expect(allergyStatus(0)).toEqual({ kind: 'none', labelTh: 'ไม่มีประวัติแพ้ยา', titleTh: 'ไม่มีประวัติแพ้ยาในระบบ' });
+    expect(allergyStatus(2)).toEqual({
+      kind: 'allergy',
+      labelTh: 'แพ้ยา',
+      titleTh: 'มีประวัติแพ้ยา 2 รายการ',
+    });
+    expect(allergyStatus(0)).toEqual({
+      kind: 'none',
+      labelTh: 'ไม่มีประวัติแพ้ยา',
+      titleTh: 'ไม่มีประวัติแพ้ยาในระบบ',
+    });
     for (const missing of [null, undefined]) {
       expect(allergyStatus(missing)).toEqual({
         kind: 'unknown',
@@ -120,7 +145,6 @@ describe('ward-display — stage pill + room summary', () => {
     }
   });
 });
-
 
 // ─── Ward summary redesign (feat/ward-summary) ─────────────────────────────
 import {
@@ -163,19 +187,19 @@ describe('ward-display — ward summary', () => {
   });
 
   it('capacity aria-label states every bed count in Thai (the bar is beds, not patients)', () => {
-    expect(capacityAriaLabel(SUMMARY)).toBe('เตียงทั้งหมด 9 เตียง: มีผู้คลอด 4 เตียง, ว่าง 3 เตียง, ปิด 2 เตียง');
-    expect(capacityAriaLabel({ ...SUMMARY, totalBeds: 0, occupied: 0, free: 0, lockedEmpty: 0 })).toBe(
-      'วอร์ดนี้ยังไม่มีเตียงในผัง',
+    expect(capacityAriaLabel(SUMMARY)).toBe(
+      'เตียงทั้งหมด 9 เตียง: มีผู้คลอด 4 เตียง, ว่าง 3 เตียง, ปิด 2 เตียง',
     );
+    expect(
+      capacityAriaLabel({ ...SUMMARY, totalBeds: 0, occupied: 0, free: 0, lockedEmpty: 0 }),
+    ).toBe('วอร์ดนี้ยังไม่มีเตียงในผัง');
   });
 
   it('capacity footer notes appear only when > 0, so unplaced patients are never invisible', () => {
     expect(capacityFooterNotes(SUMMARY)).toEqual([]);
-    expect(capacityFooterNotes({ ...SUMMARY, lockedOccupied: 1, unplaced: 2, sharedBeds: 1 })).toEqual([
-      'ผู้คลอดบนเตียงล็อก 1',
-      'ยังไม่ได้จัดเตียง 2',
-      'เตียงซ้อน 1',
-    ]);
+    expect(
+      capacityFooterNotes({ ...SUMMARY, lockedOccupied: 1, unplaced: 2, sharedBeds: 1 }),
+    ).toEqual(['ผู้คลอดบนเตียงล็อก 1', 'ยังไม่ได้จัดเตียง 2', 'เตียงซ้อน 1']);
   });
 
   it('feed chip: the ward’s own update time rides in the live pill; no time → the bare label', () => {
@@ -191,8 +215,11 @@ describe('ward-display — ward summary', () => {
 });
 
 describe('wardHeadline — the page heading', () => {
+  const attention = (total: number, beds: string[]) =>
+    wardHeadline(SUMMARY, { total, beds }).attention;
+
   it('says how many women are in labour and how many beds are free, then which bed to see first', () => {
-    expect(wardHeadline(SUMMARY, ['06'])).toEqual({
+    expect(wardHeadline(SUMMARY, { total: 1, beds: ['06'] })).toEqual({
       title: 'ห้องคลอดมีผู้คลอด 4 ราย ว่าง 3 เตียง',
       attention: 'เตียง 06 ต้องประเมินด่วน',
       attentionTone: 'urgent',
@@ -200,28 +227,24 @@ describe('wardHeadline — the page heading', () => {
   });
 
   it('names up to three beds, then gives the number', () => {
-    expect(wardHeadline({ ...SUMMARY, prolongedLatent: 3 }, ['02', '06', '08']).attention).toBe(
-      'เตียง 02, 06, 08 ต้องประเมินด่วน',
-    );
-    expect(wardHeadline({ ...SUMMARY, prolongedLatent: 4 }, ['02', '06', '08', '09']).attention).toBe(
-      'ระยะแฝงนาน 4 ราย ต้องประเมินด่วน',
-    );
+    expect(attention(3, ['02', '06', '08'])).toBe('เตียง 02, 06, 08 ต้องประเมินด่วน');
+    expect(attention(4, ['02', '06', '08', '09'])).toBe('ผู้คลอด 4 ราย ต้องประเมินด่วน');
   });
 
   it('a patient without a usable bed is counted, never left out of the sentence', () => {
     // Two urgent patients, one of them not on a bed: naming only bed 06 would hide her.
-    expect(wardHeadline({ ...SUMMARY, prolongedLatent: 2 }, ['06']).attention).toBe('ระยะแฝงนาน 2 ราย ต้องประเมินด่วน');
+    expect(attention(2, ['06'])).toBe('ผู้คลอด 2 ราย ต้องประเมินด่วน');
   });
 
-  it('nobody over the rule is said calmly, and only as far as the rule goes', () => {
-    expect(wardHeadline({ ...SUMMARY, prolongedLatent: 0 }, [])).toMatchObject({
-      attention: 'ไม่มีผู้คลอดระยะแฝงนาน',
+  it('nobody over the rules is said calmly, and only as far as the rules go', () => {
+    expect(wardHeadline(SUMMARY, { total: 0, beds: [] })).toMatchObject({
+      attention: 'ไม่มีผู้คลอดที่เข้าเกณฑ์ประเมินด่วน',
       attentionTone: 'calm',
     });
   });
 
   it('an empty ward has no second line', () => {
-    expect(wardHeadline({ ...SUMMARY, patients: 0, prolongedLatent: 0, free: 7 }, [])).toEqual({
+    expect(wardHeadline({ ...SUMMARY, patients: 0, free: 7 }, { total: 0, beds: [] })).toEqual({
       title: 'ห้องคลอดยังไม่มีผู้คลอด ว่าง 7 เตียง',
     });
   });
@@ -239,7 +262,9 @@ describe('ward-display — bed-tile empty sections', () => {
 
   it('blank strings and undefined count as empty; zero is a recorded value', () => {
     expect(isBedTileSectionEmpty({ ...blank, last_iv_fluids: '  ' }, 'fluids')).toBe(true);
-    expect(isBedTileSectionEmpty({ ...blank, last_spo2: undefined as unknown as null }, 'vitals')).toBe(true);
+    expect(
+      isBedTileSectionEmpty({ ...blank, last_spo2: undefined as unknown as null }, 'vitals'),
+    ).toBe(true);
     expect(isBedTileSectionEmpty({ ...blank, last_pain: 0 }, 'progress')).toBe(false);
     expect(isBedTileSectionEmpty({ ...blank, last_oxytocin_drops: 0 }, 'fluids')).toBe(false);
   });
@@ -248,10 +273,13 @@ describe('ward-display — bed-tile empty sections', () => {
     Object.entries(BED_TILE_SECTION_FIELDS).flatMap(([section, fields]) =>
       fields.map((f) => [section, f] as const),
     ),
-  )('%s: a value in %s alone makes the section non-empty (never hide a recorded value)', (section, field) => {
-    const o = { ...blank, [field]: 1 };
-    expect(isBedTileSectionEmpty(o, section as BedTileSection)).toBe(false);
-  });
+  )(
+    '%s: a value in %s alone makes the section non-empty (never hide a recorded value)',
+    (section, field) => {
+      const o = { ...blank, [field]: 1 };
+      expect(isBedTileSectionEmpty(o, section as BedTileSection)).toBe(false);
+    },
+  );
 
   it('each section lists exactly the fields its tile block renders', () => {
     expect(BED_TILE_SECTION_FIELDS).toEqual({
@@ -265,7 +293,15 @@ describe('ward-display — bed-tile empty sections', () => {
         'last_bsa',
         'prediag',
       ],
-      vitals: ['last_bp_sys', 'last_bp_dia', 'last_temp', 'last_pulse', 'last_rr', 'last_spo2', 'last_spo2_o2'],
+      vitals: [
+        'last_bp_sys',
+        'last_bp_dia',
+        'last_temp',
+        'last_pulse',
+        'last_rr',
+        'last_spo2',
+        'last_spo2_o2',
+      ],
       progress: ['last_cervix_cm', 'last_station', 'last_amniotic', 'last_pain'],
       contractionFhr: ['last_contr_freq', 'last_contr_duration', 'last_contr_strength', 'last_fhr'],
       fluids: ['last_iv_fluids', 'last_oxytocin_uml', 'last_oxytocin_drops'],

@@ -41,6 +41,7 @@ export function usePatient(patientId: string | null) {
     // summary panel off this; absent → labor-only admission.
     journeyContext: detail?.journeyContext ?? null,
     watch: detail?.watch ?? null,
+    latest: detail?.latest ?? null,
     vitals: vitalsData?.vitals ?? [],
     contractions: contractionsData?.contractions ?? [],
     isLoading: loadingDetail || loadingVitals || loadingContractions,

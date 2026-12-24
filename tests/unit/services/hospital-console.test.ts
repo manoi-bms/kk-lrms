@@ -113,7 +113,7 @@ describe('laborSignals', () => {
         shock: { ...none.shock, level: 'danger', value: 1.5, label: 'Shock index 1.50' },
       });
       const list = [
-        woman({ an: 'HIGH', cpd_score: 8 }),
+        woman({ an: 'HIGH', cpd_score: 12, cpd_risk_level: 'HIGH' }),
         woman({ an: 'SHOCK', cpd_score: 1, watch }),
       ];
       expect(sortByUrgency(list, NOW).map((p) => p.an)).toEqual(['SHOCK', 'HIGH']);
@@ -122,14 +122,14 @@ describe('laborSignals', () => {
 });
 
 describe('labour roster order and counts', () => {
-  it('puts women with an alarm first, then the higher CPD score', () => {
+  it('puts a dangerous reading first, then the higher CPD score, as on the dashboard', () => {
     const rows = [
       woman({ an: 'low', cpd_score: 1 }),
       woman({ an: 'mid', cpd_score: 7, cpd_risk_level: 'MEDIUM' }),
       woman({ an: 'bp', cpd_score: 0, ...vitals(170, 100) }),
       woman({ an: 'high', cpd_score: 12, cpd_risk_level: 'HIGH' }),
     ];
-    expect(sortByUrgency(rows, NOW).map((p) => p.an)).toEqual(['high', 'bp', 'mid', 'low']);
+    expect(sortByUrgency(rows, NOW).map((p) => p.an)).toEqual(['bp', 'high', 'mid', 'low']);
   });
 
   it('a woman without a score is counted as unscored, not as low risk', () => {

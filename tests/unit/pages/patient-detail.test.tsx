@@ -121,6 +121,7 @@ const patientOk = () => ({
   cpdScore: null,
   journeyContext,
   watch: null,
+  latest: null,
   vitals: [],
   contractions: [],
   isLoading: false,

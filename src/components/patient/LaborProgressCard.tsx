@@ -143,7 +143,7 @@ export function LaborProgressCard({ partogramEntries, contractions }: LaborProgr
   if (!latest) {
     return (
       <SectionCard title="ความก้าวหน้าการคลอด">
-        <p className="text-body text-ink-muted">ยังไม่มีข้อมูลการขยายปากมดลูก</p>
+        <p className="text-body text-ink-muted">ยังไม่มีจุดปากมดลูกบนพาร์โทกราฟ</p>
       </SectionCard>
     );
   }

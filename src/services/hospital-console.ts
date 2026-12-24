@@ -120,14 +120,19 @@ export function hasLaborAlarm(p: ConsoleLaborPatient, now: Date = new Date()): b
   return laborSignals(p, now).some((s) => s.tone === 'danger');
 }
 
-/** Women with an alarm first, then the higher CPD score; unscored last. */
+/** A dangerous reading first, then the higher CPD score; unscored last. The
+ *  same order as the dashboard: bleeding now outranks a birth that may obstruct. */
 export function sortByUrgency(
   patients: readonly ConsoleLaborPatient[],
   now: Date = new Date(),
 ): ConsoleLaborPatient[] {
   return patients
-    .map((p) => ({ p, alarm: hasLaborAlarm(p, now) ? 1 : 0, score: p.cpd_score ?? -1 }))
-    .sort((a, b) => b.alarm - a.alarm || b.score - a.score)
+    .map((p) => ({
+      p,
+      danger: laborSignals(p, now).some((s) => s.tone === 'danger' && s.key !== 'cpd') ? 1 : 0,
+      score: p.cpd_score ?? -1,
+    }))
+    .sort((a, b) => b.danger - a.danger || b.score - a.score)
     .map(({ p }) => p);
 }
 

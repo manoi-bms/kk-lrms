@@ -9,9 +9,9 @@ import {
   groupBedsByRoom,
   hoursSinceAdmit,
   placeOccupants,
-  prolongedLatentBeds,
   summarizeBeds,
 } from '@/services/ward-board';
+import { urgentWomen } from '@/services/ward-urgency';
 import { HOUR, localParts, makeBed, makeOccupant, wardScenario } from '../../helpers/ward-fixtures';
 
 const NOW = new Date('2026-04-19T14:00:00').getTime();
@@ -212,22 +212,50 @@ describe('placeOccupants duplicates and bed-number whitespace', () => {
   });
 });
 
-describe('prolongedLatentBeds', () => {
-  it('names the bed of each patient over the rule; one without a usable bed is absent', () => {
+describe('urgentWomen', () => {
+  it('counts each patient over the rule and names her bed; one without a usable bed is only counted', () => {
     const s = wardScenario(NOW);
-    expect(prolongedLatentBeds([...s.beds], [...s.occupancy], NOW)).toEqual(['06']);
+    expect(urgentWomen([...s.beds], [...s.occupancy], NOW)).toEqual({ total: 1, beds: ['06'] });
     const late = s.occupancy.find((o) => o.bedno === '06')!;
     const noBed = { ...late, an: 'AN-NOBED', bedno: '' };
     const all = [...s.occupancy, noBed];
-    expect(prolongedLatentBeds([...s.beds], all, NOW)).toEqual(['06']);
+    expect(urgentWomen([...s.beds], all, NOW)).toEqual({ total: 2, beds: ['06'] });
     expect(summarizeBeds([...s.beds], all, NOW).prolongedLatent).toBe(2);
+  });
+
+  it('adds a woman whose newest note is dangerous, once, and not one who is only borderline', () => {
+    const s = wardScenario(NOW);
+    const p = localParts(NOW, HOUR / 2);
+    const note = { last_assess_date: p.date, last_assess_time: p.time };
+    const withNote = (bedno: string, over: object) =>
+      s.occupancy.map((o) => (o.bedno === bedno ? { ...o, ...note, ...over } : o));
+    const shock = { last_pulse: 130, last_bp_sys: 84, last_bp_dia: 50 };
+    expect(urgentWomen([...s.beds], withNote('02', shock), NOW)).toEqual({
+      total: 2,
+      beds: ['02', '06'],
+    });
+    expect(urgentWomen([...s.beds], withNote('06', shock), NOW).total).toBe(1);
+    const raised = { last_pulse: 80, last_bp_sys: 145, last_bp_dia: 92 };
+    expect(urgentWomen([...s.beds], withNote('02', raised), NOW).total).toBe(1);
   });
 });
 
 describe('findOccupantByAn', () => {
   it('returns the same row the board shows for a duplicated AN (the one with more labour data)', () => {
-    const sparse = makeOccupant({ an: 'AN-9', bedno: '01', roomno: 'LR1', last_cervix_cm: null, last_fhr: null });
-    const rich = makeOccupant({ an: 'AN-9', bedno: '01', roomno: 'LR1', last_cervix_cm: 5, last_fhr: 140 });
+    const sparse = makeOccupant({
+      an: 'AN-9',
+      bedno: '01',
+      roomno: 'LR1',
+      last_cervix_cm: null,
+      last_fhr: null,
+    });
+    const rich = makeOccupant({
+      an: 'AN-9',
+      bedno: '01',
+      roomno: 'LR1',
+      last_cervix_cm: 5,
+      last_fhr: 140,
+    });
     expect(findOccupantByAn([sparse, rich], 'AN-9')).toBe(rich);
     expect(dedupeOccupantsByAn([sparse, rich])).toEqual([rich]);
   });

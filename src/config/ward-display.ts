@@ -14,6 +14,7 @@ import {
   type LabourStageKind,
   type UnplacedReason,
 } from '@/services/ward-board';
+import type { UrgentWomen } from '@/services/ward-urgency';
 import { LABOUR_PHASE_LABEL_TH } from '@/config/obstetric-display';
 
 export const WARD_FEED_STATUS: Record<
@@ -123,8 +124,7 @@ export function allergyStatus(count: number | null | undefined): {
       titleTh: 'HOSxP ไม่ส่งข้อมูลการแพ้ยา — ซักประวัติและตรวจใน HOSxP ก่อนให้ยา',
     };
   }
-  if (count > 0)
-    return { kind: 'allergy', labelTh: 'แพ้ยา', titleTh: `มีประวัติแพ้ยา ${count} รายการ` };
+  if (count > 0) return { kind: 'allergy', labelTh: 'แพ้ยา', titleTh: `มีประวัติแพ้ยา ${count} รายการ` };
   return { kind: 'none', labelTh: 'ไม่มีประวัติแพ้ยา', titleTh: 'ไม่มีประวัติแพ้ยาในระบบ' };
 }
 
@@ -171,18 +171,17 @@ const HEADLINE_MAX_BEDS = 3;
 
 /**
  * The ward in two lines: how many women, how many free beds, and which bed to
- * see first. `urgentBeds` are the beds of the prolonged-latent patients that are
- * on a bed; when they do not account for every such patient (someone has no
- * bed), the number is given instead, so nobody is left out of the sentence.
+ * see first. When the beds do not account for every urgent woman (someone has
+ * no bed), the number is given instead, so nobody is left out of the sentence.
  */
-export function wardHeadline(s: BedSummary, urgentBeds: string[]): PageHeadline {
+export function wardHeadline(s: BedSummary, urgent: UrgentWomen): PageHeadline {
   if (s.patients === 0) return { title: `ห้องคลอดยังไม่มีผู้คลอด ว่าง ${s.free} เตียง` };
   const title = `ห้องคลอดมีผู้คลอด ${s.patients} ราย ว่าง ${s.free} เตียง`;
-  if (s.prolongedLatent === 0) {
-    return { title, attention: 'ไม่มีผู้คลอดระยะแฝงนาน', attentionTone: 'calm' };
+  if (urgent.total === 0) {
+    return { title, attention: 'ไม่มีผู้คลอดที่เข้าเกณฑ์ประเมินด่วน', attentionTone: 'calm' };
   }
-  const nameable = urgentBeds.length === s.prolongedLatent && urgentBeds.length <= HEADLINE_MAX_BEDS;
-  const who = nameable ? `เตียง ${urgentBeds.join(', ')}` : `ระยะแฝงนาน ${s.prolongedLatent} ราย`;
+  const nameable = urgent.beds.length === urgent.total && urgent.total <= HEADLINE_MAX_BEDS;
+  const who = nameable ? `เตียง ${urgent.beds.join(', ')}` : `ผู้คลอด ${urgent.total} ราย`;
   return { title, attention: `${who} ต้องประเมินด่วน`, attentionTone: 'urgent' };
 }
 

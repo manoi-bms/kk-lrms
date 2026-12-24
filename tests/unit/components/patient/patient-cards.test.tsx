@@ -184,7 +184,7 @@ describe('PatientFactsStrip', () => {
         gaWeeks={39}
         gaDay={2}
         admitDate={ago(182)}
-        dilationCm={6}
+        cervix={{ value: 6, at: ago(90) }}
         latestVitalAt={ago(10)}
         cpd={{ score: 7, riskLevel: RiskLevel.MEDIUM }}
         {...over}
@@ -222,10 +222,15 @@ describe('PatientFactsStrip', () => {
     [7, 'ระยะเร่ง', 'none'],
     [8, 'ระยะเปลี่ยนผ่าน', 'warn'],
     [null, 'รอประเมิน', 'none'],
-  ] as const)('cervix %s → %s', (dilationCm, note, tone) => {
-    show({ dilationCm });
+  ] as const)('cervix %s → %s', (value, note, tone) => {
+    show({ cervix: value === null ? null : { value, at: ago(90) } });
     expect(fact('ปากมดลูก')).toHaveTextContent(note);
     expect(fact('ปากมดลูก')).toHaveAttribute('data-tone', tone);
+  });
+
+  it('says how old the cervix finding is', () => {
+    show();
+    expect(fact('ปากมดลูก')).toHaveTextContent('ระยะเร่ง 1 ชม.ก่อน');
   });
 
   it('counts how long she has been in, only while she is in labour', () => {
