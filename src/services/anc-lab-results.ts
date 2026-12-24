@@ -7,6 +7,7 @@
 import type { DatabaseAdapter } from '@/db/adapter';
 import {
   ANC_LAB_TESTS,
+  RESTRICTED_BESIDE_LAB_RE,
   RESTRICTED_RESULT_TEXT_RE,
   type AncLabInterpretation,
   type AncLabSource,
@@ -128,6 +129,15 @@ export function readSensitiveResult(
   return sensitiveOutcome(test, concealed, value, failed).interpretation ?? 'unknown';
 }
 
+/** A routine test can still have an HIV or partner's result typed beside it. */
+function textNamesRestricted(r: JourneyLabResult): boolean {
+  return [r.rawResult, r.unit, r.normalReference, r.abnormalFlag, r.ancResultNormalRaw].some(
+    (text) =>
+      text !== null &&
+      (RESTRICTED_RESULT_TEXT_RE.test(text) || RESTRICTED_BESIDE_LAB_RE.test(text)),
+  );
+}
+
 /**
  * Every lab for a pregnancy across hospitals, newest first, undated last.
  *
@@ -200,8 +210,5 @@ export async function listJourneyLabResults(
   if (decryptFailures > 0) {
     logger.warn('anc_lab_result_decrypt_failed', { journeyId, count: decryptFailures });
   }
-  // A routine test can still have an HIV result typed into it.
-  return results.filter(
-    (r) => isOpen(r.hospitalId) || !RESTRICTED_RESULT_TEXT_RE.test(r.rawResult ?? ''),
-  );
+  return results.filter((r) => isOpen(r.hospitalId) || !textNamesRestricted(r));
 }

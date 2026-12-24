@@ -16,10 +16,8 @@ import {
   ANC_THALASSEMIA_FIELDS,
   CONCEALED_RESULT_FORMS,
   MISSING_RESULT_FORMS,
-  PARTNER_LAB_NAME_RE,
   QUALITATIVE_RESULT_FORMS,
-  RESTRICTED_RESULT_TEXT_RE,
-  ROUTINE_LAB_NAME_RE,
+  ROUTINE_LAB_WORDS,
   type AncLabInterpretation,
   type AncLabNameRule,
   type AncLabResultShape,
@@ -226,9 +224,17 @@ export function testNamedBy(
 }
 
 /** Whether a lab_order item is one the app wants; its value is judged later. */
+/** Letters and digits together, without the digits at either end. */
+function wordsOf(name: string): string[] {
+  return (name.toLowerCase().match(/[\p{L}\p{M}\d]+/gu) ?? [])
+    .map((word) => word.replace(/^\d+|\d+$/g, ''))
+    .filter(Boolean);
+}
+
 /**
- * Whether only the hospitals caring for her may read this row. Fails closed: a
- * row no rule could name is open only if every name on it is a routine test.
+ * Whether only the hospitals caring for her may read this row. Fails closed, on
+ * recognised rows too: the rules read the start of a name, so "DCIP (สามี)" is
+ * DCIP to them. Uses the name as written, before any cleaning.
  */
 export function isRestrictedLab(row: {
   canonicalTest: AncLabTest | null;
@@ -236,12 +242,12 @@ export function isRestrictedLab(row: {
   labItemsName: string | null;
 }): boolean {
   if (row.canonicalTest && ANC_LAB_TESTS[row.canonicalTest].sensitive) return true;
-  const names = [row.ancLabName, row.labItemsName].map(normaliseName).filter(Boolean);
-  if (names.some((n) => RESTRICTED_RESULT_TEXT_RE.test(n) || PARTNER_LAB_NAME_RE.test(n))) {
-    return true;
-  }
-  if (row.canonicalTest) return false;
-  return names.length === 0 || !names.every((n) => ROUTINE_LAB_NAME_RE.test(n));
+  const { analytes, others } = ROUTINE_LAB_WORDS;
+  const words = [row.ancLabName, row.labItemsName].flatMap((name) => wordsOf(name ?? ''));
+  return !(
+    words.some((word) => analytes.has(word)) &&
+    words.every((word) => analytes.has(word) || others.has(word))
+  );
 }
 
 export function isClassifiableLabOrderName(labItemsName: string): boolean {

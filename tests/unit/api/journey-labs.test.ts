@@ -293,7 +293,7 @@ describe('GET /api/journeys/[journeyId]/labs', () => {
         'THAL_RESULT',
         'PARTNER_DCIP',
       ]) {
-        await addNamedLab(test, { lab: 'x' }, `secret ${test}`);
+        await addNamedLab(test, { lab: 'Hct' }, `secret ${test}`);
       }
       expect(await rawSeenBy(UNRELATED.hcode)).toEqual(['168', '28', 'Negative']);
     });
@@ -315,6 +315,13 @@ describe('GET /api/journeys/[journeyId]/labs', () => {
       [{ lab: 'HBsAg (สามี)' }],
       [{ lab: 'ตรวจพิเศษ' }],
       [{ lab: 'Hct', anc: 'ตรวจพิเศษ' }],
+      [{ lab: 'Rapid test' }],
+      [{ lab: 'Hct+Anti-TP' }],
+      [{ lab: 'GCT + เลือดบวก' }],
+      [{ lab: 'OF พ่อเด็ก' }],
+      [{ lab: 'OF (husb.)' }],
+      [{ lab: '[HIV] DTX' }],
+      [{ lab: 'HbsAg CD4' }],
       [{}],
     ])('withholds an unrecognised row that is not clearly routine: %j', async (names) => {
       await addNamedLab(null, names, '0.12');
@@ -331,16 +338,53 @@ describe('GET /api/journeys/[journeyId]/labs', () => {
       [{ lab: '2hr.PG', anc: 'ตรวจ 2hr PG' }],
       [{ lab: 'BS 1', anc: 'ตรวจ OGTT(1hr)' }],
       [{ lab: 'Anti-D  [Rh] (Tube method)', anc: 'ตรวจ Rh' }],
+      [{ lab: '[ปิด]FBS' }],
+      [{ lab: 'Platelet count' }],
+      [{ lab: 'HbA1c' }],
     ])('shows an unrecognised row whose every name is a routine test: %j', async (names) => {
       await addNamedLab(null, names, '31');
       expect(await rawSeenBy(UNRELATED.hcode)).toEqual(['31']);
     });
 
-    it('withholds a routine test whose text or names give away a restricted one', async () => {
-      await addNamedLab('HB_TYPING', { lab: 'Hb typing' }, 'EA; Anti HIV reactive');
-      await addNamedLab('HCT', { lab: 'Hct', anc: 'ตรวจ HIV' }, '30');
+    // The classifier reads the start of a name, so a recognised row can still
+    // carry the husband's result or a second test.
+    it.each([
+      ['HCT', { lab: 'Hct', anc: 'ตรวจ HIV' }],
+      ['HBSAG', { lab: 'HBsAg/Anti-TP' }],
+      ['RH', { lab: 'Rh / เอดส์' }],
+      ['DCIP', { lab: 'DCIP (พ่อ)' }],
+      ['DCIP', { lab: 'DCIP แฟน' }],
+      ['HBSAG', { lab: '[สามี] HBsAg' }],
+    ])('withholds a %s row whose name says more than that test: %j', async (test, names) => {
+      await addNamedLab(test, names, 'Negative');
       expect(await rawSeenBy(UNRELATED.hcode)).toEqual([]);
     });
+
+    it.each([
+      'EA; Anti HIV reactive',
+      'A2A, H.I.V neg',
+      'เอดส์ บวก',
+      'Anti-TP Positive',
+      'TP reactive',
+      'EE (สามี EA)',
+      'โครโมโซมปกติ',
+    ])('withholds a routine test with a restricted result typed into it: %s', async (result) => {
+      await addNamedLab('HB_TYPING', { lab: 'Hb typing' }, result);
+      expect(await rawSeenBy(UNRELATED.hcode)).toEqual([]);
+    });
+
+    it.each(['normal_reference', 'abnormal_flag', 'anc_result_normal_raw', 'unit'])(
+      'withholds a routine test when %s names a restricted result',
+      async (column) => {
+        await addNamedLab('HCT', { lab: 'Hct' }, '30');
+        const text = column === 'unit' ? 'HIV+' : encrypt('HIV positive', getEncryptionKey());
+        await db.execute(
+          `UPDATE cached_anc_lab_results SET ${column} = ? WHERE canonical_test = 'HCT'`,
+          [text],
+        );
+        expect(await rawSeenBy(UNRELATED.hcode)).toEqual([]);
+      },
+    );
 
     it('never decrypts a restricted result for a hospital that may not read it', async () => {
       await db.execute("UPDATE cached_anc_lab_results SET raw_result = 'not ciphertext'");

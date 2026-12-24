@@ -400,21 +400,39 @@ export const ANC_LAB_STICKY_POSITIVE_TESTS: readonly AncLabTest[] = [
 
 /**
  * Words that name, or give away, a result only the hospitals caring for her may
- * read. Tested on risk rules, lab names and result text.
+ * read. Tested on risk rules and on free text beside a routine result; test
+ * names use ROUTINE_LAB_WORDS, which does not depend on listing every synonym.
  */
 export const RESTRICTED_RESULT_TEXT_RE =
-  /hiv|เอชไอวี|\bcd4\b|syphilis|ซิฟิลิส|treponem|\b(vdrl|rpr|tpha|tppa|nip[ts]?|t(13|18|21))\b|cf\s*-?\s*dna|\bquad|trisomy|chromosom|karyotyp|โครโมโซม|\bdown\b|ดาวน์/i;
-
-/** The partner is a third party who is not the patient. */
-export const PARTNER_LAB_NAME_RE = /สามี|คู่สมรส|husband|partner/i;
+  /hiv|\bh\W{0,2}i\W{0,2}v\b|เอชไอวี|\baids\b|เอดส์|\bcd4\b|syphilis|ซิฟิลิส|treponem|\b(vdrl|rpr|tpha|tppa|tp|nip[ts]?|t(13|18|21))\b|cf\s*-?\s*dna|\bquad|trisomy|\bdown\b|ดาวน์/i;
 
 /**
- * Names, as normalised by the classifier, that are plainly a routine test even
- * when the row could not be classified (a second Hct, a sugar with no hour).
- * An unrecognised name may be an HIV test, so only these are open to everyone.
+ * Also restricted in text beside a lab result: the partner, a third party who
+ * is not the patient, and chromosomes. On a risk rule that last word means an
+ * earlier baby, which is history that everyone should see.
  */
-export const ROUTINE_LAB_NAME_RE =
-  /^(#|c_|ตรวจ\s*)*(of|dcip|hct|ha?ematocrit|mcv|mchc?|hbs\s?ag|blood\s*(group|sugar)|abo|rh|anti-d|dtx|bs\s?\d|(50\s?g\s*)?(gst|gct)|ogtt|pg fasting|2\s?hrs?\.?\s?pg|urine\s*(albumin|sugar))(?![a-z])/;
+export const RESTRICTED_BESIDE_LAB_RE =
+  /สามี|คู่สมรส|พ่อ|บิดา|แฟน|\bhusb|partner|spouse|chromosom|karyotyp|โครโมโซม/i;
+
+/**
+ * Every word a routine test's name is made of, as hospitals write them. A name
+ * holding any other word is not shown to hospitals without full access: it may
+ * be an HIV test under an odd name, or the partner's result. Digits at the ends
+ * of a word are dropped first (2hr, 50g), so CD4 reads as "cd" and stays out.
+ */
+export const ROUTINE_LAB_WORDS: { analytes: ReadonlySet<string>; others: ReadonlySet<string> } = {
+  analytes: new Set(
+    `hct hematocrit haematocrit hb hgb hemoglobin haemoglobin hba1c a1c cbc rbc mcv mch mchc
+     platelet platelets plt of dcip abo rh blood bloodgroup hbs hbsag ตรวจhbsag hbe hepatitis hep
+     dtx bs fbs sugar glucose gst gct ogtt pg น้ำตาล urine albumin alblumin protein`.split(/\s+/),
+  ),
+  others: new Set(
+    `ตรวจ ครั้งที่ ผล ตึก ปิด ภรรยา หญิงมีครรภ์ ก่อนกินน้ำตาล หลังกินน้ำตาล ก่อนทานน้ำตาล กรัม ชม
+     a ag and anc anti automation b c cell centifuge centrifuge clia coi count d eclia elisa fasting g
+     grade group grouping hr hrs indices medthod meia method rapid serum slide strip test thalassemia
+     tube typing`.split(/\s+/),
+  ),
+};
 
 /** Exact (trimmed) text meaning no result was recorded. */
 export const MISSING_RESULT_FORMS: readonly RegExp[] = [/^$/, /^null$/i];
