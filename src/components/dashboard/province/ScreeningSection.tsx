@@ -51,7 +51,7 @@ function Counts({ title, rows }: { title: string; rows: Row[] }) {
                     {number}
                   </Link>
                 ) : (
-                  number
+                  <span className="inline-block py-1">{number}</span>
                 )}
               </td>
             </tr>

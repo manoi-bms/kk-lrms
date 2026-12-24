@@ -115,6 +115,13 @@ describe('OGTT', () => {
     expect(s.reasons.join(' ')).toContain('ไม่ทราบเวลาที่เจาะ');
   });
 
+  // The card shows the 100 g limits once two of them are met.
+  it('counts only the samples over the limits that made it diabetes', () => {
+    const s = judge({ readings: ogtt([93, 190, 160, null]) });
+    expect(s).toMatchObject({ status: 'diabetes', ogtt: { raised: ['h1', 'h2'] } });
+    expect(s.reasons).toContain('OGTT ถึงเกณฑ์ 2 ค่า');
+  });
+
   it('a fasting sugar alone is not a screen, and a raised one needs a look', () => {
     expect(judge({ readings: ogtt([85]) }).status).toBe('needs_test');
     expect(judge({ readings: ogtt([95]) }).status).toBe('needs_review');

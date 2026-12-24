@@ -121,9 +121,12 @@ function judgeOgtt(
   const missing = OGTT_SAMPLES.filter((s) => values[s] === undefined).length;
   // Without a third hour it may have been the 75 g test, where one is enough.
   const may75 = values.h3 === undefined;
-  const raised = may75 ? OGTT_SAMPLES.filter((s) => [...over100, ...over75].includes(s)) : over100;
   const diabetes =
     over100.length >= OGTT_100G_NEEDED || (values.fasting ?? 0) >= FASTING_DIABETES_MG_DL;
+  const raised =
+    may75 && !diabetes
+      ? OGTT_SAMPLES.filter((s) => [...over100, ...over75].includes(s))
+      : over100;
   const open =
     unlabelled.length > 0 ||
     over100.length + missing >= OGTT_100G_NEEDED ||

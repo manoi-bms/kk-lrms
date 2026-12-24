@@ -76,10 +76,7 @@ Each says what is shipped today and what to decide.
     - Next visit: the next of the eight contact weeks she can still attend.
       It used to be the first one missed, so 48% of current women were told
       week 12, long gone. Missed weeks are now listed separately.
-    - Sugar test: a GCT or OGTT with a number, from week 24 on, counts as done,
-      whatever the result. An earlier one is named beside the reminder. The page
-      used to look only at a field HOSxP never fills, so 58 women past week 30
-      who had been tested were shown as overdue.
+    - Sugar test: replaced by item 16.
     - Tests without a result: amber, "ถึงกำหนดแล้ว แต่ยังไม่มีผลในระบบ", with a
       note to look in HOSxP before repeating the test. Was red "OVERDUE". No
       hospital has ever sent vaccines, anatomy scans or GBS results.
@@ -124,6 +121,53 @@ Each says what is shipped today and what to decide.
       sibling in the same birth (65 on 2026-12-24). — Confirm the definition.
     - HOSxP stores the sex as 1 or 2; the pages knew only M and F, so they said
       "not recorded" or printed the number. They now say ชาย or หญิง.
+
+15. **Partograph (added 2026-12-24, asked for by the owner).** — Confirm:
+    - Active labour starts at 4 cm. Hour 0 is the first reading of 4 cm or more,
+      and the alert line starts there, no longer half an hour later.
+    - Expected pace is 1.2-1.5 cm an hour, the same for first and later births
+      (it was 1.0). The alert line rises 1.2 cm an hour; the band up to 1.5 is
+      shaded. The action line stays 4 hours to the right.
+    - The faster line makes more labours count as slow. Partograph warnings, the
+      progress card, the ward board and the chatbot all use it.
+
+16. **Diabetes in pregnancy (added 2026-12-24).** Limits: Department of Health
+    antenatal manual 2565, pages 37-39. Display only: no risk level or LINE alert
+    uses them. — Confirm each:
+    - GCT 50 g: 140 needs an OGTT, 200 is diabetes.
+    - OGTT: two of 95/180/155/140, or a fasting sugar of 126. Hospitals do not
+      record whether 75 g or 100 g was given, so without a third hour a single
+      value at 92/180/153 reads "ยังสรุปไม่ได้".
+    - "น้ำตาลในเลือดสูงขณะตั้งครรภ์" also counts women the hospital marked
+      "เบาหวาน". That item does not separate diabetes that began before the
+      pregnancy. On 2026-12-24: 105 of 1,267 women, 78 of them from this mark. —
+      Keep as one number?
+    - Everyone is due at 24-28 weeks. An earlier normal result has to be
+      repeated. A woman with a risk factor is due from her first visit.
+    - Risk factors read: age 35 or more, earlier baby over 4 kg, high blood
+      pressure, sugar in the urine, and a hospital's own diabetes item. BMI,
+      family history, blood fats, earlier gestational diabetes and PCOS are not
+      sent, and the page says so.
+    - These results can be seen across the province, like the rest of her page.
+    - Provincial risk item 19 (diabetes in this pregnancy, where a hospital uses
+      it) does not raise her risk level. — Should it?
+
+17. **Down syndrome screening (added 2026-12-24).** — Confirm each:
+    - Due at 11-18 weeks. From week 11 a missing result is shown; after week 18
+      it joins the overdue tests. She may have declined, and the page says so.
+    - A high-risk screen is worded as "not a diagnosis", with CVS or
+      amniocentesis to confirm.
+    - The result is restricted like HIV: only hospitals that look after her see
+      it. Others see "จำกัดสิทธิ์". The dashboard shows provincial totals with no
+      list of names.
+    - No hospital has sent a result yet, so test names (NIPT, Quad, ดาวน์) come
+      from the terms in use, not from data. — HOSxP data owner: which lab item
+      names do your hospitals use?
+
+18. **Visits made elsewhere (added 2026-12-24, asked for by the owner).** Visits
+    a hospital typed into HOSxP as made at another facility now count in the
+    total, the first visit and the last visit. Two on one day are one visit.
+    — Confirm they also satisfy the eight contact weeks.
 
 ## Privacy / PDPA (data protection owner)
 
