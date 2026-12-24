@@ -1,0 +1,229 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { randomUUID } from 'crypto';
+import type { DatabaseAdapter } from '@/db/adapter';
+import { ANC_CLASSIFYING_CANON } from '@/config/anc-classifying-canon';
+import { getWatchOverview, loadAncWatch, loadLaborWatch } from '@/services/watch-overview';
+import { createTestDb } from '../../helpers/testDb';
+
+const NOW = new Date('2026-12-24T09:00:00Z');
+const HOSPITAL = '11111111-1111-4111-8111-111111111111';
+const CLOSED = '22222222-2222-4222-8222-222222222222';
+const ruleTh = (id: number) => ANC_CLASSIFYING_CANON.find((c) => c.id === id)!.labelTh;
+const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3600_000).toISOString();
+const daysAgo = (d: number) => hoursAgo(d * 24);
+
+let db: DatabaseAdapter;
+let seq = 0;
+
+async function insert(table: string, row: Record<string, unknown>): Promise<string> {
+  const full: Record<string, unknown> = { id: randomUUID(), created_at: daysAgo(100), ...row };
+  await db.execute(
+    `INSERT INTO ${table} (${Object.keys(full).join(', ')})
+     VALUES (${Object.keys(full)
+       .map(() => '?')
+       .join(', ')})`,
+    Object.values(full),
+  );
+  return full.id as string;
+}
+
+const journey = (over: Record<string, unknown> = {}) =>
+  insert('maternal_journeys', {
+    hospital_id: HOSPITAL,
+    current_hospital_id: HOSPITAL,
+    hn: `HN${++seq}`,
+    name: 'enc',
+    cid: 'enc',
+    cid_hash: `hash-${seq}`,
+    age: 28,
+    gravida: 2,
+    para: 0,
+    care_stage: 'PREGNANCY',
+    edc: daysAgo(-60),
+    last_anc_date: daysAgo(10),
+    ga_weeks: 30,
+    registered_at: daysAgo(100),
+    stage_changed_at: daysAgo(100),
+    synced_at: NOW.toISOString(),
+    updated_at: NOW.toISOString(),
+    ...over,
+  });
+
+const visit = (journeyId: string, days: number, over: Record<string, unknown> = {}) =>
+  insert('cached_anc_visits', {
+    journey_id: journeyId,
+    visit_date: daysAgo(days),
+    visit_number: ++seq,
+    synced_at: NOW.toISOString(),
+    ...over,
+  });
+
+const risk = (journeyId: string, rules: string[], days = 1) =>
+  insert('cached_anc_risks', {
+    journey_id: journeyId,
+    risk_level: 'HR2',
+    triggered_rules: JSON.stringify(rules),
+    risk_factors: '[]',
+    screened_at: daysAgo(days),
+  });
+
+const patient = (over: Record<string, unknown> = {}) =>
+  insert('cached_patients', {
+    hospital_id: HOSPITAL,
+    hn: `HN${++seq}`,
+    an: `AN${seq}`,
+    name: 'enc',
+    age: 28,
+    gravida: 2,
+    ga_weeks: 39,
+    admit_date: hoursAgo(5),
+    labor_status: 'ACTIVE',
+    synced_at: NOW.toISOString(),
+    updated_at: NOW.toISOString(),
+    ...over,
+  });
+
+const vital = (patientId: string, hours: number, over: Record<string, unknown>) =>
+  insert('cached_vital_signs', {
+    patient_id: patientId,
+    measured_at: hoursAgo(hours),
+    source: 'nurse_note',
+    synced_at: NOW.toISOString(),
+    ...over,
+  });
+
+beforeEach(async () => {
+  db = await createTestDb();
+  for (const [id, hcode, active] of [
+    [HOSPITAL, '99901', true],
+    [CLOSED, '99902', false],
+  ]) {
+    await insert('hospitals', {
+      id,
+      hcode,
+      name: `รพ.${hcode}`,
+      level: 'M2',
+      is_active: active,
+      connection_status: 'UNKNOWN',
+      updated_at: NOW.toISOString(),
+    });
+  }
+});
+
+describe('loadLaborWatch', () => {
+  it('scores the newest reading and explains it', async () => {
+    const id = await patient({ bp_systolic_admit: 120, bp_diastolic_admit: 80, pulse_admit: 80 });
+    await vital(id, 1, { sbp: 88, dbp: 50, maternal_hr: 125 });
+    const w = (await loadLaborWatch(db, [id], NOW)).get(id)!;
+    expect(w.shock).toMatchObject({ level: 'danger', value: 1.42 });
+    expect(w.meows.level).toBe('danger');
+  });
+
+  it('takes risk factors from the pregnancy and the admission', async () => {
+    const j = await journey();
+    await visit(j, 40, { bp_systolic: 150, bp_diastolic: 95 });
+    await visit(j, 10, { bp_systolic: 118, bp_diastolic: 70, hct_pct: 28 });
+    await risk(j, [ruleTh(6)]);
+    const id = await patient({ journey_id: j, para: 5 });
+    const w = (await loadLaborWatch(db, [id], NOW)).get(id)!;
+    expect(w.pih).toMatchObject({ level: 'risk', reasons: ['เคยวัดความดันได้สูงในครรภ์นี้'] });
+    expect(w.pph).toMatchObject({
+      level: 'risk_high',
+      reasons: ['เคยผ่าตัดคลอดหรือผ่าตัดมดลูก', 'เคยคลอดเกิน 4 ครั้ง', 'ซีด Hct ต่ำกว่า 30%'],
+    });
+  });
+
+  it('uses only the latest ANC screening', async () => {
+    const j = await journey();
+    await risk(j, [ruleTh(7)], 30);
+    await risk(j, [], 1);
+    const id = await patient({ journey_id: j });
+    expect((await loadLaborWatch(db, [id], NOW)).get(id)!.pph.level).toBe('clear');
+  });
+
+  it('prefers the haematocrit taken on admission', async () => {
+    const j = await journey();
+    await visit(j, 60, { hct_pct: 28 });
+    const id = await patient({ journey_id: j, hematocrit_pct: 36 });
+    expect((await loadLaborWatch(db, [id], NOW)).get(id)!.pph.level).toBe('clear');
+  });
+
+  it('says unknown, not clear, for a woman with no pregnancy record or readings', async () => {
+    const id = await patient();
+    const w = (await loadLaborWatch(db, [id], NOW)).get(id)!;
+    expect([w.shock.level, w.pih.level, w.pph.level, w.meows.level]).toEqual([
+      'unknown',
+      'unknown',
+      'unknown',
+      'unknown',
+    ]);
+  });
+
+  it('ignores body measurements and gestational ages that cannot be real', async () => {
+    const j = await journey();
+    await visit(j, 10, { bp_systolic: 118, bp_diastolic: 70 });
+    const id = await patient({
+      journey_id: j,
+      height_cm: 0,
+      pre_pregnancy_weight_kg: 90,
+      ga_weeks: 8,
+      hematocrit_pct: 3,
+    });
+    const w = (await loadLaborWatch(db, [id], NOW)).get(id)!;
+    expect(w.pih.level).toBe('unknown');
+    expect(w.pph.level).toBe('clear');
+  });
+});
+
+describe('loadAncWatch', () => {
+  it('judges the last visit as at that visit, however long ago', async () => {
+    const high = await journey();
+    await visit(high, 20, { bp_systolic: 145, bp_diastolic: 85, urine_protein: '+2' });
+    const settled = await journey();
+    await visit(settled, 50, { bp_systolic: 145, bp_diastolic: 85 });
+    await visit(settled, 20, { bp_systolic: 120, bp_diastolic: 70 });
+    const w = await loadAncWatch(db, NOW);
+    expect(w.get(high)?.pih).toMatchObject({
+      level: 'danger',
+      reasons: ['โปรตีนในปัสสาวะ +2'],
+      at: daysAgo(20),
+    });
+    expect(w.get(settled)?.pih).toMatchObject({
+      level: 'risk',
+      reasons: ['เคยวัดความดันได้สูงในครรภ์นี้'],
+    });
+  });
+
+  it('covers only pregnancies still being followed at an active hospital', async () => {
+    const current = await journey();
+    await journey({ edc: daysAgo(40) });
+    await journey({ last_anc_date: daysAgo(200) });
+    await journey({ care_stage: 'DELIVERED' });
+    await journey({ hospital_id: CLOSED, current_hospital_id: CLOSED });
+    expect([...(await loadAncWatch(db, NOW)).keys()]).toEqual([current]);
+  });
+
+  it('does not count gestational age as a bleeding risk before admission', async () => {
+    const j = await journey({ ga_weeks: 20 });
+    await risk(j, []);
+    expect((await loadAncWatch(db, NOW)).get(j)?.pph.level).toBe('clear');
+  });
+});
+
+describe('getWatchOverview', () => {
+  it('counts every woman once per condition, unknown included', async () => {
+    const id = await patient();
+    await vital(id, 1, { sbp: 100, dbp: 60, maternal_hr: 95, pph_amount_ml: 700 });
+    await patient();
+    await patient({ labor_status: 'DELIVERED' });
+    await patient({ hospital_id: CLOSED });
+    const j = await journey();
+    await visit(j, 5, { bp_systolic: 170, bp_diastolic: 100 });
+    const o = await getWatchOverview(db, NOW);
+    expect(o.labor.total).toBe(2);
+    expect(o.labor.shock).toMatchObject({ warn: 1, unknown: 1, clear: 0 });
+    expect(o.labor.pph).toMatchObject({ warn: 1, unknown: 1 });
+    expect(o.anc.total).toBe(1);
+    expect(o.anc.pih).toMatchObject({ danger: 1, unknown: 0 });
+  });
+});
