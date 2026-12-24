@@ -7,6 +7,7 @@
 import type { DatabaseAdapter } from '@/db/adapter';
 import {
   ANC_LAB_TESTS,
+  RESTRICTED_RESULT_TEXT_RE,
   type AncLabInterpretation,
   type AncLabSource,
   type AncLabTest,
@@ -16,6 +17,7 @@ import { decrypt, getEncryptionKey } from '@/lib/encryption';
 import { logger } from '@/lib/logger';
 import {
   interpretStoredResult,
+  isRestrictedLab,
   type AncLabClassificationNote,
 } from '@/services/anc-lab-classifier';
 
@@ -126,21 +128,36 @@ export function readSensitiveResult(
   return sensitiveOutcome(test, concealed, value, failed).interpretation ?? 'unknown';
 }
 
-/** Every lab for a pregnancy across hospitals, newest first, undated last. */
+/**
+ * Every lab for a pregnancy across hospitals, newest first, undated last.
+ *
+ * `limitedTo` is a viewer without full access. Restricted results are then left
+ * out, before anything is decrypted, except on rows from the viewer's own
+ * hospital, which it already holds in its own HOSxP.
+ */
 export async function listJourneyLabResults(
   db: DatabaseAdapter,
   journeyId: string,
-  options: { onlyHospitalId?: string } = {},
+  options: { limitedTo?: { hospitalId: string | null } } = {},
 ): Promise<JourneyLabResult[]> {
-  const { onlyHospitalId } = options;
-  const rows = await db.query<LabResultRow>(
+  const { limitedTo } = options;
+  const isOpen = (hospitalId: string) => !limitedTo || hospitalId === limitedTo.hospitalId;
+  const stored = await db.query<LabResultRow>(
     `SELECT r.*, h.name AS hospital_name, h.hcode
        FROM cached_anc_lab_results r
        INNER JOIN hospitals h ON h.id = r.hospital_id
       WHERE r.journey_id = ?
-        ${onlyHospitalId ? 'AND r.hospital_id = ?' : ''}
       ORDER BY r.result_date DESC NULLS LAST, r.source_key`,
-    onlyHospitalId ? [journeyId, onlyHospitalId] : [journeyId],
+    [journeyId],
+  );
+  const rows = stored.filter(
+    (r) =>
+      isOpen(r.hospital_id) ||
+      !isRestrictedLab({
+        canonicalTest: r.canonical_test,
+        ancLabName: r.anc_lab_name,
+        labItemsName: r.lab_items_name,
+      }),
   );
   if (rows.length === 0) return [];
 
@@ -183,5 +200,8 @@ export async function listJourneyLabResults(
   if (decryptFailures > 0) {
     logger.warn('anc_lab_result_decrypt_failed', { journeyId, count: decryptFailures });
   }
-  return results;
+  // A routine test can still have an HIV result typed into it.
+  return results.filter(
+    (r) => isOpen(r.hospitalId) || !RESTRICTED_RESULT_TEXT_RE.test(r.rawResult ?? ''),
+  );
 }

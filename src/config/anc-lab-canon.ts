@@ -398,6 +398,24 @@ export const ANC_LAB_STICKY_POSITIVE_TESTS: readonly AncLabTest[] = [
   'SYPHILIS_UNSPECIFIED',
 ];
 
+/**
+ * Words that name, or give away, a result only the hospitals caring for her may
+ * read. Tested on risk rules, lab names and result text.
+ */
+export const RESTRICTED_RESULT_TEXT_RE =
+  /hiv|เอชไอวี|\bcd4\b|syphilis|ซิฟิลิส|treponem|\b(vdrl|rpr|tpha|tppa|nip[ts]?|t(13|18|21))\b|cf\s*-?\s*dna|\bquad|trisomy|chromosom|karyotyp|โครโมโซม|\bdown\b|ดาวน์/i;
+
+/** The partner is a third party who is not the patient. */
+export const PARTNER_LAB_NAME_RE = /สามี|คู่สมรส|husband|partner/i;
+
+/**
+ * Names, as normalised by the classifier, that are plainly a routine test even
+ * when the row could not be classified (a second Hct, a sugar with no hour).
+ * An unrecognised name may be an HIV test, so only these are open to everyone.
+ */
+export const ROUTINE_LAB_NAME_RE =
+  /^(#|c_|ตรวจ\s*)*(of|dcip|hct|ha?ematocrit|mcv|mchc?|hbs\s?ag|blood\s*(group|sugar)|abo|rh|anti-d|dtx|bs\s?\d|(50\s?g\s*)?(gst|gct)|ogtt|pg fasting|2\s?hrs?\.?\s?pg|urine\s*(albumin|sugar))(?![a-z])/;
+
 /** Exact (trimmed) text meaning no result was recorded. */
 export const MISSING_RESULT_FORMS: readonly RegExp[] = [/^$/, /^null$/i];
 

@@ -151,14 +151,16 @@ export const ANC_LAB_SOURCE_LABEL: Record<AncLabSource, string> = {
   person_anc: 'ทะเบียน ANC',
 };
 
+/** Only for an account with no hospital code; every hospital may read routine results. */
 export const ANC_LAB_ACCESS_DENIED = {
   message: 'ไม่มีสิทธิ์ดูผลตรวจของหญิงตั้งครรภ์รายนี้',
   remedy:
-    'ผลตรวจเปิดให้เฉพาะโรงพยาบาลที่ผู้ป่วยฝากครรภ์ โรงพยาบาลที่ได้รับการส่งต่อ และโรงพยาบาลที่มีข้อมูลการดูแลผู้ป่วยรายนี้ กรุณาติดต่อโรงพยาบาลที่ผู้ป่วยฝากครรภ์เพื่อขอให้ส่งต่อมายังโรงพยาบาลของท่าน',
+    'บัญชีนี้ไม่ได้ระบุโรงพยาบาล กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่จาก HOSxP ของโรงพยาบาล หากยังไม่ได้ให้แจ้งผู้ดูแลระบบ',
 };
 
-export const ANC_LAB_OWN_RESULTS_NOTICE =
-  'แสดงเฉพาะผลตรวจของโรงพยาบาลนี้ ผลตรวจจากโรงพยาบาลอื่นจะดูได้เมื่อมีการส่งต่อผู้ป่วยรายนี้มายังโรงพยาบาลนี้ในระบบ';
+/** Shown to every viewer without full access, so its presence does not hint at a result. */
+export const ANC_LAB_NON_SENSITIVE_NOTICE =
+  'แสดงผลตรวจทั่วไปจากทุกโรงพยาบาล ไม่แสดงผลที่จำกัดสิทธิ์ของโรงพยาบาลอื่น ได้แก่ HIV ซิฟิลิส คัดกรองดาวน์ซินโดรมและโครโมโซม พันธุกรรมธาลัสซีเมีย ผลตรวจของสามี และรายการที่ระบบยังระบุชื่อการตรวจไม่ได้ หากจำเป็นต้องทราบผล กรุณาติดต่อโรงพยาบาลที่ผู้ป่วยฝากครรภ์';
 
 const LAB_CODE_WORD: Record<string, string> = {
   POS: 'Positive',

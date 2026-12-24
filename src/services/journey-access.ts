@@ -1,18 +1,22 @@
 /**
- * Who may read a journey's lab results, which include HIV and syphilis outcomes.
- * The journey pages are province-wide, so this is the only gate on these rows.
+ * Who may read a journey's restricted results: HIV, syphilis, Down syndrome,
+ * thalassemia genetics and the partner's. The journey pages are province-wide,
+ * so this is the only gate on them. Routine results are open to every hospital
+ * so that staff who monitor the province see her other risks (owner, 2026-12-25).
  *
  * A link counts as full access only if another party vouches for it. A hospital
  * can create its own visit, lab, admission or referral-from rows, or set
  * current_hospital_id, simply by pushing data, so those cannot unlock anyone
- * else's results. They unlock only rows from that hospital, which it already
- * holds in its own HOSxP, so a fabricated row reveals nothing.
+ * else's restricted results. Without full access it reads those only on its own
+ * rows, which it already holds in its own HOSxP, so a fabricated row reveals
+ * nothing.
  *
  * Role and the exempt or read-only hcodes grant nothing: mapPositionToRole can
  * make any director an ADMIN, and those hcodes are not care providers.
  */
 import type { DatabaseAdapter } from '@/db/adapter';
 import { isHospitalAncLabel } from '@/config/anc-classifying-canon';
+import { RESTRICTED_RESULT_TEXT_RE } from '@/config/anc-lab-canon';
 import { ANC_RESTRICTED_RISK_KEYS, isRestrictedDiagnosisCode } from '@/config/anc-risk-rules';
 import { listJourneyLabResults, type JourneyLabResult } from '@/services/anc-lab-results';
 import { getJourneyDetail, listJourneys, type JourneyListFilters } from '@/services/journey-list';
@@ -29,7 +33,7 @@ import type {
 } from '@/types/api';
 import { ReferralStatus } from '@/types/domain';
 
-export type JourneyLabTier = 'full' | 'own_results';
+export type JourneyLabTier = 'full' | 'non_sensitive';
 
 export type JourneyLabRead =
   | { status: 'not_found' }
@@ -66,7 +70,6 @@ interface LinkRow {
   hospital_id: string;
   is_registering: boolean;
   is_referral_destination: boolean;
-  has_own_records: boolean;
 }
 
 async function hospitalLink(
@@ -77,13 +80,7 @@ async function hospitalLink(
   const rows = await db.query<LinkRow>(
     `SELECT h.id AS hospital_id,
             (mj.hospital_id = h.id) AS is_registering,
-            ${IS_REFERRAL_DESTINATION} AS is_referral_destination,
-            (EXISTS (SELECT 1 FROM cached_anc_visits v
-                      WHERE v.journey_id = mj.id AND v.hospital_id = h.id)
-             OR EXISTS (SELECT 1 FROM cached_anc_lab_results l
-                         WHERE l.journey_id = mj.id AND l.hospital_id = h.id)
-             OR EXISTS (SELECT 1 FROM cached_patients p
-                         WHERE p.journey_id = mj.id AND p.hospital_id = h.id)) AS has_own_records
+            ${IS_REFERRAL_DESTINATION} AS is_referral_destination
        FROM hospitals h
        INNER JOIN maternal_journeys mj ON mj.id = ?
       WHERE h.hcode = ?`,
@@ -114,11 +111,8 @@ async function journeysWithFullAccess(
   return new Set(rows.map((row) => row.id));
 }
 
-const RESTRICTED_RULE_TEXT_RE =
-  /\b(hiv|syphilis|vdrl|rpr|nipt|cfdna|quad test|trisomy)\b|ซิฟิลิส|เอชไอวี|ดาวน์/i;
-
 function isRestrictedRule(rule: string): boolean {
-  return ANC_RESTRICTED_RISK_KEYS.has(rule) || RESTRICTED_RULE_TEXT_RE.test(rule);
+  return ANC_RESTRICTED_RISK_KEYS.has(rule) || RESTRICTED_RESULT_TEXT_RE.test(rule);
 }
 
 function hasRestrictedCode(referral: { diagnosisCode: string | null }): boolean {
@@ -223,8 +217,8 @@ export type JourneyDetailRead = JourneyDetailResponse & { serologyWithheld: bool
 
 /**
  * The only way the detail route reads a journey. The page stays province-wide,
- * but HIV and syphilis status follow the labs route's full tier. Own-records
- * hospitals are excluded too: these columns can come from any hospital.
+ * but HIV and syphilis status follow the labs route's full tier. A hospital's
+ * own rows do not open them: these columns can come from any hospital.
  */
 export async function readJourneyDetailForHospital(
   db: DatabaseAdapter,
@@ -298,12 +292,8 @@ export async function readJourneyLabsForHospital(
   if (hasFullAccess(link)) {
     return { status: 'ok', tier: 'full', results: await listJourneyLabResults(db, journeyId) };
   }
-  if (link?.has_own_records) {
-    // Only this hospital's rows: see the module note on what a link proves.
-    const results = await listJourneyLabResults(db, journeyId, {
-      onlyHospitalId: link.hospital_id,
-    });
-    return { status: 'ok', tier: 'own_results', results };
-  }
-  return { status: 'denied' };
+  const results = await listJourneyLabResults(db, journeyId, {
+    limitedTo: { hospitalId: link?.hospital_id ?? null },
+  });
+  return { status: 'ok', tier: 'non_sensitive', results };
 }

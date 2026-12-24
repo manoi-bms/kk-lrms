@@ -291,7 +291,7 @@ describe('Phase 1 Step 3 — PDPA & Cross-Hospital Isolation', () => {
       );
 
       const labsRead = await readJourneyLabsForHospital(db, journeyId, HOSP_B.hcode);
-      expect(labsRead.status).toBe('denied');
+      expect(labsRead).toMatchObject({ status: 'ok', tier: 'non_sensitive' });
 
       const detailRead = await readJourneyDetailForHospital(db, journeyId, HOSP_B.hcode);
       expect(detailRead?.serologyWithheld).toBe(true);

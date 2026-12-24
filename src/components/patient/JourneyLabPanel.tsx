@@ -1,4 +1,4 @@
-// Every ANC lab result on file for a pregnancy, from all hospitals involved.
+// The ANC lab results on file for a pregnancy, from all hospitals involved.
 // Display decisions come from buildJourneyLabPanel / presentLabResult.
 'use client';
 
@@ -15,7 +15,7 @@ import {
   ANC_LAB_ACCESS_DENIED,
   ANC_LAB_EARLIER_POSITIVE_NOTE,
   ANC_LAB_GREY_LEGEND,
-  ANC_LAB_OWN_RESULTS_NOTICE,
+  ANC_LAB_NON_SENSITIVE_NOTICE,
   ANC_LAB_SOURCE_LABEL,
 } from '@/config/anc-lab-display';
 import { useJourneyLabs } from '@/hooks/useJourneyLabs';
@@ -193,14 +193,7 @@ function Provenance({ sources }: { sources: JourneyLabPanelModel['sources'] }) {
   );
 }
 
-function PanelBody({
-  panel,
-  showMissing,
-}: {
-  panel: JourneyLabPanelModel;
-  /** Off when only part of the record is visible: absent here may exist elsewhere. */
-  showMissing: boolean;
-}) {
+function PanelBody({ panel }: { panel: JourneyLabPanelModel }) {
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -244,14 +237,14 @@ function PanelBody({
           </div>
         </Group>
       )}
-      {showMissing && <MissingTests items={panel.missing} />}
+      <MissingTests items={panel.missing} />
     </div>
   );
 }
 
 export function JourneyLabPanel({ journeyId }: { journeyId: string }) {
   const { results, tier, error, isForbidden, isLoading, mutate } = useJourneyLabs(journeyId);
-  const ownResultsOnly = tier === 'own_results';
+  const restrictedLeftOut = tier === 'non_sensitive';
 
   let body: ReactNode;
   if (isForbidden) {
@@ -273,7 +266,7 @@ export function JourneyLabPanel({ journeyId }: { journeyId: string }) {
       />
     );
   } else {
-    const panel = buildJourneyLabPanel(results);
+    const panel = buildJourneyLabPanel(results, { restrictedLeftOut });
     body = (
       <>
         {error && (
@@ -284,21 +277,21 @@ export function JourneyLabPanel({ journeyId }: { journeyId: string }) {
             onRetry={() => void mutate()}
           />
         )}
-        {ownResultsOnly && (
+        {restrictedLeftOut && (
           <InlineNotice tone="info" className="mb-2">
-            {ANC_LAB_OWN_RESULTS_NOTICE}
+            {ANC_LAB_NON_SENSITIVE_NOTICE}
           </InlineNotice>
         )}
         {results.length === 0 ? (
           <>
             <EmptyState
-              title={ownResultsOnly ? 'โรงพยาบาลนี้ยังไม่มีผลตรวจของผู้ป่วยรายนี้' : 'ยังไม่มีผลตรวจในระบบ'}
+              title={restrictedLeftOut ? 'ยังไม่มีผลตรวจที่แสดงได้' : 'ยังไม่มีผลตรวจในระบบ'}
               description="ผลตรวจจะแสดงเมื่อ HOSxP ของโรงพยาบาลซิงก์ข้อมูลเข้ามา"
             />
-            {!ownResultsOnly && <MissingTests items={panel.missing} />}
+            <MissingTests items={panel.missing} />
           </>
         ) : (
-          <PanelBody panel={panel} showMissing={!ownResultsOnly} />
+          <PanelBody panel={panel} />
         )}
       </>
     );

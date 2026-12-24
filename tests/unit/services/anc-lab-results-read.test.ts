@@ -93,14 +93,18 @@ describe('listJourneyLabResults', () => {
     expect(labs.find((l) => l.canonicalTest === 'CD4')?.numericValue).toBe(320);
   });
 
-  it('limits the rows to one hospital in the query when asked', async () => {
-    await seed([row('1', {})]);
-    expect(await listJourneyLabResults(db, journeyId, { onlyHospitalId: HOSPITAL_ID })).toHaveLength(1);
-    expect(
-      await listJourneyLabResults(db, journeyId, {
-        onlyHospitalId: '00000000-0000-4000-8000-0000000000ff',
-      }),
-    ).toEqual([]);
+  it('leaves restricted results out for a limited viewer, except on its own rows', async () => {
+    await seed([
+      row('1', { labItemsName: 'Hct', result: '33' }),
+      row('2', { labItemsName: 'Anti HIV (ANC)', result: 'Positive' }),
+    ]);
+    const tests = async (hospitalId: string | null) =>
+      (await listJourneyLabResults(db, journeyId, { limitedTo: { hospitalId } }))
+        .map((r) => r.canonicalTest)
+        .sort();
+    expect(await tests(HOSPITAL_ID)).toEqual(['HCT', 'HIV']);
+    expect(await tests('00000000-0000-4000-8000-0000000000ff')).toEqual(['HCT']);
+    expect(await tests(null)).toEqual(['HCT']);
   });
 
   it('returns unclassified results by their original names', async () => {

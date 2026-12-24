@@ -1,5 +1,6 @@
-// GET /api/journeys/[journeyId]/labs: every ANC lab result for a pregnancy.
-// Includes decrypted HIV and syphilis results; see readJourneyLabsForHospital.
+// GET /api/journeys/[journeyId]/labs: the ANC lab results for a pregnancy.
+// HIV, syphilis and other restricted results go only to the hospitals caring
+// for her; see readJourneyLabsForHospital.
 import { NextResponse, type NextRequest } from 'next/server';
 import { getDatabase } from '@/db/connection';
 import { tryLogAccess } from '@/services/audit';

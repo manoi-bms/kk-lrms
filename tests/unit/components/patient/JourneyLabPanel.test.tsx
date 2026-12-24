@@ -5,7 +5,7 @@ import type { JourneyLabResult } from '@/services/anc-lab-results';
 
 type HookResult = {
   results: JourneyLabResult[] | null;
-  tier: 'full' | 'own_results' | null;
+  tier: 'full' | 'non_sensitive' | null;
   error: Error | undefined;
   isForbidden: boolean;
   isLoading: boolean;
@@ -80,32 +80,38 @@ describe('JourneyLabPanel', () => {
     expect(screen.getByRole('button', { name: /ลองใหม่/ })).toBeTruthy();
   });
 
-  it('explains a permission denial, says who to contact and offers no retry', () => {
+  it('explains a denial to an account with no hospital and offers no retry', () => {
     show(null, { error: new Error('x'), isForbidden: true });
     expect(screen.getByText(/ไม่มีสิทธิ์ดูผลตรวจ/)).toBeTruthy();
-    expect(screen.getByText(/ติดต่อโรงพยาบาลที่ผู้ป่วยฝากครรภ์/)).toBeTruthy();
+    expect(screen.getByText(/บัญชีนี้ไม่ได้ระบุโรงพยาบาล/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /ลองใหม่/ })).toBeNull();
   });
 
-  describe('own results only', () => {
-    const notice = /แสดงเฉพาะผลตรวจของโรงพยาบาลนี้/;
-    const viaReferral = /โรงพยาบาลอื่น.*การส่งต่อ/;
+  describe('without the restricted results', () => {
+    const notice = /ไม่แสดงผลที่จำกัดสิทธิ์/;
 
-    it('says the list is partial and how to see the rest', () => {
-      show([lab()], { tier: 'own_results' });
-      expect(screen.getByText(notice).textContent).toMatch(viaReferral);
+    it('shows the routine results and says which kinds are left out, and who to ask', () => {
+      show([lab()], { tier: 'non_sensitive' });
+      expect(tile('Hct').textContent).toContain('33');
+      const text = screen.getByText(notice).textContent ?? '';
+      for (const kind of ['HIV', 'ซิฟิลิส', 'ดาวน์ซินโดรม', 'ธาลัสซีเมีย', 'สามี']) {
+        expect(text).toContain(kind);
+      }
+      expect(text).toMatch(/ติดต่อโรงพยาบาลที่ผู้ป่วยฝากครรภ์/);
     });
 
-    it('never reads as no results existing when this hospital has none', () => {
-      show([], { tier: 'own_results' });
+    it('never reads as no results existing when nothing may be shown', () => {
+      show([], { tier: 'non_sensitive' });
       expect(screen.getByText(notice)).toBeTruthy();
       expect(screen.queryByText('ยังไม่มีผลตรวจในระบบ')).toBeNull();
-      expect(screen.getByText('โรงพยาบาลนี้ยังไม่มีผลตรวจของผู้ป่วยรายนี้')).toBeTruthy();
+      expect(screen.getByText('ยังไม่มีผลตรวจที่แสดงได้')).toBeTruthy();
     });
 
-    it('hides the missing-tests list, which cannot be known from partial data', () => {
-      show([lab()], { tier: 'own_results' });
-      expect(screen.queryByTestId('lab-missing-list')).toBeNull();
+    it.each([[[lab()]], [[]]])('lists missing routine tests, never HIV or syphilis', (results) => {
+      show(results, { tier: 'non_sensitive' });
+      const missing = screen.getByTestId('lab-missing-list').textContent;
+      expect(missing).toContain('HBsAg');
+      expect(missing).not.toMatch(/HIV|ซิฟิลิส/);
     });
 
     it('shows no notice with full access', () => {

@@ -16,7 +16,10 @@ import {
   ANC_THALASSEMIA_FIELDS,
   CONCEALED_RESULT_FORMS,
   MISSING_RESULT_FORMS,
+  PARTNER_LAB_NAME_RE,
   QUALITATIVE_RESULT_FORMS,
+  RESTRICTED_RESULT_TEXT_RE,
+  ROUTINE_LAB_NAME_RE,
   type AncLabInterpretation,
   type AncLabNameRule,
   type AncLabResultShape,
@@ -223,6 +226,24 @@ export function testNamedBy(
 }
 
 /** Whether a lab_order item is one the app wants; its value is judged later. */
+/**
+ * Whether only the hospitals caring for her may read this row. Fails closed: a
+ * row no rule could name is open only if every name on it is a routine test.
+ */
+export function isRestrictedLab(row: {
+  canonicalTest: AncLabTest | null;
+  ancLabName: string | null;
+  labItemsName: string | null;
+}): boolean {
+  if (row.canonicalTest && ANC_LAB_TESTS[row.canonicalTest].sensitive) return true;
+  const names = [row.ancLabName, row.labItemsName].map(normaliseName).filter(Boolean);
+  if (names.some((n) => RESTRICTED_RESULT_TEXT_RE.test(n) || PARTNER_LAB_NAME_RE.test(n))) {
+    return true;
+  }
+  if (row.canonicalTest) return false;
+  return names.length === 0 || !names.every((n) => ROUTINE_LAB_NAME_RE.test(n));
+}
+
 export function isClassifiableLabOrderName(labItemsName: string): boolean {
   return matchNameRule({ source: 'lab_order', ancLabName: null, labItemsName })?.test != null;
 }

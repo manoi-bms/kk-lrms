@@ -21,6 +21,7 @@ import {
 import {
   ANC_LAB_RH_FORM_WORD_NOTE,
   ANC_LAB_STICKY_POSITIVE_TESTS,
+  ANC_LAB_TESTS,
   type AncLabTest,
 } from '@/config/anc-lab-canon';
 import { DOWN_STATUS_TH, type DownStatus } from '@/config/down-screening';
@@ -366,8 +367,15 @@ function latestSyncPerHospital(results: JourneyLabResult[]): JourneyLabPanelMode
   return [...byHospital.values()];
 }
 
-/** `results` must be newest first, as listJourneyLabResults returns them. */
-export function buildJourneyLabPanel(results: JourneyLabResult[]): JourneyLabPanelModel {
+/**
+ * `results` must be newest first, as listJourneyLabResults returns them.
+ * `restrictedLeftOut`: HIV and the like are absent because the viewer may not
+ * read them, so they must not be listed as having no record.
+ */
+export function buildJourneyLabPanel(
+  results: JourneyLabResult[],
+  { restrictedLeftOut = false }: { restrictedLeftOut?: boolean } = {},
+): JourneyLabPanelModel {
   const byTest = new Map<AncLabTest, JourneyLabResult[]>();
   const other: JourneyLabResult[] = [];
   for (const r of results) {
@@ -397,6 +405,7 @@ export function buildJourneyLabPanel(results: JourneyLabResult[]): JourneyLabPan
     other,
     missing: ANC_LAB_CORE_ITEMS.filter(
       (item) =>
+        !(restrictedLeftOut && item.tests.some((test) => ANC_LAB_TESTS[test].sensitive)) &&
         !item.tests.some(
           (test) => namedOnly.has(test) || byTest.get(test)?.some((r) => !isMissing(r)),
         ),

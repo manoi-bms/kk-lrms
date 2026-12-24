@@ -1,5 +1,7 @@
 // The labs route hands out decrypted HIV and syphilis results, so who may read
 // them, and that each read leaves an audit row, is the point of these tests.
+// Routine results are open to every hospital (owner, 2026-12-25), so staff who
+// monitor the province can see her other risks.
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { createTestDb } from '../../helpers/testDb';
@@ -104,32 +106,36 @@ describe('GET /api/journeys/[journeyId]/labs', () => {
     expect(await auditRows()).toHaveLength(0);
   });
 
-  it('denies a hospital with no link to the journey, with an actionable Thai message', async () => {
+  it('never sends the HIV result to a hospital with no link to the journey', async () => {
     signInAt(UNRELATED.hcode);
     const res = await call(journeyId);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toContain('no-store');
     const text = JSON.stringify(await res.json());
     expect(text).not.toContain(SECRET);
-    expect(text).toContain('ไม่มีสิทธิ์');
-    expect(await auditRows()).toHaveLength(0);
+    expect(text).not.toMatch(/hiv/i);
+    expect(JSON.parse(text)).toEqual({ results: [], tier: 'non_sensitive' });
   });
 
   it.each([
-    ['ADMIN', { role: 'ADMIN' }],
-    ['a read-only unit', { accessMode: 'readonly' }],
-  ])('gives %s from an unrelated hospital no bypass', async (_label, extra) => {
-    signInAt(UNRELATED.hcode, extra);
-    expect((await call(journeyId)).status).toBe(403);
-  });
-
-  it('denies the exempt system hcodes too', async () => {
-    signInAt('99999');
-    expect((await call(journeyId)).status).toBe(403);
+    ['ADMIN', UNRELATED.hcode, { role: 'ADMIN' }],
+    ['a read-only unit', UNRELATED.hcode, { accessMode: 'readonly' }],
+    ['an exempt system hcode', '99999', {}],
+  ])('gives %s no HIV result either', async (_label, hcode, extra) => {
+    signInAt(hcode, extra);
+    const res = await call(journeyId);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ results: [], tier: 'non_sensitive' });
   });
 
   it('denies a session with no hospital code', async () => {
     signInAt(UNRELATED.hcode, { hospitalCode: undefined });
-    expect((await call(journeyId)).status).toBe(403);
+    const res = await call(journeyId);
+    expect(res.status).toBe(403);
+    const text = JSON.stringify(await res.json());
+    expect(text).toContain('ไม่มีสิทธิ์');
+    expect(text).not.toContain(SECRET);
+    expect(await auditRows()).toHaveLength(0);
   });
 
   it('returns 404 for an unknown or malformed journey id', async () => {
@@ -177,6 +183,42 @@ describe('GET /api/journeys/[journeyId]/labs', () => {
     );
   }
 
+  /** A row as it is stored: names in the clear, the result encrypted. */
+  async function addNamedLab(
+    canonicalTest: string | null,
+    names: { lab?: string; anc?: string },
+    result: string,
+    hospitalId = REGISTERING.id,
+  ) {
+    const now = new Date().toISOString();
+    await db.execute(
+      `INSERT INTO cached_anc_lab_results
+         (id, journey_id, hospital_id, source, source_key, result_date, canonical_test, lab_items_name, anc_lab_name, raw_result, concealed, content_hash, synced_at, created_at)
+       VALUES (?, ?, ?, 'lab_order', ?, '2026-04-02', ?, ?, ?, ?, false, 'h', ?, ?)`,
+      [
+        uuidv4(),
+        journeyId,
+        hospitalId,
+        uuidv4(),
+        canonicalTest,
+        names.lab ?? null,
+        names.anc ?? null,
+        encrypt(result, getEncryptionKey()),
+        now,
+        now,
+      ],
+    );
+  }
+
+  /** What a hospital with no link to her reads. */
+  async function rawSeenBy(hcode: string): Promise<(string | null)[]> {
+    signInAt(hcode);
+    const body = (await (await call(journeyId)).json()) as {
+      results: Array<{ rawResult: string | null }>;
+    };
+    return body.results.map((r) => r.rawResult).sort();
+  }
+
   async function addAdmission(hospitalId: string) {
     const now = new Date().toISOString();
     await db.execute(
@@ -185,6 +227,9 @@ describe('GET /api/journeys/[journeyId]/labs', () => {
       [uuidv4(), hospitalId, now, journeyId, now, now, now],
     );
   }
+
+  /** She has only an HIV result on file at this point. */
+  const NOTHING_RESTRICTED = { status: 200, tier: 'non_sensitive', hospitals: [] };
 
   async function read(hcode: string) {
     signInAt(hcode);
@@ -215,36 +260,115 @@ describe('GET /api/journeys/[journeyId]/labs', () => {
     );
 
     it('unlocks a destination as soon as the referral record exists', async () => {
-      expect((await read(REFERRED_TO.hcode)).status).toBe(403);
+      expect((await read(REFERRED_TO.hcode)).tier).toBe('non_sensitive');
       await addReferral(REGISTERING.id, REFERRED_TO.id, 'INITIATED');
       expect((await read(REFERRED_TO.hcode)).tier).toBe('full');
     });
 
-    it.each(['REJECTED', 'EXPIRED'])('gives a %s referral destination nothing', async (status) => {
-      await addReferral(REGISTERING.id, REFERRED_TO.id, status);
-      expect((await read(REFERRED_TO.hcode)).status).toBe(403);
+    it.each(['REJECTED', 'EXPIRED'])(
+      'gives a %s referral destination no restricted result',
+      async (status) => {
+        await addReferral(REGISTERING.id, REFERRED_TO.id, status);
+        expect(await read(REFERRED_TO.hcode)).toEqual(NOTHING_RESTRICTED);
+      },
+    );
+  });
+
+  describe('routine results are open to every hospital', () => {
+    it('shows an unrelated hospital the routine results and not the restricted ones', async () => {
+      await addNamedLab('HCT', { lab: 'Hct' }, '28');
+      await addNamedLab('HBSAG', { lab: 'HBsAg' }, 'Negative');
+      await addNamedLab('GST', { lab: 'DTX', anc: 'ตรวจ GCT' }, '168');
+      for (const test of [
+        'HIV',
+        'CD4',
+        'VDRL_RPR',
+        'TREPONEMAL',
+        'SYPHILIS_UNSPECIFIED',
+        'DOWN_NIPT',
+        'DOWN_SCREEN',
+        'TRISOMY_18',
+        'KARYOTYPE',
+        'ALPHA1',
+        'THAL_RESULT',
+        'PARTNER_DCIP',
+      ]) {
+        await addNamedLab(test, { lab: 'x' }, `secret ${test}`);
+      }
+      expect(await rawSeenBy(UNRELATED.hcode)).toEqual(['168', '28', 'Negative']);
+    });
+
+    it('still gives the registering hospital everything', async () => {
+      await addNamedLab('HCT', { lab: 'Hct' }, '28');
+      await addNamedLab(null, { lab: 'HIV Combi (COI)' }, '0.12');
+      expect(await rawSeenBy(REGISTERING.hcode)).toEqual(['0.12', '28', SECRET]);
+    });
+
+    // Names the classifier cannot place, as hospitals really write them.
+    it.each([
+      [{ lab: 'HIV Combi (COI)' }],
+      [{ lab: 'HIV Combi (COI)_2' }],
+      [{ lab: 'Anti HIV', anc: 'Anti HIV' }],
+      [{ lab: 'Syphilis COI', anc: 'VDRL ครั้งที่1' }],
+      [{ lab: 'TPPA', anc: 'ตรวจ TPHA' }],
+      [{ lab: 'Hct', anc: 'ตรวจ HIV' }],
+      [{ lab: 'HBsAg (สามี)' }],
+      [{ lab: 'ตรวจพิเศษ' }],
+      [{ lab: 'Hct', anc: 'ตรวจพิเศษ' }],
+      [{}],
+    ])('withholds an unrecognised row that is not clearly routine: %j', async (names) => {
+      await addNamedLab(null, names, '0.12');
+      expect(await rawSeenBy(UNRELATED.hcode)).toEqual([]);
+    });
+
+    it.each([
+      [{ lab: 'Hct ครั้งที่ 2', anc: 'ตรวจ Hct 2' }],
+      [{ lab: '#HBs Ag', anc: 'ตรวจ HBsAg' }],
+      [{ lab: '#Blood group (ABO) Tube method', anc: 'ตรวจ Blood group (ABO)' }],
+      [{ lab: 'ABO-Cell Grouping (Tube):' }],
+      [{ lab: 'c_MCHC', anc: 'MCH' }],
+      [{ lab: 'OF', anc: 'ตรวจ OF' }],
+      [{ lab: '2hr.PG', anc: 'ตรวจ 2hr PG' }],
+      [{ lab: 'BS 1', anc: 'ตรวจ OGTT(1hr)' }],
+      [{ lab: 'Anti-D  [Rh] (Tube method)', anc: 'ตรวจ Rh' }],
+    ])('shows an unrecognised row whose every name is a routine test: %j', async (names) => {
+      await addNamedLab(null, names, '31');
+      expect(await rawSeenBy(UNRELATED.hcode)).toEqual(['31']);
+    });
+
+    it('withholds a routine test whose text or names give away a restricted one', async () => {
+      await addNamedLab('HB_TYPING', { lab: 'Hb typing' }, 'EA; Anti HIV reactive');
+      await addNamedLab('HCT', { lab: 'Hct', anc: 'ตรวจ HIV' }, '30');
+      expect(await rawSeenBy(UNRELATED.hcode)).toEqual([]);
+    });
+
+    it('never decrypts a restricted result for a hospital that may not read it', async () => {
+      await db.execute("UPDATE cached_anc_lab_results SET raw_result = 'not ciphertext'");
+      const warn = vi.spyOn(logger, 'warn');
+      expect(await rawSeenBy(UNRELATED.hcode)).toEqual([]);
+      expect(warn).not.toHaveBeenCalled();
     });
   });
 
-  describe('own results only', () => {
+  describe("a hospital's own rows", () => {
     it('shows a hospital with only a pushed visit none of the other hospital\'s rows', async () => {
       await addVisit(VISITED.id);
-      expect(await read(VISITED.hcode)).toEqual({ status: 200, tier: 'own_results', hospitals: [] });
+      expect(await read(VISITED.hcode)).toEqual({ status: 200, tier: 'non_sensitive', hospitals: [] });
     });
 
-    it('returns that hospital\'s own rows and no others', async () => {
+    it('returns that hospital\'s own HIV row and no other hospital\'s', async () => {
       await addLab(VISITED.id, 'Negative');
       expect(await read(VISITED.hcode)).toEqual({
         status: 200,
-        tier: 'own_results',
+        tier: 'non_sensitive',
         hospitals: [VISITED.hcode],
       });
     });
 
     it('gives a walk-in labor admission its own rows only, once the admission syncs', async () => {
-      expect((await read(VISITED.hcode)).status).toBe(403);
+      expect(await read(VISITED.hcode)).toEqual(NOTHING_RESTRICTED);
       await addAdmission(VISITED.id);
-      expect(await read(VISITED.hcode)).toEqual({ status: 200, tier: 'own_results', hospitals: [] });
+      expect(await read(VISITED.hcode)).toEqual({ status: 200, tier: 'non_sensitive', hospitals: [] });
     });
 
     it('does not widen when a rejected referral sits beside its own visit', async () => {
@@ -252,7 +376,7 @@ describe('GET /api/journeys/[journeyId]/labs', () => {
       await addReferral(REGISTERING.id, REFERRED_TO.id, 'REJECTED');
       expect(await read(REFERRED_TO.hcode)).toEqual({
         status: 200,
-        tier: 'own_results',
+        tier: 'non_sensitive',
         hospitals: [],
       });
     });
@@ -261,12 +385,12 @@ describe('GET /api/journeys/[journeyId]/labs', () => {
   describe('links a hospital can create alone', () => {
     it('ignores a referral a hospital created to itself', async () => {
       await addReferral(UNRELATED.id, UNRELATED.id, 'ACCEPTED');
-      expect((await read(UNRELATED.hcode)).status).toBe(403);
+      expect(await read(UNRELATED.hcode)).toEqual(NOTHING_RESTRICTED);
     });
 
     it('ignores a referral the hospital sent elsewhere', async () => {
       await addReferral(UNRELATED.id, REFERRED_TO.id, 'ACCEPTED');
-      expect((await read(UNRELATED.hcode)).status).toBe(403);
+      expect(await read(UNRELATED.hcode)).toEqual(NOTHING_RESTRICTED);
     });
 
     it('keeps a sender with its own visit to its own rows', async () => {
@@ -274,7 +398,7 @@ describe('GET /api/journeys/[journeyId]/labs', () => {
       await addReferral(UNRELATED.id, REFERRED_TO.id, 'ACCEPTED');
       expect(await read(UNRELATED.hcode)).toEqual({
         status: 200,
-        tier: 'own_results',
+        tier: 'non_sensitive',
         hospitals: [],
       });
     });
@@ -284,13 +408,13 @@ describe('GET /api/journeys/[journeyId]/labs', () => {
         UNRELATED.id,
         journeyId,
       ]);
-      expect((await read(UNRELATED.hcode)).status).toBe(403);
+      expect(await read(UNRELATED.hcode)).toEqual(NOTHING_RESTRICTED);
     });
   });
 
   it.each([
     ['full', () => REGISTERING.hcode],
-    ['own_results', () => VISITED.hcode],
+    ['non_sensitive', () => VISITED.hcode],
   ])('writes one audit row for a successful read, with tier %s', async (tier, hcode) => {
     await addVisit(VISITED.id);
     signInAt(hcode());
