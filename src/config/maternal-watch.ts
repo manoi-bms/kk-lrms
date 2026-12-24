@@ -30,6 +30,16 @@ export const WATCH_LEVEL_TONE: Record<WatchLevel, StatusTone> = {
   clear: 'neutral',
 };
 
+export const WATCH_LEVEL_TH: Record<WatchLevel, string> = {
+  danger: 'ต้องดูทันที',
+  warn: 'เฝ้าระวัง',
+  risk_high: 'เสี่ยงสูง',
+  risk: 'มีความเสี่ยง',
+  unknown: 'ข้อมูลไม่พอ',
+  // Not "normal": it only says that no rule here was met.
+  clear: 'ไม่ถึงเกณฑ์เฝ้าระวัง',
+};
+
 /** Shown wherever these scores are, until sign-off item 11 is answered. */
 export const WATCH_PROVISIONAL_TH = 'เกณฑ์ชั่วคราว รอสูติแพทย์รับรอง ใช้ประกอบการประเมิน ไม่แทนการตรวจ';
 

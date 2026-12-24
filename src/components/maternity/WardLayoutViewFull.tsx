@@ -28,8 +28,13 @@ import { decideBedMoveAction, type BedMoveDecision } from './decideBedMoveAction
 import { BedMoveReasonModal } from './BedMoveReasonModal';
 import type { BedSlot, BedOccupancyFull } from '@/types/maternity-ward';
 import type { ConnectionConfig } from '@/types/bms-browser';
-import type { MaternalScreenSummaryItem } from '@/types/api';
-import { UNPLACED_SECTION, formatRoomSummary, sharedBedNotice, unplacedBedLabel } from '@/config/ward-display';
+import type { LaborRisk, MaternalScreenSummaryItem } from '@/types/api';
+import {
+  UNPLACED_SECTION,
+  formatRoomSummary,
+  sharedBedNotice,
+  unplacedBedLabel,
+} from '@/config/ward-display';
 import {
   groupBedsByRoom,
   placeOccupants,
@@ -84,6 +89,8 @@ export interface WardLayoutViewFullProps {
    * resolves to `null` — GC-H4 degrade-to-no-chips, never an error tile.
    */
   maternalScreenSummaries?: Map<string, MaternalScreenSummaryItem> | null;
+  /** PIH and PPH risk by AN (useLaborRisk). */
+  laborRisk?: ReadonlyMap<string, LaborRisk>;
 }
 
 // Drag-id encoding — bednos are unique per ward in HOSxP (PK on `bedno`).
@@ -101,6 +108,8 @@ interface DraggableBedTileProps {
   marketplaceToken?: string | null;
   /** Lookup by occupant.an — see maternalScreenSummaries above. */
   maternalScreenSummaries?: Map<string, MaternalScreenSummaryItem> | null;
+  /** PIH and PPH risk by AN (useLaborRisk). */
+  laborRisk?: ReadonlyMap<string, LaborRisk>;
 }
 
 // Per-bed wrapper that enrols the tile as both droppable (always) and
@@ -116,6 +125,7 @@ function DraggableBedTile({
   config,
   marketplaceToken,
   maternalScreenSummaries,
+  laborRisk,
 }: DraggableBedTileProps) {
   const id = dragId(bed);
   const shared = occupants.length > 1;
@@ -140,10 +150,7 @@ function DraggableBedTile({
       style={style}
       data-testid={`bed-slot-${bed.bedno}`}
       data-over={isOver ? 'true' : undefined}
-      className={cn(
-        'flex flex-col gap-2',
-        isOver && 'rounded-2xl ring-2 ring-brand ring-offset-2',
-      )}
+      className={cn('flex flex-col gap-2', isOver && 'rounded-2xl ring-2 ring-brand ring-offset-2')}
       {...(occupants.length === 1 ? draggable.listeners : {})}
       {...draggable.attributes}
     >
@@ -168,6 +175,7 @@ function DraggableBedTile({
           config={config}
           marketplaceToken={marketplaceToken}
           maternalScreenSummary={o ? (maternalScreenSummaries?.get(o.an) ?? null) : null}
+          risk={o ? laborRisk?.get(o.an) : undefined}
         />
       ))}
     </div>
@@ -182,6 +190,7 @@ function UnplacedSection({
   config,
   marketplaceToken,
   maternalScreenSummaries,
+  laborRisk,
 }: {
   unplaced: UnplacedOccupant[];
   now: number;
@@ -189,6 +198,8 @@ function UnplacedSection({
   config?: ConnectionConfig | null;
   marketplaceToken?: string | null;
   maternalScreenSummaries?: Map<string, MaternalScreenSummaryItem> | null;
+  /** PIH and PPH risk by AN (useLaborRisk). */
+  laborRisk?: ReadonlyMap<string, LaborRisk>;
 }) {
   if (unplaced.length === 0) return null;
   return (
@@ -211,6 +222,7 @@ function UnplacedSection({
             config={config}
             marketplaceToken={marketplaceToken}
             maternalScreenSummary={maternalScreenSummaries?.get(occupant.an) ?? null}
+            risk={laborRisk?.get(occupant.an)}
           />
         ))}
       </div>
@@ -229,6 +241,7 @@ export function WardLayoutViewFull({
   config,
   marketplaceToken,
   maternalScreenSummaries,
+  laborRisk,
 }: WardLayoutViewFullProps) {
   const rooms = groupBedsByRoom(beds);
   const placement = placeOccupants(beds, occupancy);
@@ -310,6 +323,7 @@ export function WardLayoutViewFull({
           config={config}
           marketplaceToken={marketplaceToken}
           maternalScreenSummaries={maternalScreenSummaries}
+          laborRisk={laborRisk}
         />
         {rooms.map((room) => {
           // The room's own placed patients only — the ward-level summary adds
@@ -329,17 +343,25 @@ export function WardLayoutViewFull({
               config={config}
               marketplaceToken={marketplaceToken}
               maternalScreenSummaries={maternalScreenSummaries}
+              laborRisk={laborRisk}
             />
           );
           return (
-            <section key={room.roomno} data-testid={`ward-room-${room.roomno}`} aria-label={roomTitle}>
+            <section
+              key={room.roomno}
+              data-testid={`ward-room-${room.roomno}`}
+              aria-label={roomTitle}
+            >
               <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h2 title={`รหัสห้อง ${room.roomno}`} className="text-title text-ink">
                   {roomTitle}
                 </h2>
                 <p className="text-label tabular-nums text-ink-muted">{formatRoomSummary(sum)}</p>
               </header>
-              <div data-testid="ward-room-grid" className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] items-start gap-4">
+              <div
+                data-testid="ward-room-grid"
+                className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] items-start gap-4"
+              >
                 {taken.map(slot)}
                 {/* Free and closed beds: one small cell after the patients, so an
                     empty bed never takes the space of a patient. */}

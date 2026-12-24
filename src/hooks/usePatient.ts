@@ -40,6 +40,7 @@ export function usePatient(patientId: string | null) {
     // the woman had prior ANC registration. Consumers render the ANC
     // summary panel off this; absent → labor-only admission.
     journeyContext: detail?.journeyContext ?? null,
+    watch: detail?.watch ?? null,
     vitals: vitalsData?.vitals ?? [],
     contractions: contractionsData?.contractions ?? [],
     isLoading: loadingDetail || loadingVitals || loadingContractions,

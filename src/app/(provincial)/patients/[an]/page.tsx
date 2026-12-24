@@ -28,6 +28,7 @@ import { ReferralHistoryCard } from '@/components/patient/detail/ReferralHistory
 import { NewbornOutcomesCard } from '@/components/patient/detail/NewbornOutcomesCard';
 import { PartographWorkspace, cdssTabBadge } from '@/components/patient/detail/PartographWorkspace';
 import { PatientFactsStrip } from '@/components/patient/detail/PatientFactsStrip';
+import { MaternalWatchCard } from '@/components/patient/detail/MaternalWatchCard';
 import { VitalsCard } from '@/components/patient/detail/VitalsCard';
 import { HighRiskAlert } from '@/components/shared/HighRiskAlert';
 import { LoadingState } from '@/components/shared/LoadingState';
@@ -65,6 +66,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ an: st
     patient,
     cpdScore,
     journeyContext,
+    watch,
     vitals,
     contractions,
     isLoading,
@@ -145,6 +147,8 @@ export default function PatientDetailPage({ params }: { params: Promise<{ an: st
     .filter((f) => f.failed)
     .map(({ label, retry }) => ({ label, retry: () => void retry() }));
 
+  // Once she has left, a score built on her last readings means nothing.
+  const inHospital = patient.laborStatus === 'ACTIVE' || patient.laborStatus === 'DELIVERED';
   const badge = partogram ? cdssTabBadge(partogram.alerts) : null;
   const gpal = [
     patient.gravida != null ? `G${patient.gravida}` : null,
@@ -224,6 +228,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ an: st
             laborStatus: patient.laborStatus,
             readings: vitalReadings(vitals),
             cpdScore: cpd?.score ?? null,
+            watch,
           })}
           actions={actions}
         />
@@ -304,6 +309,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ an: st
             )}
             <div className="grid grid-cols-1 items-start gap-5 @min-[1000px]:grid-cols-2">
               <div className="flex min-w-0 flex-col gap-5">
+                {inHospital && <MaternalWatchCard watch={watch} />}
                 <VitalsCard vitals={vitals} laborStatus={patient.laborStatus} />
                 <LaborProgressCard
                   partogramEntries={partogram?.entries ?? null}

@@ -11,6 +11,8 @@ import {
 } from '@/config/obstetric-display';
 import type { AttentionTone } from '@/config/page-headlines';
 import { CPD_FACTOR_MAX_SCORES, CPD_FACTOR_WEIGHTS, isHighRisk } from '@/config/risk-levels';
+import type { WatchLevel } from '@/config/maternal-watch';
+import { watchFindings, type MaternalWatch } from '@/services/maternal-watch';
 import type { PatientDetailResponse, VitalSignEntry } from '@/types/api';
 
 type Patient = PatientDetailResponse['patient'];
@@ -182,23 +184,25 @@ export function patientAttention({
   laborStatus,
   readings,
   cpdScore,
+  watch = null,
 }: {
   laborStatus: string;
   readings: readonly VitalReading[];
   cpdScore: number | null;
+  watch?: MaternalWatch | null;
 }): PatientAttention {
   // Once she has left, her last readings are history, not an alarm.
   if (laborStatus !== 'ACTIVE' && laborStatus !== 'DELIVERED') return {};
   const words = (status: VitalStatus) =>
     readings.flatMap((r) => (r.status === status && r.words ? [r.words] : []));
 
-  const alarms = words('critical');
+  const alarms = [...words('critical'), ...watchWords(watch, 'danger', readings)];
   // CPD is about whether this birth will obstruct; after the birth it is over.
   if (laborStatus === 'ACTIVE' && cpdScore !== null && isHighRisk(cpdScore)) {
     alarms.push(`คะแนน CPD สูง ${cpdScore}`);
   }
   if (alarms.length > 0) return { attention: alarms, attentionTone: 'urgent' };
-  const borderline = words('warning');
+  const borderline = [...words('warning'), ...watchWords(watch, 'warn', readings)];
   if (borderline.length > 0) return { attention: borderline, attentionTone: 'warn' };
   const measured = readings.some((r) => r.value !== null);
   return {
@@ -206,6 +210,29 @@ export function patientAttention({
     attentionTone: 'calm',
   };
 }
+
+/** What the watch adds to the readings: ratios, and a pressure with protein. */
+function watchWords(
+  watch: MaternalWatch | null,
+  level: WatchLevel,
+  readings: readonly VitalReading[],
+): string[] {
+  const named = readings.flatMap((r) =>
+    r.status === LEVEL_STATUS[level] && r.words ? [r.words] : [],
+  );
+  return watchFindings(watch ?? {})
+    .filter(({ item }) => item.level === level)
+    .flatMap(({ key, item }) => {
+      if (key === 'shock') return [item.label];
+      if (key === 'meows') return [[item.label, ...item.reasons].join(' ')];
+      if (key === 'pph') return named.some((w) => w.includes('เลือดออก')) ? [] : [item.label];
+      return named.includes(item.label) ? [] : [[item.label, ...item.reasons].join(' ')];
+    });
+}
+const LEVEL_STATUS: Partial<Record<WatchLevel, VitalStatus>> = {
+  danger: 'critical',
+  warn: 'warning',
+};
 
 // ---------------------------------------------------------------- CPD factors
 

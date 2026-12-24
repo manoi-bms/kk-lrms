@@ -10,6 +10,7 @@ import {
   type VitalKey,
 } from '@/services/patient-findings';
 import type { VitalSignEntry } from '@/types/api';
+import { makeWatch } from '../../helpers/dashboard-fixtures';
 
 const T = '2026-12-24T03:00:00Z';
 const vital = (v: Partial<VitalSignEntry>, measuredAt = T): VitalSignEntry => ({
@@ -144,6 +145,70 @@ describe('patientAttention — the line under the name', () => {
     expect(at({ pphAmountMl: 1200 }, { laborStatus: 'DELIVERED' })).toEqual({
       attention: ['เลือดออกหลังคลอด 1,200 มล.'],
       attentionTone: 'urgent',
+    });
+  });
+
+  describe('with the maternal watch', () => {
+    const shock = (level: 'danger' | 'warn' | 'clear', value: number) => ({
+      ...makeWatch().shock,
+      level,
+      value,
+      label: `Shock index ${value}`,
+    });
+    const ordinary = { sbp: 104, dbp: 70, maternalHr: 98 };
+
+    it('is never calm when pulse and pressure are each fine but their ratio is not', () => {
+      expect(at(ordinary).attentionTone).toBe('calm');
+      expect(at(ordinary, { watch: makeWatch({ shock: shock('warn', 0.94) }) })).toEqual({
+        attention: ['Shock index 0.94'],
+        attentionTone: 'warn',
+      });
+      expect(at(ordinary, { watch: makeWatch({ shock: shock('danger', 1.45) }) })).toEqual({
+        attention: ['Shock index 1.45'],
+        attentionTone: 'urgent',
+      });
+    });
+
+    it('does not say the same pressure or blood loss twice', () => {
+      const watch = makeWatch({
+        pih: { ...makeWatch().pih, level: 'danger', label: 'ความดันสูงมาก 165/100' },
+        pph: { ...makeWatch().pph, level: 'danger', label: 'เสียเลือด 1,200 มล.' },
+      });
+      expect(at({ sbp: 165, dbp: 100, pphAmountMl: 1200 }, { watch }).attention).toEqual([
+        'ความดันสูงมาก 165/100',
+        'เลือดออกหลังคลอด 1,200 มล.',
+      ]);
+    });
+
+    it('names a high pressure with protein as an alarm, though the pressure alone is amber', () => {
+      const watch = makeWatch({
+        pih: {
+          ...makeWatch().pih,
+          level: 'danger',
+          label: 'ความดันสูง 145/92',
+          reasons: ['โปรตีนในปัสสาวะ +3'],
+        },
+      });
+      expect(at({ sbp: 145, dbp: 92 }, { watch })).toEqual({
+        attention: ['ความดันสูง 145/92 โปรตีนในปัสสาวะ +3'],
+        attentionTone: 'urgent',
+      });
+    });
+
+    it('says which reading made MEOWS red, and leaves it out when the reading is already named', () => {
+      const meows = {
+        ...makeWatch().meows,
+        level: 'danger' as const,
+        label: 'MEOWS แดง',
+        reasons: ['อัตราการหายใจ 32'],
+      };
+      expect(at(ordinary, { watch: makeWatch({ meows }) }).attention).toEqual([
+        'MEOWS แดง อัตราการหายใจ 32',
+      ]);
+      expect(at({ sbp: 165, dbp: 100 }, { watch: makeWatch({ meows }) }).attention).toEqual([
+        'ความดันสูงมาก 165/100',
+        'MEOWS แดง อัตราการหายใจ 32',
+      ]);
     });
   });
 });

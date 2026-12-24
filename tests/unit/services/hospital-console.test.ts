@@ -10,6 +10,7 @@ import {
   laborSignals,
   sortByUrgency,
 } from '@/services/hospital-console';
+import { makeWatch } from '../../helpers/dashboard-fixtures';
 import type { ConsoleLaborPatient } from '@/types/hospital-console';
 import type { JourneyListItem } from '@/types/api';
 
@@ -78,6 +79,38 @@ describe('laborSignals', () => {
       { key: 'partograph', tone: 'note', label: 'ยังไม่มีพาร์โทกราฟ' },
     ]);
     expect(hasLaborAlarm(w, NOW)).toBe(false);
+  });
+
+  describe('with the maternal watch', () => {
+    const none = makeWatch();
+
+    it('adds the shock index and MEOWS, and one entry per pressure', () => {
+      const watch = makeWatch({
+        shock: { ...none.shock, level: 'danger', value: 1.5, label: 'Shock index 1.50' },
+        pih: { ...none.pih, level: 'danger', label: 'ความดันสูงมาก 160/100' },
+      });
+      expect(labels({ ...vitals(160, 100), watch })).toEqual([
+        'danger:Shock index 1.50',
+        'danger:ความดันสูงมาก 160/100',
+      ]);
+    });
+
+    it('a risk factor is words, not an alarm, and does not move her up', () => {
+      const watch = makeWatch({ pph: { ...none.pph, level: 'risk', label: 'เสี่ยงตกเลือด' } });
+      expect(labels({ watch })).toEqual(['note:เสี่ยงตกเลือด']);
+      expect(hasLaborAlarm(woman({ watch }), NOW)).toBe(false);
+    });
+
+    it('a dangerous shock index puts her first', () => {
+      const watch = makeWatch({
+        shock: { ...none.shock, level: 'danger', value: 1.5, label: 'Shock index 1.50' },
+      });
+      const list = [
+        woman({ an: 'HIGH', cpd_score: 8 }),
+        woman({ an: 'SHOCK', cpd_score: 1, watch }),
+      ];
+      expect(sortByUrgency(list, NOW).map((p) => p.an)).toEqual(['SHOCK', 'HIGH']);
+    });
   });
 });
 

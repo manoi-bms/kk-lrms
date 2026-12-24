@@ -2,6 +2,8 @@
 // that was recorded, and the names of what was not. Pure, so the promise that a
 // recorded value is never hidden can be tested field by field.
 import { isBedTileSectionEmpty } from '@/config/ward-display';
+import { withThaiOffset } from '@/lib/hosxp-date';
+import { evaluateWatch, type MaternalWatch, type WatchReading } from '@/services/maternal-watch';
 import type { BedOccupancyFull } from '@/types/maternity-ward';
 
 export interface BedFact {
@@ -10,6 +12,8 @@ export interface BedFact {
   value: string | null;
   /** A second, smaller line under the value. */
   note?: string;
+  /** Colours the note; only for a value past a warning threshold. */
+  noteTone?: 'danger' | 'warn';
 }
 
 export interface BedTileFacts {
@@ -47,11 +51,56 @@ function bodyMetrics(o: BedOccupancyFull): string | null {
   return join([weight && `BW ${weight} kg`, height && `Ht ${height} cm`, bsa && `BSA ${bsa}`]);
 }
 
-export function bedTileFacts(o: BedOccupancyFull): BedTileFacts {
+/**
+ * Shock index, pressure and MEOWS from the tile's own live nurse note: every
+ * value in it was taken together. Risk factors are not in this feed; they come
+ * from useLaborRisk.
+ */
+export function bedWatch(
+  o: BedOccupancyFull,
+  now: Date,
+): Pick<MaternalWatch, 'shock' | 'pih' | 'meows'> {
+  const at =
+    o.last_assess_date && o.last_assess_time
+      ? new Date(withThaiOffset(`${o.last_assess_date.slice(0, 10)}T${o.last_assess_time}`))
+      : null;
+  // Without a time nobody can say the note is recent.
+  const readings: WatchReading[] =
+    at && !Number.isNaN(at.getTime())
+      ? [
+          {
+            at: at.toISOString(),
+            pulse: o.last_pulse,
+            sbp: o.last_bp_sys,
+            dbp: o.last_bp_dia,
+            respiratoryRate: o.last_rr,
+            temperature: o.last_temp,
+            spo2: o.last_spo2,
+            bloodLossMl: null,
+            urineProtein: null,
+          },
+        ]
+      : [];
+  const { shock, pih, meows } = evaluateWatch(
+    { readings, deliveredAt: null, factors: [], factorsKnown: false },
+    now,
+  );
+  return { shock, pih, meows };
+}
+
+export function bedTileFacts(o: BedOccupancyFull, now: Date = new Date()): BedTileFacts {
+  const { shock } = bedWatch(o, now);
+  const shockNote: Pick<BedFact, 'note' | 'noteTone'> =
+    shock.value === null
+      ? {}
+      : {
+          note: shock.label,
+          ...(shock.level === 'danger' || shock.level === 'warn' ? { noteTone: shock.level } : {}),
+        };
   const contractionNote = join([text(o.last_contr_duration, ' วินาที'), text(o.last_contr_strength)]);
   const vitals: BedFact[] = [
     { label: 'ความดัน', value: bloodPressure(o) },
-    { label: 'ชีพจร', value: text(o.last_pulse) },
+    { label: 'ชีพจร', value: text(o.last_pulse), ...shockNote },
   ];
   const labour: BedFact[] = [
     { label: 'หัวใจทารก', value: text(o.last_fhr) },

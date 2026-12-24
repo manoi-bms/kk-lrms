@@ -6,6 +6,7 @@ import { render, screen, within, act, fireEvent } from '@testing-library/react';
 import { Suspense } from 'react';
 import PatientDetailPage from '@/app/(provincial)/patients/[an]/page';
 import type { MaternalScreenAssessmentDto } from '@/types/api';
+import { makeWatch } from '../../helpers/dashboard-fixtures';
 import type { MaternalScreenInput } from '@/types/maternal-screening';
 
 vi.mock('next/navigation', () => ({
@@ -119,6 +120,7 @@ const patientOk = () => ({
   patient,
   cpdScore: null,
   journeyContext,
+  watch: null,
   vitals: [],
   contractions: [],
   isLoading: false,
@@ -366,6 +368,30 @@ describe('PatientDetailPage — what needs attention', () => {
     const heading = screen.getByRole('heading', { level: 1 });
     expect(heading).toHaveTextContent('ความดันสูงมาก 168/104');
     expect(heading.querySelector('[data-tone]')).toHaveAttribute('data-tone', 'urgent');
+  });
+
+  it('shows a dangerous shock index under her name and in its own card', async () => {
+    const shock = {
+      ...makeWatch().shock,
+      level: 'danger' as const,
+      value: 1.45,
+      label: 'Shock index 1.45',
+    };
+    mockUsePatient.mockImplementation(() => ({ ...patientOk(), watch: makeWatch({ shock }) }));
+    await renderPage();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Shock index 1.45');
+    const card = screen.getByRole('region', { name: 'เฝ้าระวังมารดา' });
+    expect(within(card).getByTestId('watch-shock')).toHaveTextContent('ต้องดูทันที');
+  });
+
+  it('has no watch card once she has left the hospital', async () => {
+    mockUsePatient.mockImplementation(() => ({
+      ...patientOk(),
+      patient: { ...patient, laborStatus: 'DISCHARGED' },
+      watch: makeWatch(),
+    }));
+    await renderPage();
+    expect(screen.queryByRole('region', { name: 'เฝ้าระวังมารดา' })).toBeNull();
   });
 
   it('gives each clinical figure once: no second panel with the same numbers', async () => {

@@ -630,6 +630,11 @@ export async function getHospitalPatientList(
     [...params, perPage, offset],
   );
 
+  const watches = await tryLaborWatch(
+    db,
+    rows.map((r) => String(r.id)),
+  );
+
   // Flag read once per request (GC-W3), not per row.
   const maternalScreenUiEnabled = isMaternalScreenUiEnabled();
 
@@ -664,6 +669,7 @@ export async function getHospitalPatientList(
       name: decryptSafe(typeof r.name === 'string' ? r.name : ''),
       partographSeverity: (r.partograph_severity as CdssSeverity | null) ?? null,
       partographAlertCount: r.partograph_alert_count ?? null,
+      watch: watches.get(String(r.id)),
       ...projected,
     };
   });

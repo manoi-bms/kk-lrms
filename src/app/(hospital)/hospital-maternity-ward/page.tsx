@@ -17,6 +17,7 @@ import {
   WARD_OCCUPANCY_REFRESH_MS,
 } from '@/hooks/useMaternityWardStateFull';
 import { useHosxpBrowserSync } from '@/hooks/useHosxpBrowserSync';
+import { useLaborRisk } from '@/hooks/useLaborRisk';
 import { useMaternalScreenSummaries } from '@/hooks/useMaternalScreenSummaries';
 import { WardLayoutViewFull, type BedMovePayload } from '@/components/maternity/WardLayoutViewFull';
 import { PatientDrawer } from '@/components/maternity/PatientDrawer';
@@ -48,7 +49,9 @@ type WriteAlert = { title: string; remedy: string; tone: 'danger' | 'warn'; deta
 
 /** `flush`: sits right under the scene header, which brings its own spacing. */
 function PageFrame({ flush = false, children }: { flush?: boolean; children: ReactNode }) {
-  return <div className={cn('flex flex-col gap-6 px-4 pb-10 md:px-8', !flush && 'pt-6')}>{children}</div>;
+  return (
+    <div className={cn('flex flex-col gap-6 px-4 pb-10 md:px-8', !flush && 'pt-6')}>{children}</div>
+  );
 }
 
 /** Ward data still in flight: a spinner and neutral skeletons, never bed tiles. */
@@ -83,6 +86,8 @@ export default function HospitalMaternityWardPage() {
   // or error the ward board.
   const { byAn: maternalScreenSummaries, mutate: mutateScreenSummaries } =
     useMaternalScreenSummaries(userInfo?.hospcode ?? null);
+  // PIH and PPH risk factors: also central, also never in the way of the board.
+  const laborRisk = useLaborRisk(userInfo?.hospcode ?? null);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
 
   const {
@@ -143,7 +148,7 @@ export default function HospitalMaternityWardPage() {
     void mutateOccupancy();
     // Push this hospital to KK-LRMS now (like "ดึงข้อมูลทันที" on `/`), then
     // re-read the one central-DB feed on this page. No-op mid-cycle.
-    void sync.syncNow().then(() => mutateScreenSummaries());
+    void sync.syncNow().then(() => Promise.all([mutateScreenSummaries(), laborRisk.mutate()]));
   };
 
   if (sessionError) {
@@ -352,7 +357,14 @@ export default function HospitalMaternityWardPage() {
               config={config}
               marketplaceToken={marketplaceToken}
               maternalScreenSummaries={maternalScreenSummaries}
+              laborRisk={laborRisk.byAn}
             />
+            {laborRisk.failed && (
+              <p role="status" className="text-label text-ink-muted">
+                ยังโหลดความเสี่ยง PIH และ PPH จากประวัติฝากครรภ์ไม่ได้ เตียงที่ไม่มีป้ายไม่ได้แปลว่าไม่เสี่ยง
+                ระบบจะลองใหม่ภายใน 30 วินาที
+              </p>
+            )}
           </>
         )}
       </PageFrame>

@@ -11,15 +11,22 @@ import type { ReactNode } from 'react';
 import { CircleDashed, Lock } from 'lucide-react';
 import type { BedOccupancyFull } from '@/types/maternity-ward';
 import type { ConnectionConfig } from '@/types/bms-browser';
-import type { MaternalScreenSummaryItem } from '@/types/api';
-import { bedTileFacts, type BedFact } from '@/lib/bed-tile-facts';
+import type { LaborRisk, MaternalScreenSummaryItem } from '@/types/api';
+import { STATUS_TONE } from '@/config/status-tone';
+import { WatchChips } from '@/components/shared/WatchChips';
+import { isAlerting } from '@/services/maternal-watch';
+import { bedTileFacts, bedWatch, type BedFact } from '@/lib/bed-tile-facts';
 import { maskName } from '@/lib/pii-mask';
 import { formatDurationTh } from '@/lib/relative-time';
 import { ScaleTrack } from '@/components/shared/ScaleTrack';
 import { cn } from '@/lib/utils';
 import { PatientPhoto } from '@/components/shared/PatientPhoto';
 import { classifyLabourStage, LABOUR_STAGE_CM } from '@/services/ward-board';
-import { BED_TILE_SECTION_EMPTY_TH, allergyStatus, labourStageDisplay } from '@/config/ward-display';
+import {
+  BED_TILE_SECTION_EMPTY_TH,
+  allergyStatus,
+  labourStageDisplay,
+} from '@/config/ward-display';
 import {
   MATERNAL_SCREEN_TIER_LABEL_TH,
   MATERNAL_SCREEN_TIER_COLOR,
@@ -58,6 +65,8 @@ export interface BedTileFullProps {
    * to "no chips", never an error tile (GC-H4).
    */
   maternalScreenSummary?: MaternalScreenSummaryItem | null;
+  /** Her PIH and PPH risk factors from the central database, by AN. */
+  risk?: LaborRisk;
 }
 
 // ─── formatting ─────────────────────────────────────────────────────────────
@@ -98,11 +107,16 @@ function cervixTone(cx: number): CxTone {
   return 'brand';
 }
 const CX_BAR: Record<CxTone, string> = { danger: 'bg-danger', warn: 'bg-warn', brand: 'bg-brand' };
-const CX_TEXT: Record<CxTone, string> = { danger: 'text-danger-text', warn: 'text-warn-text', brand: 'text-ink' };
+const CX_TEXT: Record<CxTone, string> = {
+  danger: 'text-danger-text',
+  warn: 'text-warn-text',
+  brand: 'text-ink',
+};
 
 // ─── building blocks ────────────────────────────────────────────────────────
 
-const PILL = 'inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-caption font-semibold';
+const PILL =
+  'inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-caption font-semibold';
 const ALLERGY_PILL: Record<ReturnType<typeof allergyStatus>['kind'], string> = {
   allergy: 'border-danger bg-danger text-white',
   none: 'border-ok/40 text-ok-text',
@@ -118,7 +132,9 @@ function VacantTile({ bedno, locked }: { bedno: string; locked: boolean }) {
       title={locked ? 'เตียงถูกล็อกใน HOSxP' : undefined}
       className={cn(
         'flex min-w-0 flex-wrap items-center justify-between gap-x-3 rounded-xl px-4 py-3 text-ink-muted',
-        locked ? 'cursor-not-allowed bg-surface-muted' : 'cursor-default border border-dashed border-ink-subtle/50',
+        locked
+          ? 'cursor-not-allowed bg-surface-muted'
+          : 'cursor-default border border-dashed border-ink-subtle/50',
       )}
     >
       <span className="text-body-lg tabular-nums text-ink">เตียง {bedno}</span>
@@ -144,7 +160,9 @@ function CervixScale({ cm, examinedAgo }: { cm: number | null; examinedAgo: stri
             <b className={cn('text-body-lg font-semibold tabular-nums', CX_TEXT[tone])}>{cm} ซม.</b>
           )}
         </span>
-        {cm !== null && examinedAgo && <span className="text-caption text-ink-muted">ตรวจ {examinedAgo}ก่อน</span>}
+        {cm !== null && examinedAgo && (
+          <span className="text-caption text-ink-muted">ตรวจ {examinedAgo}ก่อน</span>
+        )}
       </div>
       <ScaleTrack
         value={cm}
@@ -171,14 +189,31 @@ function MainFact({ fact, pulse }: { fact: BedFact; pulse: boolean }) {
           />
         )}
       </dd>
-      {fact.note && <dd className="text-caption text-ink-muted">{fact.note}</dd>}
+      {fact.note && (
+        <dd
+          className={cn(
+            'text-caption',
+            fact.noteTone ? cn('font-semibold', STATUS_TONE[fact.noteTone].text) : 'text-ink-muted',
+          )}
+        >
+          {fact.note}
+        </dd>
+      )}
     </div>
   );
 }
 
 /** Maternal-screen pill. Its colour comes from the display config (GC-H3)
  *  and never changes the tile border/background, which is reserved for the stage alarm. */
-function ScreenPill({ testId, color, children }: { testId: string; color: string; children: ReactNode }) {
+function ScreenPill({
+  testId,
+  color,
+  children,
+}: {
+  testId: string;
+  color: string;
+  children: ReactNode;
+}) {
   return (
     <span data-testid={testId} className={PILL} style={{ color, borderColor: color }}>
       {children}
@@ -199,6 +234,7 @@ export function BedTileFull({
   config,
   marketplaceToken,
   maternalScreenSummary,
+  risk,
 }: BedTileFullProps) {
   // B1: an admitted patient always wins over the lock flag.
   if (!occupant) return <VacantTile bedno={bedno} locked={bedLock === 'Y'} />;
@@ -207,7 +243,15 @@ export function BedTileFull({
   const cx = occupant.last_cervix_cm;
   const display = labourStageDisplay(stage, cx);
   const alarm = stage === 'prolongedLatent';
-  const facts = bedTileFacts(occupant);
+  const at = new Date(now);
+  const facts = bedTileFacts(occupant, at);
+  const live = bedWatch(occupant, at);
+  // A high pressure in the live note outranks a risk factor known from before.
+  const watch = {
+    pih: isAlerting({ pih: live.pih }) ? live.pih : (risk?.pih ?? live.pih),
+    ...(risk ? { pph: risk.pph } : {}),
+    meows: live.meows,
+  };
   const name = thaiName(occupant);
   const age = calcAge(occupant.birthday, now);
   const allergy = allergyStatus(occupant.allergy_count);
@@ -216,7 +260,9 @@ export function BedTileFull({
   const screenTier = maternalScreenSummary?.localTier ?? null;
   const screenAcuity = maternalScreenSummary?.emergencyAcuity ?? null;
   const showScreenPills = screenTier !== null || screenAcuity !== null;
-  const screenAgeLabel = showScreenPills ? fmtScreenAge(maternalScreenSummary?.assessedAt ?? null, now) : null;
+  const screenAgeLabel = showScreenPills
+    ? fmtScreenAge(maternalScreenSummary?.assessedAt ?? null, now)
+    : null;
 
   const demographics = [
     age !== null ? `อายุ ${age} ปี` : null,
@@ -227,7 +273,10 @@ export function BedTileFull({
   const headLabel = bedLabel ?? `เตียง ${bedno}`;
   const open = () => onClick?.(occupant.an);
   // HOSxP sends local date and time; both parse as local, like hoursSinceAdmit.
-  const admittedFor = formatDurationTh(`${occupant.regdate}T${occupant.regtime ?? '00:00:00'}`, now);
+  const admittedFor = formatDurationTh(
+    `${occupant.regdate}T${occupant.regtime ?? '00:00:00'}`,
+    now,
+  );
   const noted = occupant.last_assess_time?.slice(0, 5);
 
   return (
@@ -253,13 +302,22 @@ export function BedTileFull({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-title tabular-nums text-ink">{headLabel}</span>
-        <span title={display.hint} className={cn('rounded-full px-3 py-1 text-label', display.className)}>
+        <span
+          title={display.hint}
+          className={cn('rounded-full px-3 py-1 text-label', display.className)}
+        >
           {display.labelTh}
         </span>
       </div>
 
       <div className="flex items-start gap-3">
-        <PatientPhoto hn={occupant.hn} config={config} marketplaceToken={marketplaceToken} name={name} size={56} />
+        <PatientPhoto
+          hn={occupant.hn}
+          config={config}
+          marketplaceToken={marketplaceToken}
+          name={name}
+          size={56}
+        />
         <div className="min-w-0">
           <div className="truncate text-body-lg font-semibold text-ink">{name}</div>
           {demographics.length > 0 && (
@@ -285,12 +343,19 @@ export function BedTileFull({
           {allergy.labelTh}
         </span>
         {occupant.blood_grp && (
-          <span title={`หมู่เลือด ${occupant.blood_grp}`} className={cn(PILL, 'border-border text-ink')}>
+          <span
+            title={`หมู่เลือด ${occupant.blood_grp}`}
+            className={cn(PILL, 'border-border text-ink')}
+          >
             {occupant.blood_grp}
           </span>
         )}
+        <WatchChips watch={watch} />
         {bedLock === 'Y' && (
-          <span data-testid="bed-locked-occupied" className={cn(PILL, 'border-warn/40 bg-warn-tint text-warn-text')}>
+          <span
+            data-testid="bed-locked-occupied"
+            className={cn(PILL, 'border-warn/40 bg-warn-tint text-warn-text')}
+          >
             เตียงถูกล็อกใน HOSxP
           </span>
         )}
@@ -325,7 +390,10 @@ export function BedTileFull({
         )}
       </div>
 
-      <CervixScale cm={cx} examinedAgo={formatDurationTh(occupant.last_observation_at, now, 'ไม่ถึง 1 นาที')} />
+      <CervixScale
+        cm={cx}
+        examinedAgo={formatDurationTh(occupant.last_observation_at, now, 'ไม่ถึง 1 นาที')}
+      />
 
       {facts.main.length > 0 && (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
@@ -349,7 +417,10 @@ export function BedTileFull({
       )}
 
       {facts.missing.length > 0 && (
-        <p data-testid="bed-missing" className="flex items-start gap-1.5 text-caption text-ink-muted">
+        <p
+          data-testid="bed-missing"
+          className="flex items-start gap-1.5 text-caption text-ink-muted"
+        >
           <CircleDashed aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             {BED_TILE_SECTION_EMPTY_TH}: {facts.missing.join(', ')}
@@ -360,7 +431,9 @@ export function BedTileFull({
       <div className="mt-auto flex flex-wrap justify-between gap-x-4 border-t border-border pt-3 text-label text-ink-muted">
         <span>
           รับไว้{' '}
-          <b className={cn('font-semibold tabular-nums', alarm ? 'text-danger-text' : 'text-ink')}>{admittedFor ?? '—'}</b>
+          <b className={cn('font-semibold tabular-nums', alarm ? 'text-danger-text' : 'text-ink')}>
+            {admittedFor ?? '—'}
+          </b>
         </span>
         {noted && (
           <span>

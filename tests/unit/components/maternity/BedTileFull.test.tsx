@@ -4,7 +4,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 
 import { BedTileFull } from '@/components/maternity/BedTileFull';
 import type { BedOccupancyFull } from '@/types/maternity-ward';
-import type { MaternalScreenSummaryItem } from '@/types/api';
+import type { LaborRisk, MaternalScreenSummaryItem } from '@/types/api';
+import { makeWatch } from '../../../helpers/dashboard-fixtures';
 import { assertNoGreenInTree } from '../../../helpers/assertNoGreen';
 import { makeOccupant } from '../../../helpers/ward-fixtures';
 
@@ -101,7 +102,12 @@ describe('BedTileFull', () => {
 
   it('prolonged latent is the only tile alarm; the FHR dot is brand, motion-safe, and only with a reading', () => {
     const { rerender } = render(
-      <BedTileFull bedno="01" bedLock="N" occupant={{ ...occupant, regtime: '01:00:00', last_cervix_cm: 3 }} now={now} />,
+      <BedTileFull
+        bedno="01"
+        bedLock="N"
+        occupant={{ ...occupant, regtime: '01:00:00', last_cervix_cm: 3 }}
+        now={now}
+      />,
     );
     const crit = screen.getByTestId('bed-01');
     expect(crit.dataset.stage).toBe('prolongedLatent');
@@ -109,16 +115,36 @@ describe('BedTileFull', () => {
     const dot = screen.getByTestId('fhr-pulse');
     expect(dot.className).toContain('bg-brand');
     expect(dot.className).toContain('motion-safe:');
-    rerender(<BedTileFull bedno="01" bedLock="N" occupant={{ ...occupant, last_fhr: null }} now={now} />);
+    rerender(
+      <BedTileFull bedno="01" bedLock="N" occupant={{ ...occupant, last_fhr: null }} now={now} />,
+    );
     expect(screen.queryByTestId('fhr-pulse')).toBeNull();
   });
 
   it('labels are Thai; clinical abbreviations stay', () => {
     render(<BedTileFull bedno="01" bedLock="N" occupant={occupant} now={now} />);
-    for (const t of ['เตียง 01', 'ความดัน', 'ชีพจร', 'หัวใจทารก', 'หดรัดตัว', '3 ใน 10 นาที', 'แพทย์', 'สิทธิ', 'อาการแรกรับ']) {
+    for (const t of [
+      'เตียง 01',
+      'ความดัน',
+      'ชีพจร',
+      'หัวใจทารก',
+      'หดรัดตัว',
+      '3 ใน 10 นาที',
+      'แพทย์',
+      'สิทธิ',
+      'อาการแรกรับ',
+    ]) {
       expect(screen.getByText(t)).toBeInTheDocument();
     }
-    for (const t of ['BED', 'Vitals', 'Labour Progress', 'Interventions', 'Doctor', 'NKDA', 'Admit']) {
+    for (const t of [
+      'BED',
+      'Vitals',
+      'Labour Progress',
+      'Interventions',
+      'Doctor',
+      'NKDA',
+      'Admit',
+    ]) {
       expect(screen.queryByText(t)).toBeNull();
     }
   });
@@ -132,7 +158,14 @@ describe('BedTileFull', () => {
   });
 
   it('no cervix record says so instead of drawing an empty scale as 0 cm', () => {
-    render(<BedTileFull bedno="01" bedLock="N" occupant={{ ...occupant, last_cervix_cm: null }} now={now} />);
+    render(
+      <BedTileFull
+        bedno="01"
+        bedLock="N"
+        occupant={{ ...occupant, last_cervix_cm: null }}
+        now={now}
+      />,
+    );
     const track = screen.getByTestId('bed-cervix');
     expect(track).toHaveTextContent('ปากมดลูก ยังไม่มีบันทึก');
     expect(track.querySelector('[data-fill]')).toBeNull();
@@ -253,11 +286,19 @@ describe('BedTileFull — maternal-screen pills (Task H4)', () => {
   });
 
   it('an EMERGENCY summary on a non-crit occupant does NOT alter the tile-level border/shadow (GC-H3 red is reserved for the crit alarm)', () => {
-    const { rerender } = render(<BedTileFull bedno="01" bedLock="N" occupant={occupant} now={now} />);
+    const { rerender } = render(
+      <BedTileFull bedno="01" bedLock="N" occupant={occupant} now={now} />,
+    );
     const plain = screen.getByTestId('bed-01');
     const before = { className: plain.className, style: plain.getAttribute('style') };
     rerender(
-      <BedTileFull bedno="01" bedLock="N" occupant={occupant} now={now} maternalScreenSummary={severeSummary} />,
+      <BedTileFull
+        bedno="01"
+        bedLock="N"
+        occupant={occupant}
+        now={now}
+        maternalScreenSummary={severeSummary}
+      />,
     );
     const article = screen.getByTestId('bed-01');
     expect(article.className).toBe(before.className);
@@ -269,13 +310,22 @@ describe('BedTileFull — maternal-screen pills (Task H4)', () => {
 
 describe('BedTileFull — fix wave minors', () => {
   it('9: a missing allergy count reads "unknown", never "no allergy history"', () => {
-    render(<BedTileFull bedno="01" bedLock="N" occupant={{ ...occupant, allergy_count: null }} now={now} />);
+    render(
+      <BedTileFull
+        bedno="01"
+        bedLock="N"
+        occupant={{ ...occupant, allergy_count: null }}
+        now={now}
+      />,
+    );
     expect(screen.getByText('ไม่ทราบประวัติแพ้ยา')).toBeInTheDocument();
     expect(screen.queryByText('ไม่มีประวัติแพ้ยา')).toBeNull();
   });
 
   it('9: zero recorded allergies still reads "no allergy history"', () => {
-    render(<BedTileFull bedno="01" bedLock="N" occupant={{ ...occupant, allergy_count: 0 }} now={now} />);
+    render(
+      <BedTileFull bedno="01" bedLock="N" occupant={{ ...occupant, allergy_count: 0 }} now={now} />,
+    );
     expect(screen.getByText('ไม่มีประวัติแพ้ยา')).toBeInTheDocument();
   });
 
@@ -324,5 +374,42 @@ describe('BedTileFull — what has no record is said once', () => {
   it('a fully recorded tile has no such line', () => {
     render(<BedTileFull bedno="01" bedLock="N" occupant={occupant} now={now} />);
     expect(screen.queryByTestId('bed-missing')).toBeNull();
+  });
+});
+
+describe('BedTileFull — maternal watch', () => {
+  const noted = {
+    ...occupant,
+    last_assess_date: '2026-04-19',
+    last_assess_time: '13:30:00',
+    last_pulse: 80,
+    last_bp_sys: 118,
+    last_bp_dia: 74,
+  };
+  const none = makeWatch();
+  const show = (over: Partial<BedOccupancyFull>, risk?: LaborRisk) =>
+    render(
+      <BedTileFull bedno="01" bedLock="N" occupant={{ ...noted, ...over }} now={now} risk={risk} />,
+    );
+
+  it('shows the shock index under the pulse, coloured only past the threshold', () => {
+    const { unmount } = show({});
+    expect(screen.getByText('Shock index 0.68').className).toMatch(/text-ink-muted/);
+    unmount();
+    show({ last_pulse: 130, last_bp_sys: 86, last_bp_dia: 50 });
+    expect(screen.getByText('Shock index 1.51').className).toMatch(/text-danger-text/);
+  });
+
+  it('names PPH risk from the antenatal history', () => {
+    const pph = { ...none.pph, level: 'risk' as const, label: 'เสี่ยงตกเลือด', reasons: ['ครรภ์แฝด'] };
+    show({}, { an: 'AN1', pih: none.pih, pph });
+    expect(screen.getByText('เสี่ยงตกเลือด')).toHaveAttribute('title', 'ครรภ์แฝด');
+  });
+
+  it('a high pressure now outranks the risk known from before', () => {
+    const pih = { ...none.pih, level: 'risk' as const, label: 'เสี่ยงความดันสูง' };
+    show({ last_bp_sys: 168, last_bp_dia: 112 }, { an: 'AN1', pih, pph: none.pph });
+    expect(screen.getByText('ความดันสูงมาก 168/112')).toBeInTheDocument();
+    expect(screen.queryByText('เสี่ยงความดันสูง')).toBeNull();
   });
 });

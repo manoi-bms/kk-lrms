@@ -10,6 +10,7 @@ import { SectionCard } from '@/components/shared/SectionCard';
 import { ANC_REGISTRY_LABEL_TH } from '@/config/anc-freshness';
 import {
   WATCH_HINT_TH,
+  WATCH_LEVEL_TH,
   WATCH_NAME_TH,
   WATCH_PROVISIONAL_TH,
   type WatchKey,
@@ -21,9 +22,9 @@ import { cn } from '@/lib/utils';
 const fmt = (n: number) => n.toLocaleString('en-US');
 
 const COLUMNS = [
-  { key: 'danger', label: 'ต้องดูทันที', tone: 'text-danger-text' },
-  { key: 'warn', label: 'เฝ้าระวัง', tone: 'text-warn-text' },
-  { key: 'risk', label: 'มีความเสี่ยง', tone: 'text-ink' },
+  { key: 'danger', label: WATCH_LEVEL_TH.danger, tone: 'text-danger-text' },
+  { key: 'warn', label: WATCH_LEVEL_TH.warn, tone: 'text-warn-text' },
+  { key: 'risk', label: WATCH_LEVEL_TH.risk, tone: 'text-ink' },
 ] as const;
 type Column = (typeof COLUMNS)[number]['key'];
 

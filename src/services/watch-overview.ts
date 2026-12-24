@@ -28,6 +28,7 @@ import {
   type WatchLevelCounts,
   type WatchReading,
 } from '@/services/maternal-watch';
+import type { LaborRisk } from '@/types/api';
 import { loadVitalReadings } from '@/services/vital-readings';
 
 /** What the antenatal record says about one pregnancy. */
@@ -309,6 +310,29 @@ function ancWatchOf(h: PregnancyHistory): AncWatch {
 }
 
 // ----------------------------------------------------------------- overview
+
+/** PIH and PPH risk of every woman now in labour at one hospital. */
+export async function listLaborRisk(
+  db: DatabaseAdapter,
+  hcode: string,
+  now: Date = new Date(),
+): Promise<LaborRisk[]> {
+  const women = await db.query<{ id: string; an: string }>(
+    `SELECT cp.id, cp.an FROM cached_patients cp
+       JOIN hospitals h ON h.id = cp.hospital_id
+      WHERE h.hcode = ? AND cp.labor_status = 'ACTIVE'`,
+    [hcode],
+  );
+  const watches = await loadLaborWatch(
+    db,
+    women.map((w) => w.id),
+    now,
+  );
+  return women.flatMap(({ id, an }) => {
+    const w = watches.get(id);
+    return w ? [{ an, pih: w.pih, pph: w.pph }] : [];
+  });
+}
 
 export interface WatchOverview {
   /** Women whose worst level is danger, and women with danger or warn. */

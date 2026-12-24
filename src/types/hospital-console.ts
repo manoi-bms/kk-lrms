@@ -1,4 +1,5 @@
 // Response shapes of the three feeds behind /hospitals/[hcode].
+import type { MaternalWatch } from '@/services/maternal-watch';
 
 export interface ConsoleLaborPatient {
   id: string;
@@ -22,6 +23,7 @@ export interface ConsoleLaborPatient {
   latest_cervix_cm?: number | null;
   /** NULL until the first partograph observation syncs (then 0+). */
   partograph_alert_count?: number | null;
+  watch?: MaternalWatch;
 }
 
 export interface PartographAudit {

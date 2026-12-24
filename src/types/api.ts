@@ -122,7 +122,17 @@ export interface PatientListResponse {
 }
 
 // Patient Detail
+/** What the central database knows about one woman's risks, for the ward board. */
+export type LaborRisk = { an: string } & Pick<MaternalWatch, 'pih' | 'pph'>;
+
+/** GET /api/hospitals/[hcode]/labor-watch */
+export interface LaborRiskResponse {
+  women: LaborRisk[];
+}
+
 export interface PatientDetailResponse {
+  /** Null when it could not be worked out. */
+  watch: MaternalWatch | null;
   patient: {
     id: string;
     hn: string;

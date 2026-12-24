@@ -1,17 +1,19 @@
 // Rules behind /hospitals/[hcode]: what each woman's row should say, who comes
 // first, and what the figures count. Pure and client-safe.
 import { HOSPITAL_CONSOLE, needsPartographNudge, STALE_ADMISSION } from '@/config/hospital-network';
+import type { WatchKey, WatchLevel } from '@/config/maternal-watch';
 import { isHighRisk } from '@/config/risk-levels';
 import { bangkokDaysUntil } from '@/lib/bangkok-time';
+import { watchFindings } from '@/services/maternal-watch';
 import type { JourneyListItem } from '@/types/api';
 import { RiskLevel } from '@/types/domain';
 import type { ConsoleLaborPatient } from '@/types/hospital-console';
 
-/** danger = check her now, warn = watch, note = a gap in the record. */
+/** danger = check her now, warn = watch, note = a risk factor or a gap in the record. */
 export type SignalTone = 'danger' | 'warn' | 'note';
 
 export interface LaborSignal {
-  key: 'bp' | 'fhr' | 'cpd' | 'stay' | 'discharge' | 'partograph';
+  key: WatchKey | 'bp' | 'fhr' | 'cpd' | 'stay' | 'discharge' | 'partograph';
   tone: SignalTone;
   label: string;
 }
@@ -67,11 +69,17 @@ export function laborRiskLevel(
   return Object.values(RiskLevel).find((l) => l === p.cpd_risk_level) ?? null;
 }
 
+const SIGNAL_TONE: Partial<Record<WatchLevel, SignalTone>> = { danger: 'danger', warn: 'warn' };
+
 export function laborSignals(p: ConsoleLaborPatient, now: Date = new Date()): LaborSignal[] {
   const out: LaborSignal[] = [];
   const v = p.latest_vitals;
+  for (const { key, item } of watchFindings(p.watch ?? {})) {
+    out.push({ key, tone: SIGNAL_TONE[item.level] ?? 'note', label: item.label });
+  }
   const bp = bpTone(v?.sbp, v?.dbp);
-  if (bp) {
+  // The watch already names a high pressure, with the worst reading of the day.
+  if (bp && !out.some((s) => s.key === 'pih' && s.tone !== 'note')) {
     const words = bp === 'danger' ? 'ความดันสูงมาก' : 'ความดันสูง';
     out.push({ key: 'bp', tone: bp, label: `${words} ${v?.sbp}/${v?.dbp}` });
   }

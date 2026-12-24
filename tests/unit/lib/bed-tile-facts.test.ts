@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BED_TILE_SECTION_FIELDS } from '@/config/ward-display';
-import { bedTileFacts } from '@/lib/bed-tile-facts';
+import { bedTileFacts, bedWatch } from '@/lib/bed-tile-facts';
 import { makeOccupant } from '../../helpers/ward-fixtures';
 
 const base = { an: 'AN1', bedno: '01', roomno: 'LR1' } as const;
@@ -90,7 +90,13 @@ describe('bedTileFacts', () => {
       'แพทย์และสิทธิ',
     ]);
     const partial = bedTileFacts(
-      makeOccupant({ ...base, last_temp: 37, last_station: '0', last_iv_fluids: 'RLS', pttype_name: 'UC' }),
+      makeOccupant({
+        ...base,
+        last_temp: 37,
+        last_station: '0',
+        last_iv_fluids: 'RLS',
+        pttype_name: 'UC',
+      }),
     );
     // Nothing in the main row is recorded, so its vitals are named here too.
     expect(partial.missing).toEqual([
@@ -111,7 +117,9 @@ describe('bedTileFacts', () => {
   });
 
   it('half a blood pressure is shown as it was recorded', () => {
-    expect(values(bedTileFacts(makeOccupant({ ...base, last_bp_sys: 120 })).main)['ความดัน']).toBe('120/—');
+    expect(values(bedTileFacts(makeOccupant({ ...base, last_bp_sys: 120 })).main)['ความดัน']).toBe(
+      '120/—',
+    );
   });
 
   it.each(
@@ -121,7 +129,58 @@ describe('bedTileFacts', () => {
       .filter((f) => f !== 'last_cervix_cm'),
   )('never hides a recorded value: %s alone appears on the tile', (field) => {
     const f = bedTileFacts(makeOccupant({ ...base, [field]: 7 }));
-    const shown = [...f.main, ...f.details].map((x) => `${x.value ?? ''} ${x.note ?? ''}`).join(' ');
+    const shown = [...f.main, ...f.details]
+      .map((x) => `${x.value ?? ''} ${x.note ?? ''}`)
+      .join(' ');
     expect(shown).toContain('7');
+  });
+});
+
+describe('bedWatch — shock index, pressure and MEOWS from the live nurse note', () => {
+  // 15:00 in Thailand
+  const now = new Date('2026-12-24T08:00:00Z');
+  const note = (over: Parameters<typeof makeOccupant>[0] | object) =>
+    makeOccupant({
+      ...base,
+      last_assess_date: '2026-12-24',
+      last_assess_time: '14:30:00',
+      last_pulse: 80,
+      last_bp_sys: 118,
+      last_bp_dia: 74,
+      last_rr: 18,
+      last_temp: 36.8,
+      ...over,
+    });
+
+  it('divides the pulse by the pressure of the same note', () => {
+    expect(bedWatch(note({}), now).shock).toMatchObject({ level: 'clear', value: 0.68 });
+    expect(bedWatch(note({ last_pulse: 132, last_bp_sys: 88 }), now).shock).toMatchObject({
+      level: 'danger',
+      value: 1.5,
+    });
+  });
+
+  it('reads the note time as Thai time, and an old note is not judged', () => {
+    expect(bedWatch(note({}), now).shock.at).toBe('2026-12-24T07:30:00.000Z');
+    expect(bedWatch(note({ last_assess_date: '2026-12-22' }), now).shock).toMatchObject({
+      level: 'unknown',
+      stale: true,
+    });
+  });
+
+  it('a note with no time is not judged as current', () => {
+    const w = bedWatch(note({ last_assess_date: null, last_assess_time: null }), now);
+    expect(w.shock).toMatchObject({ level: 'unknown', value: null });
+  });
+
+  it('raises a high pressure and a red MEOWS value', () => {
+    const w = bedWatch(note({ last_bp_sys: 168, last_bp_dia: 104 }), now);
+    expect(w.pih.level).toBe('danger');
+    expect(w.meows.level).toBe('danger');
+  });
+
+  it('puts the shock index under the pulse it came from', () => {
+    const pulse = bedTileFacts(note({}), now).main.find((f) => f.label === 'ชีพจร');
+    expect(pulse).toMatchObject({ value: '80', note: 'Shock index 0.68' });
   });
 });
