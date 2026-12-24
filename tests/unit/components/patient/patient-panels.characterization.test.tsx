@@ -54,7 +54,7 @@ describe('LaborProgressCard — characterization', () => {
         laborStatus="ACTIVE"
         partogramEntries={[
           { measuredAt: ago(3), dilationCm: 4, alertLineCm: null, actionLineCm: null },
-          { measuredAt: ago(1), dilationCm: 6, alertLineCm: 5, actionLineCm: 8 },
+          { measuredAt: ago(1), dilationCm: 6, alertLineCm: 8, actionLineCm: 4 },
         ]}
         contractions={[{ measuredAt: ago(1), intervalMin: 3, durationSec: 45, intensity: 'STRONG' }]}
       />,
@@ -64,6 +64,26 @@ describe('LaborProgressCard — characterization', () => {
     expect(screen.getByText('รุนแรง')).toBeInTheDocument();
     expect(screen.getByText('เกินเส้นเตือน — พิจารณาเฝ้าระวังใกล้ชิด')).toBeInTheDocument();
     expect(screen.queryByText('เกินเส้นปฏิบัติ — ควรพิจารณาดำเนินการ')).toBeNull();
+  });
+
+  // The lines are the dilation expected by now, so slow labour is BELOW them.
+  // Same direction as the CDSS rule in services/partogram.ts.
+  it.each([
+    ['ahead of the alert line', 6, 5, 4, null],
+    ['on the alert line', 6, 6, 4, null],
+    ['behind the alert line', 6, 8, 4, 'เกินเส้นเตือน — พิจารณาเฝ้าระวังใกล้ชิด'],
+    ['behind the action line', 6, 10, 7, 'เกินเส้นปฏิบัติ — ควรพิจารณาดำเนินการ'],
+  ] as const)('%s: %s cm against %s / %s', (_name, dilationCm, alertLineCm, actionLineCm, expected) => {
+    render(
+      <LaborProgressCard
+        admitDate={ago(8)}
+        laborStatus="ACTIVE"
+        partogramEntries={[{ measuredAt: ago(1), dilationCm, alertLineCm, actionLineCm }]}
+        contractions={[]}
+      />,
+    );
+    if (expected) expect(screen.getByText(expected)).toBeInTheDocument();
+    else expect(screen.queryByText(/^เกินเส้น/)).toBeNull();
   });
 
   it.each([

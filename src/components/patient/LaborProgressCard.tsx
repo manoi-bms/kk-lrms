@@ -281,9 +281,10 @@ export function LaborProgressCard({
     return 'text-ink';
   }, [dilationRate, latest]);
 
-  // Alert indicators
-  const exceedsAlertLine = latest !== null && latest.alertLineCm !== null && latest.dilationCm > latest.alertLineCm;
-  const exceedsActionLine = latest !== null && latest.actionLineCm !== null && latest.dilationCm > latest.actionLineCm;
+  // Each line is the dilation expected by now, so labour has crossed it when
+  // the cervix is BEHIND it (same direction as services/partogram.ts).
+  const exceedsAlertLine = latest !== null && latest.alertLineCm !== null && latest.dilationCm < latest.alertLineCm;
+  const exceedsActionLine = latest !== null && latest.actionLineCm !== null && latest.dilationCm < latest.actionLineCm;
 
   return (
     <div className="rounded-2xl border border-border bg-surface-card">
