@@ -149,8 +149,9 @@ Each says what is shipped today and what to decide.
       family history, blood fats, earlier gestational diabetes and PCOS are not
       sent, and the page says so.
     - These results can be seen across the province, like the rest of her page.
-    - Provincial risk item 19 (diabetes in this pregnancy, where a hospital uses
-      it) does not raise her risk level. — Should it?
+    - Risk items a hospital added itself (numbers above 18, e.g. gestational
+      diabetes) raise her to HR1 whatever they say, as before. The page now
+      shows the hospital's own wording. — Is HR1 right for these?
 
 17. **Down syndrome screening (added 2026-12-24).** — Confirm each:
     - Due at 11-18 weeks. From week 11 a missing result is shown; after week 18
