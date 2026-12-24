@@ -5,7 +5,7 @@
 // 30s refresh, debounced SSE refresh, server-side search.
 'use client';
 
-import { Suspense, useCallback, useMemo, useState } from 'react';
+import { Suspense, useCallback, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { NETWORK_RETRY_REMEDY } from '@/lib/actionable-errors';
@@ -40,6 +40,7 @@ import {
   LastAncCell,
   PregnancyIdentity,
 } from '@/components/shared/PregnancyCells';
+import { watchHint, WatchChips } from '@/components/shared/WatchChips';
 import { SplitBar, SplitLegend } from '@/components/shared/SplitBar';
 import { ancRiskParts } from '@/components/shared/anc-risk-parts';
 import { bangkokDaysUntil } from '@/lib/bangkok-time';
@@ -60,10 +61,26 @@ import {
 } from '@/config/anc-freshness';
 import { LIST_PAGE } from '@/config/list-page';
 import { pregnanciesHeadline } from '@/config/page-headlines';
-import type { JourneyListItem, JourneyListResponse } from '@/types/api';
+import { PIH_BP, WATCH_PROVISIONAL_TH } from '@/config/maternal-watch';
+import type {
+  AncOpsCounts,
+  JourneyListItem,
+  JourneyListResponse,
+  JourneyWatchCounts,
+} from '@/types/api';
 
 type AncRisk = 'LOW' | 'HR1' | 'HR2' | 'HR3';
 const RISKS: AncRisk[] = ['LOW', 'HR1', 'HR2', 'HR3'];
+
+/** Her ANC risk level, then what her last pressure and history add to it. */
+function JourneyRisk({ journey: j }: { journey: JourneyListItem }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <AncRiskChip level={j.ancRiskLevel} />
+      {j.watch && <WatchChips watch={j.watch} />}
+    </div>
+  );
+}
 
 const COLUMNS: DataTableColumn<JourneyListItem>[] = [
   {
@@ -72,7 +89,7 @@ const COLUMNS: DataTableColumn<JourneyListItem>[] = [
     className: 'min-w-[200px]',
     cell: (j) => <PregnancyIdentity woman={j} href={`/pregnancies/${j.id}`} />,
   },
-  { key: 'risk', header: 'ความเสี่ยง', cell: (j) => <AncRiskChip level={j.ancRiskLevel} /> },
+  { key: 'risk', header: 'ความเสี่ยง', cell: (j) => <JourneyRisk journey={j} /> },
   { key: 'ga', header: 'อายุครรภ์', cell: (j) => <GaCell weeks={j.gaWeeks} /> },
   { key: 'anc', header: 'ฝากครรภ์', cell: (j) => `${j.ancVisitCount} ครั้ง` },
   {
@@ -101,6 +118,11 @@ function JourneyCard({ journey: j }: { journey: JourneyListItem }) {
         <PregnancyIdentity woman={j} />
         <AncRiskChip level={j.ancRiskLevel} />
       </div>
+      {j.watch && (
+        <div className="mt-2 flex flex-wrap gap-1.5 empty:hidden">
+          <WatchChips watch={j.watch} />
+        </div>
+      )}
       <div className="mt-2 flex flex-wrap items-end gap-x-4 gap-y-1 text-label font-normal text-ink-muted">
         {j.gaWeeks != null && <GaCell weeks={j.gaWeeks} />}
         <span>ฝากครรภ์ {j.ancVisitCount} ครั้ง</span>
@@ -145,22 +167,23 @@ const SORT_OPTIONS = [
   { value: 'newest', label: 'ลงทะเบียนล่าสุด' },
 ];
 
-interface CohortDef {
+interface CohortDef<Counts> {
   testId: string;
   cohort: string;
   label: string;
-  value: (o: NonNullable<JourneyListResponse['opsCounts']>) => number;
-  warnWhenPositive?: boolean;
-  hint: { title: string; body: string };
+  value: (counts: Counts) => number;
+  /** Colours the number when it is above zero. */
+  toneWhenPositive?: 'high' | 'warn';
+  hint: { title: string; body: ReactNode };
 }
 
-const COHORTS: CohortDef[] = [
+const COHORTS: CohortDef<AncOpsCounts>[] = [
   {
     testId: 'kpi-overdue-edc',
     cohort: 'overdue_edc',
     label: 'เลยกำหนดคลอด ยังไม่มีบันทึกคลอด',
     value: (o) => o.overdueEdc,
-    warnWhenPositive: true,
+    toneWhenPositive: 'warn',
     hint: {
       title: 'เลยกำหนดคลอดแล้วยังไม่คลอด',
       body: `EDC ผ่านมาแล้วแต่ยังไม่มีบันทึกคลอด (ระบบตัดออกจากทะเบียนอัตโนมัติเมื่อเกิน ${ANC_EDC_MAX_PAST_DAYS} วัน) — ควรตรวจสอบสถานะจริงกับโรงพยาบาล`,
@@ -201,7 +224,7 @@ const COHORTS: CohortDef[] = [
     cohort: 'ltfu',
     label: `หลุดการติดตาม (${ANC_LAST_VISIT_MAX_AGE_DAYS}–${ANC_OPS.ltfuWindowDays} วัน)`,
     value: (o) => o.ltfu,
-    warnWhenPositive: true,
+    toneWhenPositive: 'warn',
     hint: {
       title: `หลุดการติดตาม (${ANC_LAST_VISIT_MAX_AGE_DAYS}–${ANC_OPS.ltfuWindowDays} วัน)`,
       body: `ขาดนัดเกิน ${ANC_LAST_VISIT_MAX_AGE_DAYS} วันจนถูกตัดออกจากทะเบียน แต่ยังไม่เกิน ${ANC_OPS.ltfuWindowDays} วัน — รายชื่อสำหรับตามกลับเข้าระบบก่อนปิดเคส`,
@@ -218,6 +241,73 @@ const COHORTS: CohortDef[] = [
     },
   },
 ];
+
+const WATCH_COHORTS: CohortDef<JourneyWatchCounts>[] = [
+  {
+    testId: 'kpi-pih-danger',
+    cohort: 'pih_danger',
+    label: 'ความดันสูงมาก หรือสูงร่วมกับโปรตีน',
+    value: (w) => w.pihDanger,
+    toneWhenPositive: 'high',
+    hint: watchHint('pih'),
+  },
+  {
+    testId: 'kpi-pih-warn',
+    cohort: 'pih_warn',
+    label: `ความดันสูง ${PIH_BP.high.sbp}/${PIH_BP.high.dbp} ขึ้นไป`,
+    value: (w) => w.pihWarn,
+    toneWhenPositive: 'warn',
+    hint: watchHint('pih'),
+  },
+  {
+    testId: 'kpi-pih-risk',
+    cohort: 'pih_risk',
+    label: 'เสี่ยงความดันสูง (PIH)',
+    value: (w) => w.pihRisk,
+    hint: watchHint('pih'),
+  },
+  {
+    testId: 'kpi-pph-risk',
+    cohort: 'pph_risk',
+    label: 'เสี่ยงตกเลือดหลังคลอด (PPH)',
+    value: (w) => w.pphRisk,
+    hint: watchHint('pph'),
+  },
+];
+
+/** One panel of counts; each count opens its own list, pressed again it closes. */
+function CohortTiles<Counts>({
+  defs,
+  counts,
+  selected,
+  onSelect,
+}: {
+  defs: readonly CohortDef<Counts>[];
+  /** null = not known, shown as a dash. */
+  counts: Counts | null;
+  selected: string;
+  onSelect: (cohort: string) => void;
+}) {
+  return (
+    <KpiGrid flat count={defs.length}>
+      {defs.map((c) => {
+        const v = counts ? c.value(counts) : null;
+        return (
+          <KpiTile
+            key={c.cohort}
+            testId={c.testId}
+            label={c.label}
+            count={v}
+            tone={(v ?? 0) > 0 ? (c.toneWhenPositive ?? 'default') : 'default'}
+            selected={selected === c.cohort}
+            onSelect={() => onSelect(c.cohort)}
+            hint={c.hint}
+          />
+        );
+      })}
+    </KpiGrid>
+  );
+}
 
 function PregnanciesBoard() {
   useSetBreadcrumbs([{ label: 'แดชบอร์ด', href: '/' }, { label: 'ฝากครรภ์' }]);
@@ -269,8 +359,14 @@ function PregnanciesBoard() {
   // DB-wide breakdowns — independent of pagination and filters; null renders "—".
   const counts = data?.counts ?? null;
   const opsCounts = data?.opsCounts ?? null;
+  const watchCounts = data?.watchCounts ?? null;
   const hospitalCounts = data?.hospitalCounts ?? [];
   const hasActiveFilters = Boolean(riskFilter || cohortFilter || hospitalFilter || search.query);
+
+  const toggleCohort = (cohort: string) => {
+    setCohortFilter((cur) => (cur === cohort ? '' : cohort));
+    setPage(1);
+  };
 
   const clearFilters = () => {
     setRiskFilter('');
@@ -303,7 +399,11 @@ function PregnanciesBoard() {
   return (
     <ListPageLayout
       scene="anc"
-      {...pregnanciesHeadline(counts?.total ?? null, opsCounts?.overdueEdc ?? null)}
+      {...pregnanciesHeadline(
+        counts?.total ?? null,
+        opsCounts?.overdueEdc ?? null,
+        watchCounts?.pihDanger ?? null,
+      )}
       subtitle={`ไม่รวมรายที่คลอดแล้ว อายุครรภ์เกิน ${ANC_MAX_GA_WEEKS} สัปดาห์ หรือขาดการติดตามเกิน ${ANC_LAST_VISIT_MAX_AGE_DAYS} วัน`}
       updatedAt={lastUpdatedAt}
       stale={
@@ -317,26 +417,21 @@ function PregnanciesBoard() {
       }
     >
       <SectionCard title="กลุ่มที่ต้องติดตาม" description="กดตัวเลขเพื่อดูเฉพาะรายชื่อกลุ่มนั้น กดซ้ำเพื่อยกเลิก">
-        <KpiGrid flat count={COHORTS.length}>
-          {COHORTS.map((c) => {
-            const v = opsCounts ? c.value(opsCounts) : null;
-            return (
-              <KpiTile
-                key={c.cohort}
-                testId={c.testId}
-                label={c.label}
-                count={v}
-                tone={c.warnWhenPositive && (v ?? 0) > 0 ? 'warn' : 'default'}
-                selected={cohortFilter === c.cohort}
-                onSelect={() => {
-                  setCohortFilter((cur) => (cur === c.cohort ? '' : c.cohort));
-                  setPage(1);
-                }}
-                hint={c.hint}
-              />
-            );
-          })}
-        </KpiGrid>
+        <CohortTiles
+          defs={COHORTS}
+          counts={opsCounts}
+          selected={cohortFilter}
+          onSelect={toggleCohort}
+        />
+      </SectionCard>
+
+      <SectionCard title="เฝ้าระวังความดันสูงและตกเลือด" description={WATCH_PROVISIONAL_TH}>
+        <CohortTiles
+          defs={WATCH_COHORTS}
+          counts={watchCounts}
+          selected={cohortFilter}
+          onSelect={toggleCohort}
+        />
       </SectionCard>
 
       <SectionCard

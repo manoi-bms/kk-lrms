@@ -17,10 +17,15 @@ const n = (v: number) => v.toLocaleString('en-US');
 export function pregnanciesHeadline(
   registered: number | null,
   overdue: number | null,
+  /** Dangerous pressure at the last visit; null when not known. */
+  pihDanger: number | null = null,
 ): PageHeadline {
   if (registered === null) return { title: 'ทะเบียนฝากครรภ์' };
   if (registered === 0) return { title: 'ยังไม่มีหญิงตั้งครรภ์ในทะเบียน' };
   const title = `หญิงตั้งครรภ์ในทะเบียน ${n(registered)} ราย`;
+  if (pihDanger !== null && pihDanger > 0) {
+    return { title, attention: `ความดันสูงอันตราย ${n(pihDanger)} ราย`, attentionTone: 'urgent' };
+  }
   if (overdue === null) return { title };
   return overdue > 0
     ? { title, attention: `${n(overdue)} รายเลยกำหนดคลอด ยังไม่มีบันทึกคลอด`, attentionTone: 'warn' }

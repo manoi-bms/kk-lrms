@@ -3,6 +3,7 @@
 // the WHO 8-contact schedule, pre-pregnancy BMI, and RTCOG OB 66-029 (2566)
 // investigation-timing checks. Ported verbatim from the detail page; pinned by
 // tests/unit/services/anc-clinical.test.ts.
+import { normalizeProteinuriaGrade } from '@/services/maternal-screening';
 import type { ThalassemiaScreenTest } from '@/config/anc-lab-canon';
 
 // ─── Vital-sign severity bands ───────────────────────────────────────────────
@@ -58,11 +59,15 @@ export function sevHb(v: number | null): Severity {
 }
 
 // Urine dipstick protein — ANC visit field is a free-text result (e.g.
-// "NEG", "TRACE", "+", "2+"). Ported verbatim from the journey detail
-// page's inline regex; ANY "+" in the result is proteinuria.
+// "NEG", "TRACE", "+", "2+"). ANY "+" in the result is proteinuria; only a
+// spelling known to mean negative or trace is normal. Anything else ("154")
+// cannot be read, which is not the same as normal.
 export function sevUrineProtein(v: string | null | undefined): Severity {
   if (v == null || v === '') return 'unknown';
-  return /\+/.test(v) ? 'abnormal' : 'normal';
+  if (v.includes('+')) return 'abnormal';
+  const grade = normalizeProteinuriaGrade(v);
+  if (grade === 'UNKNOWN') return 'unknown';
+  return grade === 'NEGATIVE' || grade === 'TRACE' ? 'normal' : 'abnormal';
 }
 
 // Maternal-reported fetal movement check ("did you feel the baby move

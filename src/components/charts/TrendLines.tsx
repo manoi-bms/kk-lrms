@@ -56,7 +56,8 @@ export function TrendLines({
   if (known.length === 0) return null;
 
   const levels = [...known, ...marks.map((m) => m.value)];
-  const pad = Math.max((Math.max(...levels) - Math.min(...levels)) * 0.12, 1);
+  // In proportion, so that 0.6 to 1.4 fills the height as well as 60 to 140.
+  const pad = (Math.max(...levels) - Math.min(...levels)) * 0.12 || 1;
   const top = Math.max(...levels) + pad;
   const bottom = Math.min(...levels) - pad;
   const x = (i: number) => (points.length === 1 ? 50 : (i / (points.length - 1)) * 100);

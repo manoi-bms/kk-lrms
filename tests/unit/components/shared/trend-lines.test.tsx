@@ -65,4 +65,23 @@ describe('TrendLines', () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('uses the height for a small range such as a shock index', () => {
+    const { container } = render(
+      <TrendLines
+        label="Shock index"
+        unit=""
+        points={['08:00', '09:00']}
+        series={[{ key: 'si', label: 'ล่าสุด', values: [0.6, 1.4] }]}
+        marks={[]}
+      />,
+    );
+    const ys = container
+      .querySelector('polyline')!
+      .getAttribute('points')!
+      .split(' ')
+      .map((p) => Number(p.split(',')[1]));
+    const height = Number(container.querySelector('svg')!.getAttribute('viewBox')!.split(' ')[3]);
+    expect(Math.abs(ys[0] - ys[1])).toBeGreaterThan(height * 0.6);
+  });
 });

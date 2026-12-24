@@ -106,9 +106,18 @@ describe('anc-clinical severity bands', () => {
       expect(sevUrineProtein('2+')).toBe('abnormal');
       expect(sevUrineProtein('+++')).toBe('abnormal');
     });
-    it('is normal otherwise', () => {
+    it('is normal for negative and trace', () => {
       expect(sevUrineProtein('NEG')).toBe('normal');
       expect(sevUrineProtein('TRACE')).toBe('normal');
+      expect(sevUrineProtein('ปกติ')).toBe('normal');
+    });
+    it('does not call a result it cannot read normal', () => {
+      // Seen live: a number from another test, and free text.
+      expect(sevUrineProtein('154')).toBe('unknown');
+      expect(sevUrineProtein('รอผล')).toBe('unknown');
+    });
+    it('still raises any "+", however it is written', () => {
+      expect(sevUrineProtein('protein 2+ sugar neg')).toBe('abnormal');
     });
   });
 

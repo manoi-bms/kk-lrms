@@ -1,8 +1,25 @@
 // What the maternal watch found for one woman. A chip appears only for a
 // finding; "no data" and "nothing found" are never drawn as a good sign.
 import { FlagChip } from '@/components/shared/FlagChip';
-import { WATCH_LEVEL_TONE } from '@/config/maternal-watch';
+import {
+  WATCH_HINT_TH,
+  WATCH_LEVEL_TONE,
+  WATCH_NAME_TH,
+  type WatchKey,
+} from '@/config/maternal-watch';
 import { watchFindings, type MaternalWatch, type ShockWatch } from '@/services/maternal-watch';
+
+/** What a condition counts, for a HintButton or a KpiTile. */
+export const watchHint = (key: WatchKey) => ({
+  title: WATCH_NAME_TH[key],
+  body: (
+    <ul className="flex flex-col gap-1">
+      {WATCH_HINT_TH[key].map((line) => (
+        <li key={line}>{line}</li>
+      ))}
+    </ul>
+  ),
+});
 
 export function WatchChips({ watch }: { watch: Partial<MaternalWatch> }) {
   return watchFindings(watch).map(({ key, item }) => (

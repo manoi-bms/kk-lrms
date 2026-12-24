@@ -2,9 +2,9 @@
 // the finding, what it rests on, what was not recorded, and when. "Not enough
 // data" is said in words, and nothing here is ever green.
 import { HintButton } from '@/components/shared/HintButton';
+import { watchHint } from '@/components/shared/WatchChips';
 import { SectionCard } from '@/components/shared/SectionCard';
 import {
-  WATCH_HINT_TH,
   WATCH_LEVEL_TH,
   WATCH_NAME_TH,
   WATCH_PROVISIONAL_TH,
@@ -37,18 +37,7 @@ function Row({ name, watch }: { name: WatchKey; watch: MaternalWatch }) {
       <div className="min-w-0">
         <div className="flex items-center gap-1.5 text-body font-medium text-ink">
           {WATCH_NAME_TH[name]}
-          <HintButton
-            label={WATCH_NAME_TH[name]}
-            title={WATCH_NAME_TH[name]}
-            body={
-              <ul className="flex flex-col gap-1">
-                {WATCH_HINT_TH[name].map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            }
-            className="text-ink-muted"
-          />
+          <HintButton label={WATCH_NAME_TH[name]} {...watchHint(name)} className="text-ink-muted" />
         </div>
         {name !== 'shock' && w.label && (
           <div className={cn('text-body font-semibold', TEXT[w.level])}>{w.label}</div>

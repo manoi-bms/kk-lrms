@@ -138,7 +138,7 @@ export const ANC_ITEM_FACTOR: Readonly<Record<number, WatchFactor>> = {
 
 export type MeowsKey = 'sbp' | 'dbp' | 'pulse' | 'respiratoryRate' | 'temperature' | 'spo2';
 
-interface MeowsBand {
+export interface MeowsBand {
   labelTh: string;
   /** Red when below `redBelow` or above `redAbove`. */
   redBelow?: number;

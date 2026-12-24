@@ -8,6 +8,7 @@ import { failNextRefresh } from '../../helpers/swr-stale';
 import type { JourneyListResponse } from '@/types/api';
 import PregnanciesPage from '@/app/(provincial)/pregnancies/page';
 import { ANC_LAST_VISIT_MAX_AGE_DAYS } from '@/config/anc-freshness';
+import { makeWatch } from '../../helpers/dashboard-fixtures';
 import { ANC_OPS } from '@/config/anc-ops';
 
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
@@ -260,14 +261,28 @@ describe('PregnanciesPage — list-page pattern (sub-project 4)', () => {
     for (const name of ['กลุ่มที่ต้องติดตาม', 'ระดับความเสี่ยง', 'รายชื่อหญิงตั้งครรภ์']) {
       expect(screen.getByRole('region', { name })).toBeInTheDocument();
     }
-    for (const en of ['PROVINCIAL REGISTRY', 'PROVINCE-WIDE', 'OVERDUE EDC', 'MISSED ANC', 'ANC Registry', 'SHOWING', 'HOSPITAL:', 'SORT:', /^PREV$/, /^NEXT$/]) {
+    for (const en of [
+      'PROVINCIAL REGISTRY',
+      'PROVINCE-WIDE',
+      'OVERDUE EDC',
+      'MISSED ANC',
+      'ANC Registry',
+      'SHOWING',
+      'HOSPITAL:',
+      'SORT:',
+      /^PREV$/,
+      /^NEXT$/,
+    ]) {
       expect(screen.queryByText(en instanceof RegExp ? en : new RegExp(en))).toBeNull();
     }
   });
 
   it('says "due today", and gives the last visit in days instead of repeating the date', async () => {
     const f = makeFixture();
-    f.journeys[2] = { ...f.journeys[2], edc: new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10) + 'T00:00:00.000Z' };
+    f.journeys[2] = {
+      ...f.journeys[2],
+      edc: new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10) + 'T00:00:00.000Z',
+    };
     renderPage(f);
     const row = await screen.findByTestId('journey-row-j-ok');
     expect(row).toHaveTextContent('ครบกำหนดวันนี้');
@@ -285,15 +300,21 @@ describe('PregnanciesPage — list-page pattern (sub-project 4)', () => {
   it('cohort labels quote config thresholds', async () => {
     renderPage();
     const ltfu = await screen.findByTestId('kpi-ltfu');
-    expect(ltfu).toHaveTextContent(`หลุดการติดตาม (${ANC_LAST_VISIT_MAX_AGE_DAYS}–${ANC_OPS.ltfuWindowDays} วัน)`);
-    expect(screen.getByTestId('kpi-anc-stale')).toHaveTextContent(`ห่างนัด ANC เกิน ${ANC_OPS.followupWarnDays} วัน`);
+    expect(ltfu).toHaveTextContent(
+      `หลุดการติดตาม (${ANC_LAST_VISIT_MAX_AGE_DAYS}–${ANC_OPS.ltfuWindowDays} วัน)`,
+    );
+    expect(screen.getByTestId('kpi-anc-stale')).toHaveTextContent(
+      `ห่างนัด ANC เกิน ${ANC_OPS.followupWarnDays} วัน`,
+    );
   });
 
   it('list totals and the pager come from pagination.total, not the 3 visible rows', async () => {
     renderPage();
     const list = await screen.findByRole('region', { name: 'รายชื่อหญิงตั้งครรภ์' });
     expect(within(list).getByText('ทั้งหมด 1,169 ราย')).toBeInTheDocument();
-    expect(within(list).getByRole('navigation', { name: 'เปลี่ยนหน้า' })).toHaveTextContent('แสดง 1–20 จาก 1,169 ราย');
+    expect(within(list).getByRole('navigation', { name: 'เปลี่ยนหน้า' })).toHaveTextContent(
+      'แสดง 1–20 จาก 1,169 ราย',
+    );
   });
 
   it('a row opens the journey; the masked-name link does not double-navigate', async () => {
@@ -310,7 +331,11 @@ describe('PregnanciesPage — list-page pattern (sub-project 4)', () => {
   });
 
   it('empty list renders one EmptyState with an actionable Thai description', async () => {
-    renderPage({ ...makeFixture(), journeys: [], pagination: { total: 0, page: 1, perPage: 20, totalPages: 1 } });
+    renderPage({
+      ...makeFixture(),
+      journeys: [],
+      pagination: { total: 0, page: 1, perPage: 20, totalPages: 1 },
+    });
     // findByText throws on more than one match: the empty state renders once,
     // not inside both the table and the card views.
     expect(await screen.findByText('ไม่พบข้อมูลฝากครรภ์')).toBeInTheDocument();
@@ -327,5 +352,42 @@ describe('PregnanciesPage — stale data', () => {
     await failNextRefresh(fetcher);
     expect(await screen.findByText(/การเชื่อมต่อล้มเหลว/)).toBeInTheDocument();
     expect(screen.getByTestId('journey-row-j-overdue')).toBeInTheDocument();
+  });
+
+  describe('PIH and PPH', () => {
+    const withWatch = (): JourneyListResponse => {
+      const data = makeFixture();
+      const none = makeWatch();
+      data.journeys[0].watch = {
+        pih: { ...none.pih, level: 'danger', label: 'ความดันสูงมาก 168/112' },
+        pph: { ...none.pph, level: 'risk', label: 'เสี่ยงตกเลือด', reasons: ['ครรภ์แฝด'] },
+      };
+      data.watchCounts = { pihDanger: 2, pihWarn: 35, pihRisk: 126, pphRisk: 100 };
+      return data;
+    };
+
+    it('counts them from the server, and a count opens its own list', async () => {
+      const { fetcher } = renderPage(withWatch());
+      const tile = await screen.findByTestId('kpi-pih-danger');
+      expect(tile).toHaveTextContent('2');
+      expect(screen.getByTestId('kpi-pph-risk')).toHaveTextContent('100');
+      fireEvent.click(toggleIn(tile));
+      await waitFor(() =>
+        expect(fetcher.mock.calls.some(([url]) => url.includes('cohort=pih_danger'))).toBe(true),
+      );
+    });
+
+    it('says on her row why she is there, and leads the page with danger', async () => {
+      renderPage(withWatch());
+      const row = await screen.findByTestId('journey-row-j-overdue');
+      expect(row).toHaveTextContent('ความดันสูงมาก 168/112');
+      expect(row).toHaveTextContent('เสี่ยงตกเลือด');
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('ความดันสูงอันตราย 2 ราย');
+    });
+
+    it('shows a dash, not zero, when it could not be worked out', async () => {
+      renderPage();
+      expect(await screen.findByTestId('kpi-pih-danger')).toHaveTextContent('—');
+    });
   });
 });

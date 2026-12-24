@@ -6,10 +6,10 @@
 
 import Link from 'next/link';
 import { HintButton } from '@/components/shared/HintButton';
+import { watchHint } from '@/components/shared/WatchChips';
 import { SectionCard } from '@/components/shared/SectionCard';
 import { ANC_REGISTRY_LABEL_TH } from '@/config/anc-freshness';
 import {
-  WATCH_HINT_TH,
   WATCH_LEVEL_TH,
   WATCH_NAME_TH,
   WATCH_PROVISIONAL_TH,
@@ -92,14 +92,7 @@ function Group({ title, total, rows }: { title: string; total: number; rows: Row
                 <span className="text-body text-ink">{WATCH_NAME_TH[row.key]}</span>
                 <HintButton
                   label={WATCH_NAME_TH[row.key]}
-                  title={WATCH_NAME_TH[row.key]}
-                  body={
-                    <ul className="flex flex-col gap-1">
-                      {WATCH_HINT_TH[row.key].map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
-                  }
+                  {...watchHint(row.key)}
                   className="text-ink-muted"
                 />
               </span>

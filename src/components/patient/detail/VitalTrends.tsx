@@ -2,6 +2,8 @@
 // levels are the normal limits used everywhere else on this page.
 'use client';
 import { TrendLines, type TrendSeries } from '@/components/charts/TrendLines';
+import { MEOWS_BANDS, SHOCK_INDEX, type MeowsBand } from '@/config/maternal-watch';
+import { shockIndex } from '@/services/maternal-watch';
 import { VITAL_LIMITS } from '@/services/patient-findings';
 import type { VitalSignEntry } from '@/types/api';
 
@@ -24,8 +26,21 @@ interface Chart {
 }
 
 const { maternalHr, fetalHr, sbp, dbp, pph } = VITAL_LIMITS;
+/** Where a value stops being ordinary: the edges of the MEOWS bands. */
+const edges = ({ redBelow, redAbove, yellow }: MeowsBand): number[] => {
+  const low = yellow.filter(([from]) => from === redBelow).map(([, to]) => to);
+  const high = yellow.filter(([, to]) => to === redAbove).map(([from]) => from);
+  return [low[0] ?? redBelow, high[0] ?? redAbove].filter((n): n is number => n !== undefined);
+};
 
 const CHARTS: Chart[] = [
+  {
+    // First, because it moves before either of the two numbers it is made of.
+    title: 'Shock index',
+    unit: 'ชีพจร ÷ ความดันตัวบน',
+    series: [{ key: 'si', label: 'ล่าสุด', read: (v) => shockIndex(v.maternalHr, v.sbp) }],
+    marks: [SHOCK_INDEX.watch, SHOCK_INDEX.urgent],
+  },
   {
     title: 'ความดันโลหิต',
     unit: 'mmHg',
@@ -52,6 +67,24 @@ const CHARTS: Chart[] = [
     unit: 'ml',
     series: [{ key: 'pph', label: 'ล่าสุด', read: (v) => v.pphAmountMl }],
     marks: [pph.normalMax],
+  },
+  {
+    title: 'อัตราหายใจ',
+    unit: 'ครั้ง/นาที',
+    series: [{ key: 'rr', label: 'ล่าสุด', read: (v) => v.respiratoryRate ?? null }],
+    marks: edges(MEOWS_BANDS.respiratoryRate),
+  },
+  {
+    title: 'อุณหภูมิ',
+    unit: '°C',
+    series: [{ key: 'temp', label: 'ล่าสุด', read: (v) => v.temperature ?? null }],
+    marks: edges(MEOWS_BANDS.temperature),
+  },
+  {
+    title: 'SpO₂',
+    unit: '%',
+    series: [{ key: 'spo2', label: 'ล่าสุด', read: (v) => v.spo2 ?? null }],
+    marks: edges(MEOWS_BANDS.spo2),
   },
 ];
 
