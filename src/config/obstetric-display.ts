@@ -12,8 +12,7 @@ export const LABOUR_PHASE_LABEL_TH = {
 
 export type GaTerm = 'veryPreterm' | 'preterm' | 'term' | 'postTerm';
 
-/** GA band shown under the GA value. Cut-offs moved verbatim from
- *  QuickStatsBar/ClinicalData (< 34, < 37, > 41 weeks). */
+/** GA band shown under the GA value: < 34, < 37 and > 41 weeks. */
 export function classifyGaTerm(weeks: number | null): GaTerm | null {
   if (weeks == null) return null;
   if (weeks < 34) return 'veryPreterm';
@@ -44,6 +43,15 @@ export const CARE_STAGE_LABEL_TH: Record<string, string> = {
   LABOR: 'ระหว่างคลอด',
   DELIVERED: 'คลอดแล้ว',
   POSTPARTUM: 'หลังคลอด',
+};
+
+/** Admission status on the pages about one patient. The hospital page words
+ *  ACTIVE as รอคลอด; which one to keep is on the owner sign-off list. */
+export const PATIENT_STATUS_LABEL_TH: Record<string, string> = {
+  ACTIVE: 'คลอดอยู่',
+  DELIVERED: 'คลอดแล้ว',
+  TRANSFERRED: 'ส่งต่อแล้ว',
+  DISCHARGED: 'จำหน่ายแล้ว',
 };
 
 /** Admission status as stored → Thai. */

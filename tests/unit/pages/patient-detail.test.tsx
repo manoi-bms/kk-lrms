@@ -225,8 +225,7 @@ async function renderPage() {
 describe('PatientDetailPage — redesign', () => {
   it('shows the per-patient HOSxP sync freshness stamp', async () => {
     await renderPage();
-    expect(await screen.findByTestId('sync-stamp')).toBeInTheDocument();
-    expect(screen.getByText(/ข้อมูลจาก HOSxP/)).toBeInTheDocument();
+    expect(await screen.findByText(/ข้อมูลจาก HOSxP/)).toHaveTextContent('10 นาที');
   });
 
   it('renders the referral history from the linked journey with a board link', async () => {
@@ -259,7 +258,7 @@ describe('PatientDetailPage — maternal screening shadow card (flag-gated)', ()
 
     expect(screen.queryByTestId('maternal-screen-shadow-banner')).toBeNull();
     expect(screen.queryByText('การคัดกรองความเสี่ยงมารดา (รอคลอด)')).toBeNull();
-    expect(screen.queryByTestId('patient-maternal-screening')).toBeNull();
+    expect(screen.queryByTestId('maternal-screening-card')).toBeNull();
   });
 
   // F1 — flag-off pages must never surface the screenings feed in the
@@ -284,7 +283,7 @@ describe('PatientDetailPage — maternal screening shadow card (flag-gated)', ()
     banners.forEach((banner) => {
       expect(banner.textContent).not.toContain('การคัดกรองความเสี่ยงมารดา');
     });
-    expect(screen.queryByTestId('patient-maternal-screening')).toBeNull();
+    expect(screen.queryByTestId('maternal-screening-card')).toBeNull();
   });
 
   it('flag on: section, shadow banner, and LOCAL_SEVERE tier chip render', async () => {
@@ -347,14 +346,46 @@ const partogramFixture = {
   lastObservedAt: null,
 };
 
+describe('PatientDetailPage — what needs attention', () => {
+  const vital = (over: object) => ({
+    measuredAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+    maternalHr: null,
+    fetalHr: null,
+    sbp: null,
+    dbp: null,
+    pphAmountMl: null,
+    ...over,
+  });
+
+  it('names the alarm under her name', async () => {
+    mockUsePatient.mockImplementation(() => ({
+      ...patientOk(),
+      vitals: [vital({ sbp: 168, dbp: 104 })],
+    }));
+    await renderPage();
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent('ความดันสูงมาก 168/104');
+    expect(heading.querySelector('[data-tone]')).toHaveAttribute('data-tone', 'urgent');
+  });
+
+  it('gives each clinical figure once: no second panel with the same numbers', async () => {
+    await renderPage();
+    expect(screen.getAllByText('อายุครรภ์')).toHaveLength(1);
+    expect(screen.getAllByText('G2 P1 A0 L1')).toHaveLength(1);
+    expect(screen.getAllByRole('rowheader', { name: 'ส่วนสูง (ซม.)' })).toHaveLength(1);
+  });
+});
+
 describe('PatientDetailPage — sub-project 3 layout', () => {
   it('has no page zoom, Thai chrome and tabs, and no English mono labels', async () => {
     await renderPage();
     expect(document.querySelector('[style*="zoom"]')).toBeNull();
     expect(screen.getByText('ย้อนกลับ')).toBeInTheDocument();
-    expect(screen.getByText('ดูอย่างเดียว · มุมมองระดับจังหวัด')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'สรุป' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: /^พาร์โทกราฟ/ })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /^พาร์โทกราฟ/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
     expect(screen.getByRole('button', { name: 'การหดรัดตัว' })).toBeInTheDocument();
     const text = document.body.textContent ?? '';
     for (const en of [
@@ -376,7 +407,7 @@ describe('PatientDetailPage — sub-project 3 layout', () => {
   it('ANC strip uses the shared ANC chip and Thai care stage', async () => {
     await renderPage();
     expect(document.querySelector('[data-risk="HR2"]')).not.toBeNull();
-    expect(screen.getByText('ระยะการดูแล: ระหว่างคลอด')).toBeInTheDocument();
+    expect(screen.getByText('ระยะการดูแล').closest('[data-fact]')).toHaveTextContent('ระหว่างคลอด');
   });
 
   it.each([
@@ -402,7 +433,11 @@ describe('PatientDetailPage — sub-project 3 layout', () => {
   });
 
   it('partograph renders at its native width inside a scroll box; observations are a captioned table', async () => {
-    mockUsePartogram.mockReturnValue({ partogram: partogramFixture, error: undefined, mutate: vi.fn() });
+    mockUsePartogram.mockReturnValue({
+      partogram: partogramFixture,
+      error: undefined,
+      mutate: vi.fn(),
+    });
     await renderPage();
     fireEvent.click(screen.getByRole('button', { name: /^พาร์โทกราฟ/ }));
     const scroll = screen.getByTestId('partograph-scroll');
@@ -421,4 +456,3 @@ describe('PatientDetailPage — sub-project 3 layout', () => {
     expect(screen.getByText('ยังไม่มีข้อมูลพาร์โทกราฟสำหรับผู้คลอดรายนี้')).toBeInTheDocument();
   });
 });
-

@@ -39,6 +39,21 @@ describe('SceneHeader', () => {
     expect(parts).toEqual(['โรงพยาบาล\u00a026\u00a0แห่ง', 'ข้อมูลสด\u00a06\u00a0แห่ง']);
   });
 
+  it('keeps each finding of a list on one line', () => {
+    render(
+      <SceneHeader scene="ward" title="ก" attention={['ความดันสูงมาก 165/100', 'หัวใจทารกเร็ว 185']} />,
+    );
+    const parts = [...document.querySelectorAll('[data-tone] [data-phrase]')];
+    expect(parts.map((p) => p.textContent)).toEqual(['ความดันสูงมาก 165/100', 'หัวใจทารกเร็ว 185']);
+  });
+
+  it('takes less height on a page about one person', () => {
+    const { container, rerender } = render(<SceneHeader scene="ward" title="ก" />);
+    expect(container.firstElementChild!.className).toContain('min-h-60');
+    rerender(<SceneHeader scene="ward" title="ก" compact />);
+    expect(container.firstElementChild!.className).not.toContain('min-h-60');
+  });
+
   it('keeps the picture out of the accessibility tree', () => {
     const { container } = render(<SceneHeader scene="anc" title="ฝากครรภ์" />);
     expect(container.querySelector('img')).toHaveAttribute('alt', '');

@@ -2,8 +2,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Badge } from '@/components/ui/badge';
 import { CpdBadge } from '@/components/shared/CpdBadge';
+import { PATIENT_STATUS_LABEL_TH } from '@/config/obstetric-display';
+import { maskName } from '@/lib/pii-mask';
 import type { RiskLevel } from '@/types/domain';
 
 interface StickyPatientHeaderProps {
@@ -18,13 +19,6 @@ interface StickyPatientHeaderProps {
   } | null;
   mainHeaderRef: React.RefObject<HTMLDivElement | null>;
 }
-
-const LABOR_STATUS_LABELS: Record<string, string> = {
-  ACTIVE: 'คลอดอยู่',
-  DELIVERED: 'คลอดแล้ว',
-  TRANSFERRED: 'ส่งต่อแล้ว',
-  DISCHARGED: 'จำหน่ายแล้ว',
-};
 
 export function StickyPatientHeader({
   name,
@@ -46,7 +40,7 @@ export function StickyPatientHeader({
         // Show sticky header when main header is NOT intersecting (scrolled away)
         setIsVisible(!entry.isIntersecting);
       },
-      { threshold: 0 }
+      { threshold: 0 },
     );
 
     observer.observe(headerEl);
@@ -55,8 +49,6 @@ export function StickyPatientHeader({
       observer.disconnect();
     };
   }, [mainHeaderRef]);
-
-  const laborLabel = LABOR_STATUS_LABELS[laborStatus] ?? laborStatus;
 
   // B2: a zero-height sticky anchor inside the content column. It always sits
   // under the shell header (--app-header-h, published by AppHeader) and never
@@ -68,14 +60,17 @@ export function StickyPatientHeader({
         <div
           role="region"
           aria-label="แถบข้อมูลผู้คลอดย่อ"
-          className="absolute inset-x-0 top-0 flex items-center gap-3 border-b border-border bg-surface-card/95 px-4 py-2 shadow-soft backdrop-blur-md md:px-6"
+          className="absolute inset-x-0 top-0 flex items-center gap-4 border-b border-border bg-surface-card/95 px-4 py-2 shadow-soft backdrop-blur-md md:px-6"
         >
-          <span className="truncate text-body font-semibold text-ink">AN {an}</span>
-          <span className="shrink-0 text-label text-ink-muted">HN {hn}</span>
-          <Badge variant={laborStatus === 'ACTIVE' ? 'default' : 'secondary'}>{laborLabel}</Badge>
-          <Badge variant="outline" className="shrink-0">
+          <span className="truncate text-body font-semibold text-ink">{maskName(name)}</span>
+          <span className="shrink-0 text-label text-ink-muted">AN {an}</span>
+          <span className="hidden shrink-0 text-label text-ink-muted md:inline">HN {hn}</span>
+          <span className="hidden shrink-0 text-label text-ink-muted md:inline">
             {hospitalName}
-          </Badge>
+          </span>
+          <span className="ml-auto shrink-0 text-label text-ink">
+            {PATIENT_STATUS_LABEL_TH[laborStatus] ?? laborStatus}
+          </span>
           {cpdScore && <CpdBadge score={cpdScore.score} riskLevel={cpdScore.riskLevel} size="sm" />}
         </div>
       )}

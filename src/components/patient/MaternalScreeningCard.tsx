@@ -35,6 +35,7 @@ import {
 import { IncompleteAssessmentMarker } from '@/components/shared/IncompleteAssessmentMarker';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { LoadingState } from '@/components/shared/LoadingState';
+import { SectionCard } from '@/components/shared/SectionCard';
 import { formatRelativeAge } from '@/lib/relative-time';
 import { formatThaiDate, formatThaiTime } from '@/lib/utils';
 
@@ -53,8 +54,8 @@ interface MaternalScreeningCardProps {
 // Constants
 // ---------------------------------------------------------------------------
 
-const CARD_BORDER = 'var(--rule-strong)';
-
+const TITLE = 'การคัดกรองความเสี่ยงมารดา (รอคลอด)';
+const UNAPPROVED_TEXT = 'โหมดเงา — กฎคัดกรองยังไม่ได้รับการรับรองทางคลินิก';
 const SHADOW_BANNER_TEXT = 'การคัดกรองท้องถิ่น (ชุดกฎยังไม่ได้รับการรับรอง — โหมดเงา)';
 const EMPTY_TEXT = 'ยังไม่มีข้อมูลการคัดกรอง';
 const MORE_HISTORY_TEXT = 'มีประวัติเพิ่มเติม';
@@ -62,7 +63,7 @@ const SUPERSESSION_TEXT = 'แก้ไขแทนรายการก่อ�
 const ERROR_MESSAGE = 'ไม่สามารถโหลดข้อมูลการคัดกรองความเสี่ยงมารดาได้';
 
 // ---------------------------------------------------------------------------
-// Chip recipe — bordered transparent mono chip, inline style from the
+// Chip recipe — bordered transparent chip, inline style from the
 // display config, data-* attribute for tests (AncRiskChip/FlagChip recipe).
 // ---------------------------------------------------------------------------
 
@@ -72,7 +73,7 @@ function TierChip({ tier }: { tier: MaternalScreenLocalTier }) {
     <span
       data-testid="maternal-screen-tier-chip"
       data-tier={tier}
-      className="inline-block border px-1.5 py-0.5 font-mono text-caption font-semibold tracking-[0.04em]"
+      className="inline-block rounded-md border px-2 py-0.5 text-caption font-semibold"
       style={{ color, borderColor: color, background: 'transparent' }}
     >
       {MATERNAL_SCREEN_TIER_LABEL_TH[tier] ?? tier}
@@ -86,7 +87,7 @@ function AcuityChip({ acuity }: { acuity: MaternalEmergencyAcuity }) {
     <span
       data-testid="maternal-screen-acuity-chip"
       data-acuity={acuity}
-      className="inline-block border px-1.5 py-0.5 font-mono text-caption font-semibold tracking-[0.04em]"
+      className="inline-block rounded-md border px-2 py-0.5 text-caption font-semibold"
       style={{ color, borderColor: color, background: 'transparent' }}
     >
       {EMERGENCY_ACUITY_LABEL_TH[acuity] ?? acuity}
@@ -102,7 +103,7 @@ function SuspectedConditionChip({ condition }: { condition: SuspectedMaternalCon
     <span
       data-testid="maternal-screen-suspected-chip"
       data-condition={condition}
-      className="inline-block border px-1.5 py-0.5 font-mono text-caption font-semibold tracking-[0.04em]"
+      className="inline-block rounded-md border px-2 py-0.5 text-caption font-semibold"
       style={{ color, borderColor: color, background: 'transparent' }}
     >
       {SUSPECTED_CONDITION_LABEL_TH[condition] ?? condition}
@@ -118,23 +119,18 @@ function ShadowBanner({ ruleSetVersion }: { ruleSetVersion: string }) {
   return (
     <div
       data-testid="maternal-screen-shadow-banner"
-      className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2 font-mono text-caption"
-      style={{
-        borderColor: 'var(--risk-medium)',
-        background: 'color-mix(in srgb, var(--risk-medium) 10%, white)',
-        color: 'var(--ink-navy)',
-      }}
+      className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-warn-tint px-3 py-2 text-label text-ink"
     >
-      <ShieldAlert className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--risk-medium)' }} />
+      <ShieldAlert aria-hidden="true" className="h-4 w-4 shrink-0 text-warn-text" />
       <span className="font-semibold">{SHADOW_BANNER_TEXT}</span>
-      <span style={{ color: 'var(--ink-navy-muted)' }}>rule set {ruleSetVersion}</span>
+      <span className="text-ink-muted">ชุดกฎรุ่น {ruleSetVersion}</span>
     </div>
   );
 }
 
 function EvidenceRow({ field, value }: { field: string; value: unknown }) {
   return (
-    <div className="font-mono text-caption" style={{ color: 'var(--ink-navy-dim)' }}>
+    <div className="text-caption text-ink-muted">
       {field}: {String(value)}
     </div>
   );
@@ -165,17 +161,8 @@ function AssessmentSummary({ assessment }: { assessment: MaternalScreenAssessmen
       {assessment.matches.length > 0 && (
         <div data-testid="maternal-screen-matches" className="space-y-1.5">
           {assessment.matches.map((match) => (
-            <div
-              key={match.ruleId}
-              className="border-l-2 pl-2"
-              style={{ borderColor: 'var(--rule-strong)' }}
-            >
-              <div
-                className="font-mono text-caption font-semibold"
-                style={{ color: 'var(--ink-navy)' }}
-              >
-                RULE {match.ruleId}
-              </div>
+            <div key={match.ruleId} className="border-l-2 border-border pl-3">
+              <div className="text-caption font-semibold text-ink">RULE {match.ruleId}</div>
               {match.evidence.map((e, i) => (
                 <EvidenceRow
                   key={`${match.ruleId}-${String(e.field)}-${i}`}
@@ -189,24 +176,17 @@ function AssessmentSummary({ assessment }: { assessment: MaternalScreenAssessmen
       )}
 
       {assessment.missingRequiredFields.length > 0 && (
-        <div
-          data-testid="maternal-screen-missing-fields"
-          className="font-mono text-caption"
-          style={{ color: 'var(--ink-navy-muted)' }}
-        >
+        <div data-testid="maternal-screen-missing-fields" className="text-caption text-ink-muted">
           ขาดข้อมูล: {assessment.missingRequiredFields.join(', ')}
         </div>
       )}
 
-      <div
-        className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-caption"
-        style={{ color: 'var(--ink-navy-muted)' }}
-      >
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-caption text-ink-muted">
         <span>{formatRelativeAge(assessment.assessedAt)}ที่แล้ว</span>
         <span>
-          · {formatThaiDate(assessment.assessedAt)} {formatThaiTime(assessment.assessedAt)}
+          {formatThaiDate(assessment.assessedAt)} {formatThaiTime(assessment.assessedAt)}
         </span>
-        <span>· {assessment.sourceSystem}</span>
+        <span>{assessment.sourceSystem}</span>
       </div>
     </div>
   );
@@ -216,12 +196,9 @@ function HistoryRow({ row }: { row: MaternalScreenAssessmentDto }) {
   return (
     <div
       data-testid="maternal-screen-history-row"
-      className="flex flex-wrap items-center gap-1.5 border-t px-3 py-1.5 font-mono text-caption"
-      style={{ borderColor: 'var(--rule-strong)' }}
+      className="flex flex-wrap items-center gap-2 border-t border-border py-2 text-caption"
     >
-      <span style={{ color: 'var(--ink-navy-muted)' }}>
-        {formatRelativeAge(row.assessedAt)}ที่แล้ว
-      </span>
+      <span className="text-ink-muted">{formatRelativeAge(row.assessedAt)}ที่แล้ว</span>
       <TierChip tier={row.localTier} />
       <AcuityChip acuity={row.emergencyAcuity} />
       {!row.isComplete && (
@@ -233,10 +210,7 @@ function HistoryRow({ row }: { row: MaternalScreenAssessmentDto }) {
         />
       )}
       {row.supersedesId !== null && (
-        <span
-          data-testid="maternal-screen-supersession-marker"
-          style={{ color: 'var(--ink-navy-dim)' }}
-        >
+        <span data-testid="maternal-screen-supersession-marker" className="text-ink-muted">
           {SUPERSESSION_TEXT}
         </span>
       )}
@@ -258,29 +232,13 @@ export function MaternalScreeningCard({
   const ruleSetVersion = data?.latest?.ruleSetVersion ?? data?.history[0]?.ruleSetVersion ?? '—';
 
   return (
-    <div
-      data-testid="maternal-screening-card"
-      className="rounded-sm border bg-white"
-      style={{ borderColor: CARD_BORDER }}
+    <SectionCard
+      testId="maternal-screening-card"
+      title={TITLE}
+      // With results on screen the shadow banner says this, and the version.
+      description={hasData && !isLoading ? undefined : UNAPPROVED_TEXT}
     >
-      {/* Card header — matches the repo tile style (see LaborProgressCard). */}
-      <div
-        className="border-b px-3 py-2"
-        style={{
-          borderColor: CARD_BORDER,
-          background: 'linear-gradient(135deg, var(--accent-navy-soft) 0%, white 60%)',
-        }}
-      >
-        <h3 className="font-mono text-caption font-bold uppercase tracking-[0.12em] text-[var(--ink-navy)]">
-          การคัดกรองความเสี่ยงมารดา
-        </h3>
-      </div>
-
-      {isLoading && (
-        <div className="p-3">
-          <LoadingState variant="skeleton" />
-        </div>
-      )}
+      {isLoading && <LoadingState variant="skeleton" />}
 
       {/* Constitution VI — stale-while-error: once data is on screen, a
           background revalidation error must NOT blank the card out. The DATA
@@ -293,37 +251,27 @@ export function MaternalScreeningCard({
       )}
 
       {!isLoading && error == null && !hasData && (
-        <div
-          data-testid="maternal-screen-empty"
-          className="px-3 py-4 text-center font-mono text-caption"
-          style={{ color: 'var(--ink-navy-muted)' }}
-        >
+        <p data-testid="maternal-screen-empty" className="text-body text-ink-muted">
           {EMPTY_TEXT}
-        </div>
+        </p>
       )}
 
       {!isLoading && hasData && data && (
         <>
           <ShadowBanner ruleSetVersion={ruleSetVersion} />
-          <div className="p-3">
+          <div>
             {data.latest && <AssessmentSummary assessment={data.latest} />}
 
             {data.history.length > 0 && (
-              <div className="mt-3">
-                <div
-                  className="px-3 font-mono text-caption font-semibold uppercase tracking-[0.1em]"
-                  style={{ color: 'var(--ink-navy-muted)' }}
-                >
-                  ประวัติการประเมิน
-                </div>
+              <div className="mt-4">
+                <h3 className="mb-2 text-body font-semibold text-ink">ประวัติการประเมิน</h3>
                 {data.history.map((row) => (
                   <HistoryRow key={row.id} row={row} />
                 ))}
                 {data.nextCursor !== null && (
                   <div
                     data-testid="maternal-screen-more-history-note"
-                    className="px-3 py-1.5 font-mono text-caption"
-                    style={{ color: 'var(--ink-navy-muted)' }}
+                    className="py-1.5 text-caption text-ink-muted"
                   >
                     {MORE_HISTORY_TEXT}
                   </div>
@@ -333,6 +281,6 @@ export function MaternalScreeningCard({
           </div>
         </>
       )}
-    </div>
+    </SectionCard>
   );
 }

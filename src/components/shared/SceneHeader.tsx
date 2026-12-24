@@ -14,12 +14,13 @@ const TONE: Record<AttentionTone, string> = {
   calm: 'text-ink-muted',
 };
 
-/** The sentence, wrapping only between its phrases. */
-function Phrases({ text }: { text: string }) {
-  return phrases(text).map((p, i) => (
+/** The sentence, wrapping only between its phrases; a list keeps each entry whole. */
+function Phrases({ text, gap = false }: { text: string | readonly string[]; gap?: boolean }) {
+  const parts = typeof text === 'string' ? phrases(text) : text;
+  return parts.map((p, i) => (
     <Fragment key={i}>
       {i > 0 && ' '}
-      <span data-phrase className="inline-block">
+      <span data-phrase className={cn('inline-block', gap && 'mr-4')}>
         {p}
       </span>
     </Fragment>
@@ -30,11 +31,13 @@ export interface SceneHeaderProps {
   scene: SceneName;
   title: string;
   /** Second line of the heading: who or what needs attention, or the all-clear. */
-  attention?: string;
+  attention?: string | readonly string[];
   attentionTone?: AttentionTone;
   subtitle?: ReactNode;
   freshness?: { lastSyncAt: string | null; syncStatus?: string; label?: string };
   actions?: ReactNode;
+  /** Pages about one person: a shorter picture, so her figures start higher. */
+  compact?: boolean;
 }
 
 export function SceneHeader({
@@ -45,19 +48,24 @@ export function SceneHeader({
   subtitle,
   freshness,
   actions,
+  compact = false,
 }: SceneHeaderProps) {
   const art = illustrationsEnabled();
   return (
     <div
       className={cn(
         'relative isolate flex flex-col justify-end overflow-hidden px-4 pb-6 md:px-8',
-        art ? 'min-h-60 pt-32 md:min-h-64 md:pt-6' : 'pt-6',
+        !art && 'pt-6',
+        art && (compact ? 'pt-24 md:min-h-52 md:pt-6' : 'min-h-60 pt-32 md:min-h-64 md:pt-6'),
       )}
     >
       {art && (
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 top-0 -z-10 h-40 md:left-auto md:h-full md:w-3/5 xl:w-4/5"
+          className={cn(
+            'absolute inset-x-0 top-0 -z-10 md:left-auto md:h-full md:w-3/5 xl:w-4/5',
+            compact ? 'h-32' : 'h-40',
+          )}
         >
           <Image
             src={SCENE_SRC[scene]}
@@ -78,7 +86,7 @@ export function SceneHeader({
               <>
                 {' '}
                 <span data-tone={attentionTone} className={cn('block', TONE[attentionTone])}>
-                  <Phrases text={attention} />
+                  <Phrases text={attention} gap={typeof attention !== 'string'} />
                 </span>
               </>
             )}

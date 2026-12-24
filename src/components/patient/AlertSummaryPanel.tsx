@@ -34,37 +34,31 @@ export function AlertSummaryPanel({ alerts, observations }: AlertSummaryPanelPro
   // the same HH:mm — doesn't render as two identical list items. The group
   // header still shows the raw occurrence count so the user sees fidelity
   // ("วิกฤต 5 ครั้ง") separately from the uniquified list below.
-  interface UniqueItem { alert: CdssAlertDto; count: number; time: string }
-  const grouped = SEVERITY_DISPLAY_ORDER
-    .map((severity) => {
-      const group = alerts.filter((a) => a.severity === severity);
-      const bucket = new Map<string, UniqueItem>();
-      for (const a of group) {
-        const time = timeLabel(a.obsIndex);
-        const key = `${a.section}|${a.message}|${time}`;
-        const hit = bucket.get(key);
-        if (hit) hit.count += 1;
-        else bucket.set(key, { alert: a, count: 1, time });
-      }
-      // Most-recent observations first.
-      const unique = [...bucket.values()].sort(
-        (a, b) => b.alert.obsIndex - a.alert.obsIndex,
-      );
-      return { severity, rawCount: group.length, items: unique };
-    })
-    .filter((group) => group.items.length > 0);
+  interface UniqueItem {
+    alert: CdssAlertDto;
+    count: number;
+    time: string;
+  }
+  const grouped = SEVERITY_DISPLAY_ORDER.map((severity) => {
+    const group = alerts.filter((a) => a.severity === severity);
+    const bucket = new Map<string, UniqueItem>();
+    for (const a of group) {
+      const time = timeLabel(a.obsIndex);
+      const key = `${a.section}|${a.message}|${time}`;
+      const hit = bucket.get(key);
+      if (hit) hit.count += 1;
+      else bucket.set(key, { alert: a, count: 1, time });
+    }
+    // Most-recent observations first.
+    const unique = [...bucket.values()].sort((a, b) => b.alert.obsIndex - a.alert.obsIndex);
+    return { severity, rawCount: group.length, items: unique };
+  }).filter((group) => group.items.length > 0);
 
   return (
-    <div
-      data-testid="alert-summary-panel"
-      className="rounded-2xl border-l-4 border-l-orange-400 bg-warn-tint/40 p-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)]"
-    >
+    <div data-testid="alert-summary-panel" className="rounded-2xl bg-surface-card p-5 shadow-soft">
       <div className="space-y-3">
         {grouped.map((group) => (
-          <div
-            key={group.severity}
-            data-testid={`alert-group-${group.severity.toLowerCase()}`}
-          >
+          <div key={group.severity} data-testid={`alert-group-${group.severity.toLowerCase()}`}>
             <div className="mb-1 flex items-center gap-2 text-body font-semibold text-ink">
               <span
                 className={cn(
@@ -77,13 +71,13 @@ export function AlertSummaryPanel({ alerts, observations }: AlertSummaryPanelPro
                 {SEVERITY_LABEL_TH[group.severity]} {group.rawCount} ครั้ง
               </span>
             </div>
-            <ul className="ml-4 space-y-0.5">
+            <ul className="ml-9 list-disc space-y-0.5">
               {group.items.map((item, i) => (
                 <li
                   key={`${item.alert.section}-${item.alert.obsIndex}-${i}`}
                   className="text-body text-ink"
                 >
-                  <span>• {item.alert.message}</span>{' '}
+                  <span>{item.alert.message}</span>{' '}
                   <span className="text-caption text-ink-muted">
                     ({SECTION_LABEL_TH[item.alert.section]}, {item.time})
                   </span>

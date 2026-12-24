@@ -2,28 +2,21 @@
 'use client';
 import { LaborFacts, LaborSignals } from '@/components/hospital/LaborList';
 import { SummaryPane, SummaryPart } from '@/components/hospital/SummaryPane';
-import { FactGrid, type Fact, type FactTone } from '@/components/shared/FactGrid';
+import { FactGrid, type Fact } from '@/components/shared/FactGrid';
 import { ANC_OPS } from '@/config/anc-ops';
-import { HOSPITAL_CONSOLE } from '@/config/hospital-network';
 import { CPD_MAX_SCORE, RISK_LEVELS } from '@/config/risk-levels';
 import { maskName } from '@/lib/pii-mask';
 import { formatDurationTh } from '@/lib/relative-time';
 import { buildPatientId } from '@/lib/utils';
 import {
   bpTone,
-  hoursAdmitted,
+  cpdTone,
   laborRiskLevel,
   laborSignals,
   readFetalHeart,
+  stayTone,
 } from '@/services/hospital-console';
-import { RiskLevel } from '@/types/domain';
 import type { ConsoleLaborPatient } from '@/types/hospital-console';
-
-const LEVEL_TONE: Record<RiskLevel, FactTone | undefined> = {
-  [RiskLevel.HIGH]: 'danger',
-  [RiskLevel.MEDIUM]: 'warn',
-  [RiskLevel.LOW]: undefined,
-};
 
 function latestReadings(p: ConsoleLaborPatient): Fact[] {
   const v = p.latest_vitals;
@@ -48,15 +41,13 @@ function latestReadings(p: ConsoleLaborPatient): Fact[] {
       label: 'คะแนน CPD',
       value: p.cpd_score,
       unit: `/ ${CPD_MAX_SCORE}`,
-      tone: level ? LEVEL_TONE[level] : undefined,
+      tone: cpdTone(level) ?? undefined,
       note: level ? RISK_LEVELS[level].labelTh : undefined,
     },
   ];
 }
 
 function progress(p: ConsoleLaborPatient): Fact[] {
-  const hours = hoursAdmitted(p.admit_date);
-  const { longStayHours, veryLongStayHours } = HOSPITAL_CONSOLE;
   return [
     { label: 'ปากมดลูก', value: p.latest_cervix_cm ?? null, unit: 'ซม.' },
     { label: 'อายุครรภ์', value: p.ga_weeks, unit: 'สัปดาห์' },
@@ -71,12 +62,7 @@ function progress(p: ConsoleLaborPatient): Fact[] {
     {
       label: 'รับไว้',
       value: formatDurationTh(p.admit_date),
-      tone:
-        hours === null || hours < longStayHours
-          ? undefined
-          : hours >= veryLongStayHours
-            ? 'danger'
-            : 'warn',
+      tone: stayTone(p.admit_date) ?? undefined,
     },
   ];
 }

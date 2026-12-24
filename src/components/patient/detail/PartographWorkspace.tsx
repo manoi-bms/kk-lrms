@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable';
 import { AlertSummaryPanel } from '@/components/patient/AlertSummaryPanel';
-import { VitalTrendCharts } from '@/components/charts/VitalTrendCharts';
+import { VitalTrends } from '@/components/patient/detail/VitalTrends';
 import {
   PartographForm,
   PARTOGRAPH_NATIVE_WIDTH,
@@ -19,7 +19,12 @@ import {
 import { countBySeverity } from '@/services/partogram';
 import { sevBp, sevFhr } from '@/services/anc-clinical';
 import type { StatusTone } from '@/config/status-tone';
-import type { CdssAlertDto, PartographObservationDto, PartogramResponse, VitalSignEntry } from '@/types/api';
+import type {
+  CdssAlertDto,
+  PartographObservationDto,
+  PartogramResponse,
+  VitalSignEntry,
+} from '@/types/api';
 
 /** Tab badge: the most severe CDSS level present (unchanged mapping:
  *  critical → danger, alert → warn, warn → brand). */
@@ -36,16 +41,29 @@ export function cdssTabBadge(alerts: CdssAlertDto[]): { label: string; tone: Sta
 const ABNORMAL = 'font-semibold text-danger-text';
 
 const COLUMNS: DataTableColumn<PartographObservationDto>[] = [
-  { key: 'time', header: 'เวลา', cell: (o) => o.observeDatetime?.replace('T', ' ').slice(0, 16) ?? '-' },
+  {
+    key: 'time',
+    header: 'เวลา',
+    cell: (o) => o.observeDatetime?.replace('T', ' ').slice(0, 16) ?? '-',
+  },
   { key: 'hour', header: 'ชั่วโมงที่', numeric: true, cell: (o) => o.hourNo ?? '-' },
   {
     key: 'fhr',
     header: 'FHR',
     numeric: true,
-    cell: (o) => <span className={sevFhr(o.fetalHeartRate) === 'abnormal' ? ABNORMAL : undefined}>{o.fetalHeartRate ?? '-'}</span>,
+    cell: (o) => (
+      <span className={sevFhr(o.fetalHeartRate) === 'abnormal' ? ABNORMAL : undefined}>
+        {o.fetalHeartRate ?? '-'}
+      </span>
+    ),
   },
   { key: 'cx', header: 'ปากมดลูก (ซม.)', numeric: true, cell: (o) => o.cervicalDilationCm ?? '-' },
-  { key: 'uc', header: 'การหดรัดตัว /10 นาที', numeric: true, cell: (o) => o.contractionPer10Min ?? '-' },
+  {
+    key: 'uc',
+    header: 'การหดรัดตัว /10 นาที',
+    numeric: true,
+    cell: (o) => o.contractionPer10Min ?? '-',
+  },
   {
     key: 'bp',
     header: 'BP',
@@ -68,7 +86,20 @@ export interface PartographWorkspaceProps {
   header: PartographFormHeader;
 }
 
-export function PartographWorkspace({ partogram, error, onRetry, vitals, header }: PartographWorkspaceProps) {
+const NOTHING_RECORDED = (
+  <EmptyState
+    title="ยังไม่มีข้อมูลพาร์โทกราฟสำหรับผู้คลอดรายนี้"
+    description="ข้อมูลจะแสดงเมื่อมีการบันทึกพาร์โทกราฟใน HOSxP และระบบซิงค์รอบถัดไป"
+  />
+);
+
+export function PartographWorkspace({
+  partogram,
+  error,
+  onRetry,
+  vitals,
+  header,
+}: PartographWorkspaceProps) {
   if (!partogram) {
     if (error) {
       return (
@@ -80,26 +111,45 @@ export function PartographWorkspace({ partogram, error, onRetry, vitals, header 
         />
       );
     }
+    return NOTHING_RECORDED;
+  }
+  const trends = (
+    <SectionCard title="แนวโน้มสัญญาณชีพ">
+      {vitals.length > 0 ? (
+        <VitalTrends vitals={vitals} />
+      ) : (
+        <EmptyState title="ยังไม่มีข้อมูลสัญญาณชีพ" />
+      )}
+    </SectionCard>
+  );
+  if (partogram.observations.length === 0) {
     return (
-      <EmptyState
-        title="ยังไม่มีข้อมูลพาร์โทกราฟสำหรับผู้คลอดรายนี้"
-        description="ข้อมูลจะแสดงเมื่อมีการบันทึกพาร์โทกราฟใน HOSxP และระบบซิงค์รอบถัดไป"
-      />
+      <div className="flex flex-col gap-5">
+        <SectionCard title="พาร์โทกราฟ">{NOTHING_RECORDED}</SectionCard>
+        {trends}
+      </div>
     );
   }
   return (
     <div className="flex flex-col gap-5">
-      {partogram.alerts.length > 0 && <AlertSummaryPanel alerts={partogram.alerts} observations={partogram.observations} />}
-      <SectionCard title="พาร์โทกราฟ" description="ความก้าวหน้าการคลอดตามแบบ WHO · เลื่อนซ้าย–ขวาเมื่อจอแคบ">
-        <div data-testid="partograph-scroll" className="overflow-x-auto rounded-xl border border-border">
+      {partogram.alerts.length > 0 && (
+        <AlertSummaryPanel alerts={partogram.alerts} observations={partogram.observations} />
+      )}
+      <SectionCard title="พาร์โทกราฟ" description="แบบ WHO เลื่อนซ้ายขวาได้เมื่อจอแคบ">
+        <div
+          data-testid="partograph-scroll"
+          className="overflow-x-auto rounded-xl border border-border"
+        >
           <div style={{ minWidth: PARTOGRAPH_NATIVE_WIDTH }}>
-            <PartographForm header={header} observations={partogram.observations} alerts={partogram.alerts} />
+            <PartographForm
+              header={header}
+              observations={partogram.observations}
+              alerts={partogram.alerts}
+            />
           </div>
         </div>
       </SectionCard>
-      <SectionCard title="แนวโน้มสัญญาณชีพ" description="24 ชั่วโมงล่าสุด">
-        {vitals.length > 0 ? <VitalTrendCharts vitals={vitals} /> : <EmptyState title="ยังไม่มีข้อมูลสัญญาณชีพ" />}
-      </SectionCard>
+      {trends}
       <SectionCard title="บันทึกการสังเกต" description={`${partogram.observations.length} รายการ`}>
         <DataTable
           caption="บันทึกการสังเกตพาร์โทกราฟ"
@@ -113,4 +163,3 @@ export function PartographWorkspace({ partogram, error, onRetry, vitals, header 
     </div>
   );
 }
-

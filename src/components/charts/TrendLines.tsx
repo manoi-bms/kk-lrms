@@ -17,6 +17,10 @@ const INK = [
   { stroke: 'stroke-ink-muted', dot: 'bg-ink-muted' },
 ] as const;
 
+/** With more points than this, dots would touch: only the last one, and the one
+ *  being pointed at, are drawn. */
+const MAX_DOTTED_POINTS = 14;
+
 /** End labels closer than this share of the height would overlap. */
 const LABEL_GAP = 16;
 
@@ -57,6 +61,11 @@ export function TrendLines({
   const bottom = Math.min(...levels) - pad;
   const x = (i: number) => (points.length === 1 ? 50 : (i / (points.length - 1)) * 100);
   const y = (v: number) => ((top - v) / (top - bottom)) * 100;
+
+  const dotted = (values: TrendSeries['values'], i: number) =>
+    points.length <= MAX_DOTTED_POINTS ||
+    i === active ||
+    values.slice(i + 1).every((v) => v === null);
 
   const readout = series
     .map(
@@ -128,7 +137,7 @@ export function TrendLines({
         )}
         {series.map((s, si) =>
           s.values.map((v, i) =>
-            v === null ? null : (
+            v === null || !dotted(s.values, i) ? null : (
               <span
                 key={`${s.key}-${i}`}
                 data-dot={s.key}

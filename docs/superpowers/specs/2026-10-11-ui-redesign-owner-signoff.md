@@ -25,7 +25,7 @@ Each says what is shipped today and what to decide.
    - ANC visit/day bands on the patient page 4 / 8 visits, 28 days vs
      `ANC_OPS` 5 / 35.
    - Labour phase at exactly 7 cm: ward tile = transition (≥ 7), patient
-     QuickStatsBar = "ระยะเร่ง" (≤ 7). Same Thai word, different ranges.
+     page = "ระยะเร่ง" (≤ 7). Same Thai word, different ranges.
    - Fetal heart: the hospital page raises a red alarm for anything outside
      110–160; the patient page shows amber until below 100 or above 180.
    - Low blood pressure (< 90/60) is flagged on the patient page only.
@@ -38,6 +38,16 @@ Each says what is shipped today and what to decide.
 6. **New Thai copy:** "ไม่ทราบประวัติแพ้ยา" when HOSxP sends no allergy data
    (was "ไม่มีประวัติแพ้ยา"); borderline BP "↑ เฝ้าระวัง"; weight-gain tile
    "น้ำหนักที่เพิ่ม". — Confirm.
+   Added 2026-12-24 on the patient page, replacing English shorthand (the
+   cut-offs did not change): สูงมาก / สูง / ต่ำ for blood pressure (was Severe /
+   Gestational HT), ไข้, มาถึงใกล้คลอด (was Late presentation), ทารกตัวโต (was
+   Macrosomia), ซีดรุนแรง / ซีด / ซีดเล็กน้อย, เล็กกว่าเกณฑ์ (fundal height
+   below 28), ช้ากว่า 1 ซม./ชม., ท่าก้น / ท่าขวาง / ท่าเท้า (breech, transverse,
+   footling), "CDSS - ยังไม่มีข้อมูลให้ประเมิน" on an empty partograph.
+   ACTIVE labour reads "คลอดอยู่" on the patient page and "รอคลอด" on the
+   hospital page — choose one.
+   Vital signs older than 1 hour are now amber, and only while the woman is in
+   labour (was amber from 15 minutes and red from 1 hour). — Confirm.
 
 ## Privacy / PDPA (data protection owner)
 

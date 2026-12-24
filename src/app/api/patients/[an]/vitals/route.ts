@@ -70,7 +70,7 @@ export async function GET(
 
     // Fallback: when no explicit cached_vital_signs rows exist, derive vitals
     // from partograph observations. Partograph captures pulse + BP + fetal HR
-    // at every timepoint, which is exactly what CurrentVitalsPanel displays.
+    // at every timepoint, which is exactly what the vitals card displays.
     // This matters for webhook-ingested patients (simulator + non-HOSxP
     // hospitals) that only write to cached_partograph_observations, not to
     // cached_vital_signs. No-op when vitals is non-empty so HOSxP hospitals

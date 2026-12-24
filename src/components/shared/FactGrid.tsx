@@ -23,11 +23,14 @@ const TONE: Record<FactTone, string> = {
 export function FactGrid({
   facts,
   columns = 'auto',
+  size = 'md',
   className,
 }: {
   facts: readonly Fact[];
   /** 'auto' fits as many as the width allows; 2 keeps four facts square. */
   columns?: 'auto' | 2;
+  /** 'lg' for the handful of figures a page opens with. */
+  size?: 'md' | 'lg';
   className?: string;
 }) {
   return (
@@ -47,7 +50,8 @@ export function FactGrid({
             <dd
               data-value
               className={cn(
-                'text-body-lg font-semibold tabular-nums',
+                'font-semibold tabular-nums',
+                size === 'lg' ? 'text-title' : 'text-body-lg',
                 shown ? TONE[shown] : missing ? 'font-normal text-ink-muted' : 'text-ink',
               )}
             >

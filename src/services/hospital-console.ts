@@ -24,6 +24,21 @@ export function hoursAdmitted(admitDate: string | null, now: Date = new Date()):
   return Number.isNaN(start) ? null : (now.getTime() - start) / HOUR;
 }
 
+/** How long she has been in, as a tone: null while it is ordinary. */
+export function stayTone(
+  admitDate: string | null,
+  now: Date = new Date(),
+): 'danger' | 'warn' | null {
+  const hours = hoursAdmitted(admitDate, now);
+  if (hours === null || hours < HOSPITAL_CONSOLE.longStayHours) return null;
+  return hours >= HOSPITAL_CONSOLE.veryLongStayHours ? 'danger' : 'warn';
+}
+
+export function cpdTone(level: RiskLevel | null): 'danger' | 'warn' | null {
+  if (level === RiskLevel.HIGH) return 'danger';
+  return level === RiskLevel.MEDIUM ? 'warn' : null;
+}
+
 export function bpTone(
   sbp: number | null | undefined,
   dbp: number | null | undefined,

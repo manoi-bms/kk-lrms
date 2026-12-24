@@ -19,12 +19,11 @@ const PATIENT_FILES: string[] = [
   'src/components/patient/PatientHeader.tsx',
   'src/components/patient/StickyPatientHeader.tsx',
   'src/components/patient/ReferralBanner.tsx',
-  'src/components/patient/QuickStatsBar.tsx',
-  'src/components/patient/CurrentVitalsPanel.tsx',
   'src/components/patient/LaborProgressCard.tsx',
-  'src/components/patient/ClinicalData.tsx',
-  'src/components/patient/CpdFactorBreakdown.tsx',
   'src/components/patient/AlertSummaryPanel.tsx',
+  'src/components/patient/ContractionTable.tsx',
+  'src/components/patient/MaternalScreeningCard.tsx',
+  'src/services/patient-findings.ts',
   'src/app/(provincial)/patients/[an]/page.tsx',
   ...readdirSync(path.join(root, 'src/components/patient/detail')).map((f) => `src/components/patient/detail/${f}`),
 ];
@@ -56,8 +55,8 @@ describe('sub-project 3 owned files use tokens only', () => {
   });
 
   // Fix wave minor 5: the GA band tone comes from classifyGaTerm, not restated cut-offs.
-  it('QuickStatsBar does not restate the GA 34/37/41 cut-offs', () => {
-    const src = stripComments(readFileSync(path.join(root, 'src/components/patient/QuickStatsBar.tsx'), 'utf8'));
+  it('the facts strip does not restate the GA 34/37/41 cut-offs', () => {
+    const src = stripComments(readFileSync(path.join(root, 'src/components/patient/detail/PatientFactsStrip.tsx'), 'utf8'));
     expect(src).not.toMatch(/gaWeeks\s*[<>]=?\s*(34|37|41)/);
   });
 });

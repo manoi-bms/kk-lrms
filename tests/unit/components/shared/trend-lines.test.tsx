@@ -44,6 +44,21 @@ describe('TrendLines', () => {
     expect(screen.getByTestId('trend-tooltip')).toHaveTextContent('ตัวล่าง85');
   });
 
+  it('with many readings keeps only the last dot, and the one pointed at', () => {
+    const values = Array.from({ length: 30 }, (_, i) => 100 + i);
+    const { container } = render(
+      <TrendLines
+        label="ชีพจร"
+        unit="bpm"
+        points={values.map((v) => `t${v}`)}
+        series={[{ key: 'hr', label: 'ชีพจร', values }]}
+      />,
+    );
+    expect(container.querySelectorAll('[data-dot="hr"]')).toHaveLength(1);
+    fireEvent.mouseEnter(container.querySelectorAll('[data-hit]')[3]);
+    expect(container.querySelectorAll('[data-dot="hr"]')).toHaveLength(2);
+  });
+
   it('draws nothing when nothing was measured', () => {
     const { container } = render(
       <TrendLines {...props} series={[{ key: 'a', label: 'ก', values: [null, null, null] }]} />,
