@@ -1,17 +1,37 @@
 // The top of every page: one sentence that says how things stand, over a quiet
 // picture. The picture is decoration; everything it hints at is in the words.
 import Image from 'next/image';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { FreshnessBadge } from '@/components/shared/FreshnessBadge';
 import { SCENE_SRC, illustrationsEnabled, type SceneName } from '@/config/illustrations';
+import type { AttentionTone } from '@/config/page-headlines';
+import { phrases } from '@/lib/phrases';
 import { cn } from '@/lib/utils';
+
+const TONE: Record<AttentionTone, string> = {
+  urgent: 'text-danger-text',
+  warn: 'text-warn-text',
+  calm: 'text-ink-muted',
+};
+
+/** The sentence, wrapping only between its phrases. */
+function Phrases({ text }: { text: string }) {
+  return phrases(text).map((p, i) => (
+    <Fragment key={i}>
+      {i > 0 && ' '}
+      <span data-phrase className="inline-block">
+        {p}
+      </span>
+    </Fragment>
+  ));
+}
 
 export interface SceneHeaderProps {
   scene: SceneName;
   title: string;
   /** Second line of the heading: who or what needs attention, or the all-clear. */
   attention?: string;
-  attentionTone?: 'urgent' | 'calm';
+  attentionTone?: AttentionTone;
   subtitle?: ReactNode;
   freshness?: { lastSyncAt: string | null; syncStatus?: string; label?: string };
   actions?: ReactNode;
@@ -53,17 +73,12 @@ export function SceneHeader({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0 max-w-2xl">
           <h1 className="text-page text-ink">
-            {title}
+            <Phrases text={title} />
             {attention && (
               <>
                 {' '}
-                <span
-                  className={cn(
-                    'block',
-                    attentionTone === 'urgent' ? 'text-danger-text' : 'text-ink-muted',
-                  )}
-                >
-                  {attention}
+                <span data-tone={attentionTone} className={cn('block', TONE[attentionTone])}>
+                  <Phrases text={attention} />
                 </span>
               </>
             )}

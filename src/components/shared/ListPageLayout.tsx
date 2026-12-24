@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { SceneHeader } from '@/components/shared/SceneHeader';
 import type { SceneName } from '@/config/illustrations';
+import type { AttentionTone } from '@/config/page-headlines';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { PAGE_DATA_FRESHNESS_LABEL } from '@/config/list-page';
 
@@ -33,7 +34,7 @@ export function ListPageLayout({
   scene?: SceneName;
   title: string;
   attention?: string;
-  attentionTone?: 'urgent' | 'calm';
+  attentionTone?: AttentionTone;
   subtitle?: string;
   actions?: ReactNode;
   /** When this page's data was fetched; omitted until the first success. */

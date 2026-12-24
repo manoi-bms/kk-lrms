@@ -6,6 +6,9 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+/** The attention line around a phrase: it carries the colour. */
+const line = (phrase: string) => screen.getByText(phrase).closest('[data-tone]');
+
 describe('SceneHeader', () => {
   it('has one h1 that reads as the whole sentence, urgent part included', () => {
     render(
@@ -18,9 +21,22 @@ describe('SceneHeader', () => {
 
   it('marks the second line urgent only when it is', () => {
     const { rerender } = render(<SceneHeader scene="ward" title="ก" attention="ข" />);
-    expect(screen.getByText('ข')).toHaveClass('text-danger-text');
+    expect(line('ข')).toHaveClass('text-danger-text');
     rerender(<SceneHeader scene="ward" title="ก" attention="ข" attentionTone="calm" />);
-    expect(screen.getByText('ข')).not.toHaveClass('text-danger-text');
+    expect(line('ข')).not.toHaveClass('text-danger-text');
+  });
+
+  it('has a middle tone for work that is late but not an emergency', () => {
+    render(<SceneHeader scene="referral" title="ก" attention="ข" attentionTone="warn" />);
+    expect(line('ข')).toHaveClass('text-warn-text');
+  });
+
+  it('wraps between phrases, never inside "26 แห่ง"', () => {
+    render(<SceneHeader scene="hospital" title="โรงพยาบาล 26 แห่ง ข้อมูลสด 6 แห่ง" />);
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(h1).toHaveTextContent('โรงพยาบาล 26 แห่ง ข้อมูลสด 6 แห่ง');
+    const parts = [...h1.querySelectorAll('[data-phrase]')].map((p) => p.textContent);
+    expect(parts).toEqual(['โรงพยาบาล\u00a026\u00a0แห่ง', 'ข้อมูลสด\u00a06\u00a0แห่ง']);
   });
 
   it('keeps the picture out of the accessibility tree', () => {

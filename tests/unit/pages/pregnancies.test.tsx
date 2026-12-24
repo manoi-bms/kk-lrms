@@ -151,13 +151,13 @@ describe('PregnanciesPage — KPI strips', () => {
     });
   });
 
-  it('risk strip cells are clickable filters fed by DB-wide counts', async () => {
+  it('the risk bar is a filter fed by DB-wide counts', async () => {
     const { fetcher } = renderPage();
 
     const hr3 = await screen.findByTestId('risk-HR3');
     expect(within(hr3).getByText('106')).toBeInTheDocument();
 
-    fireEvent.click(toggleIn(hr3));
+    fireEvent.click(hr3);
     await waitFor(() => {
       const urls = fetcher.mock.calls.map((c) => String(c[0]));
       expect(urls.some((u) => u.includes('risk_level=HR3'))).toBe(true);
@@ -253,13 +253,33 @@ describe('PregnanciesPage — empty state', () => {
 describe('PregnanciesPage — list-page pattern (sub-project 4)', () => {
   it('Thai header and sections; no English mono labels', async () => {
     renderPage();
-    expect(await screen.findByRole('heading', { level: 1, name: 'ฝากครรภ์ (ANC)' })).toBeInTheDocument();
-    for (const name of ['ระดับความเสี่ยงทั้งจังหวัด', 'กลุ่มที่ต้องติดตาม', 'รายชื่อหญิงตั้งครรภ์']) {
+    // The headline states the server's totals, not the three visible rows.
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
+      'หญิงตั้งครรภ์ในทะเบียน 1,169 ราย 92 รายเลยกำหนดคลอด ยังไม่มีบันทึกคลอด',
+    );
+    for (const name of ['กลุ่มที่ต้องติดตาม', 'ระดับความเสี่ยง', 'รายชื่อหญิงตั้งครรภ์']) {
       expect(screen.getByRole('region', { name })).toBeInTheDocument();
     }
     for (const en of ['PROVINCIAL REGISTRY', 'PROVINCE-WIDE', 'OVERDUE EDC', 'MISSED ANC', 'ANC Registry', 'SHOWING', 'HOSPITAL:', 'SORT:', /^PREV$/, /^NEXT$/]) {
       expect(screen.queryByText(en instanceof RegExp ? en : new RegExp(en))).toBeNull();
     }
+  });
+
+  it('says "due today", and gives the last visit in days instead of repeating the date', async () => {
+    const f = makeFixture();
+    f.journeys[2] = { ...f.journeys[2], edc: new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10) + 'T00:00:00.000Z' };
+    renderPage(f);
+    const row = await screen.findByTestId('journey-row-j-ok');
+    expect(row).toHaveTextContent('ครบกำหนดวันนี้');
+    expect(row).not.toHaveTextContent('เกินกำหนด');
+    expect(row).toHaveTextContent('10 วันก่อน');
+  });
+
+  it('puts her week on a 0-40 bar next to the number', async () => {
+    renderPage();
+    const row = await screen.findByTestId('journey-row-j-warn'); // 30 weeks
+    expect(within(row).getByText('30 สัปดาห์')).toBeInTheDocument();
+    expect(row.querySelector<HTMLElement>('[data-fill]')?.style.width).toBe('75%');
   });
 
   it('cohort labels quote config thresholds', async () => {

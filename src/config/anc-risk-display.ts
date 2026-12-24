@@ -19,6 +19,15 @@ export const ANC_RISK_LABEL_TH: Record<string, string> = {
   HR3: 'ความเสี่ยงสูง',
 };
 
+/** The same colours as fill classes, for bars and legend swatches. HR1 and HR2
+ *  share a colour; the legend beside the bar tells them apart. */
+export const ANC_RISK_BAR_CLASS: Record<string, string> = {
+  LOW: 'bg-risk-low',
+  HR1: 'bg-risk-medium',
+  HR2: 'bg-risk-medium',
+  HR3: 'bg-risk-high',
+};
+
 /** Fallback chip color for unknown/legacy risk codes. */
 export const ANC_RISK_FALLBACK_COLOR = 'var(--ink-navy-muted)';
 

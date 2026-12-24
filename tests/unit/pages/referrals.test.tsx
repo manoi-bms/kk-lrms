@@ -290,12 +290,21 @@ const toggleIn =(tile: HTMLElement) => within(tile).getByRole('button', { presse
 describe('ReferralsPage — list-page pattern (sub-project 4)', () => {
   it('Thai header and sections; no English mono labels', async () => {
     renderPage();
-    expect(await screen.findByRole('heading', { level: 1, name: 'การส่งต่อ' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
+      `รอปลายทางตอบรับ 125 ราย 7 รายค้างเกิน ${REFERRAL_SLA.overdueAfterHours} ชม.`,
+    );
     expect(screen.getByRole('region', { name: 'งานส่งต่อ' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'รายการส่งต่อ' })).toBeInTheDocument();
     for (const en of ['PROVINCIAL REGISTRY', 'REFERRAL CORRIDORS', 'VOLUME · LAST 7 DAYS', 'Referral queue', 'URGENCY:', 'PERIOD:', 'STATUS:', 'SHOWING']) {
       expect(screen.queryByText(new RegExp(en))).toBeNull();
     }
+  });
+
+  it('the work comes before the statistics: the queue sits above the corridors', async () => {
+    renderPage();
+    const corridors = await screen.findByTestId('corridors-panel');
+    const queue = screen.getByRole('region', { name: 'รายการส่งต่อ' });
+    expect(queue.compareDocumentPosition(corridors) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('the overdue tile quotes REFERRAL_SLA and toggles the overdue filter', async () => {

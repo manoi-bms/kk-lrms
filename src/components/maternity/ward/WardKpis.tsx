@@ -7,6 +7,7 @@
 
 import { AlertTriangle, ArrowDown } from 'lucide-react';
 import { HintButton } from '@/components/shared/HintButton';
+import { SplitBar, SplitLegendItem } from '@/components/shared/SplitBar';
 import {
   CAPACITY_SEGMENTS,
   PROLONGED_LATENT_HINT,
@@ -17,7 +18,6 @@ import {
   type CapacitySegment,
 } from '@/config/ward-display';
 import { revealFirstBedTile } from '@/lib/reveal-bed-tile';
-import { cn } from '@/lib/utils';
 import type { BedSummary } from '@/services/ward-board';
 
 const LEGEND_TEST_ID: Record<CapacitySegment, string> = {
@@ -25,35 +25,6 @@ const LEGEND_TEST_ID: Record<CapacitySegment, string> = {
   free: 'ward-kpi-free',
   locked: 'ward-kpi-locked',
 };
-
-/** One legend entry: swatch, label, the number and its unit. */
-function LegendItem({
-  testId,
-  swatch,
-  label,
-  count,
-  unit,
-  note,
-}: {
-  testId: string;
-  swatch: string;
-  label: string;
-  count: number;
-  unit: string;
-  note?: string;
-}) {
-  return (
-    <div data-testid={testId} className="flex items-baseline gap-2 text-label text-ink-muted">
-      <span aria-hidden="true" className={cn('h-3 w-3 shrink-0 self-center rounded-sm', swatch)} />
-      <span>{label}</span>
-      <span data-kpi-value className="text-title tabular-nums text-ink">
-        {count}
-      </span>
-      <span>{unit}</span>
-      {note && <span className="text-caption">({note})</span>}
-    </div>
-  );
-}
 
 function UrgentRow({ count }: { count: number }) {
   return (
@@ -92,25 +63,34 @@ export function WardKpis({ summary }: { summary: BedSummary }) {
   const beds = capacityBeds(summary);
   const notes = capacityFooterNotes(summary);
   return (
-    <section aria-label="สรุปเตียงในห้องคลอด" className="@container rounded-2xl bg-surface-card p-5 shadow-soft">
+    <section
+      aria-label="สรุปเตียงในห้องคลอด"
+      className="@container rounded-2xl bg-surface-card p-5 shadow-soft"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
         {CAPACITY_SEGMENTS.map((seg) => (
-          <LegendItem
+          <div
             key={seg.key}
-            testId={LEGEND_TEST_ID[seg.key]}
-            swatch={seg.className}
-            label={seg.labelTh}
-            // "มีผู้คลอด" is patients (I2: unplaced and shared-bed patients
-            // included); the bar segment is beds, so name the bed count when
-            // the two differ.
-            count={seg.key === 'occupied' ? summary.patients : beds[seg.key]}
-            unit={seg.key === 'occupied' ? 'ราย' : 'เตียง'}
-            note={
-              seg.key === 'occupied' && summary.patients !== summary.occupied
-                ? `ใช้ ${summary.occupied} เตียง`
-                : undefined
-            }
-          />
+            data-testid={LEGEND_TEST_ID[seg.key]}
+            className="flex items-baseline gap-2 text-label text-ink-muted"
+          >
+            <SplitLegendItem
+              // "มีผู้คลอด" is patients (I2: unplaced and shared-bed patients
+              // included); the bar segment is beds, so name the bed count when
+              // the two differ.
+              part={{
+                label: seg.labelTh,
+                count: seg.key === 'occupied' ? summary.patients : beds[seg.key],
+                swatch: seg.className,
+              }}
+              unit={seg.key === 'occupied' ? 'ราย' : 'เตียง'}
+              note={
+                seg.key === 'occupied' && summary.patients !== summary.occupied
+                  ? `ใช้ ${summary.occupied} เตียง`
+                  : undefined
+              }
+            />
+          </div>
         ))}
         <p className="flex flex-wrap items-baseline gap-x-3 text-label text-ink-muted @2xl:ml-auto">
           <span data-testid="ward-kpi-total">
@@ -119,24 +99,24 @@ export function WardKpis({ summary }: { summary: BedSummary }) {
               {summary.totalBeds}
             </b>
           </span>
-          {summary.occupancyPct !== null && <span className="tabular-nums">ใช้ {summary.occupancyPct}%</span>}
+          {summary.occupancyPct !== null && (
+            <span className="tabular-nums">ใช้ {summary.occupancyPct}%</span>
+          )}
         </p>
       </div>
 
-      <div
-        role="img"
-        aria-label={capacityAriaLabel(summary)}
-        className="mt-3 flex h-3 w-full gap-1 overflow-hidden rounded-full bg-surface-muted"
-      >
-        {CAPACITY_SEGMENTS.filter((seg) => beds[seg.key] > 0).map((seg) => (
-          <div
-            key={seg.key}
-            data-segment={seg.key}
-            className={cn('h-full basis-0 rounded-full', seg.className)}
-            style={{ flexGrow: beds[seg.key] }}
-          />
-        ))}
-      </div>
+      <SplitBar
+        label="เตียง"
+        unit="เตียง"
+        ariaLabel={capacityAriaLabel(summary)}
+        parts={CAPACITY_SEGMENTS.map((seg) => ({
+          key: seg.key,
+          label: seg.labelTh,
+          count: beds[seg.key],
+          swatch: seg.className,
+        }))}
+        className="mt-3"
+      />
 
       {notes.length > 0 && (
         <p className="mt-3 flex flex-wrap gap-x-4 text-label font-semibold text-warn-text">

@@ -3,6 +3,7 @@
 // bed-move alerts (this task), the labour-stage pill and the room summary
 // (Task 5). Rules live in src/services/ward-board.ts; this file is display only.
 import type { WardFeedHealth } from '@/hooks/useMaternityWardStateFull';
+import type { PageHeadline } from '@/config/page-headlines';
 import type { StatusTone } from '@/config/status-tone';
 import type { BedOccupancyFull } from '@/types/maternity-ward';
 import { bangkokClock } from '@/lib/sync-age';
@@ -174,10 +175,7 @@ const HEADLINE_MAX_BEDS = 3;
  * on a bed; when they do not account for every such patient (someone has no
  * bed), the number is given instead, so nobody is left out of the sentence.
  */
-export function wardHeadline(
-  s: BedSummary,
-  urgentBeds: string[],
-): { title: string; attention?: string; attentionTone?: 'urgent' | 'calm' } {
+export function wardHeadline(s: BedSummary, urgentBeds: string[]): PageHeadline {
   if (s.patients === 0) return { title: `ห้องคลอดยังไม่มีผู้คลอด ว่าง ${s.free} เตียง` };
   const title = `ห้องคลอดมีผู้คลอด ${s.patients} ราย ว่าง ${s.free} เตียง`;
   if (s.prolongedLatent === 0) {

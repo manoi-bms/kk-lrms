@@ -112,7 +112,7 @@ function buildJourneyWhere(
     params.push(filters.hospitalId);
   }
   if (filters.cohort && filters.cohort !== 'ltfu') {
-    const { dueSoonBefore, staleBefore } = ancOpsCutoffs(now);
+    const { dueSoonBefore, overdueBefore, staleBefore } = ancOpsCutoffs(now);
     switch (filters.cohort) {
       case 'due_soon':
         clause += ` AND mj.edc IS NOT NULL AND mj.edc <= ?`;
@@ -120,7 +120,7 @@ function buildJourneyWhere(
         break;
       case 'overdue_edc':
         clause += ` AND mj.edc IS NOT NULL AND mj.edc < ?`;
-        params.push(now.toISOString());
+        params.push(overdueBefore);
         break;
       case 'anc_stale':
         clause += ` AND mj.last_anc_date IS NOT NULL AND mj.last_anc_date < ?`;
@@ -274,9 +274,9 @@ export async function getAncBoardCounts(
 export async function listJourneys(
   db: DatabaseAdapter,
   filters: JourneyListFilters,
+  now: Date = new Date(),
 ): Promise<JourneyListResponse> {
   const { page, perPage } = normalizePaging(filters);
-  const now = new Date();
   const q = filters.q?.trim();
 
   const base = '1=1';
@@ -358,7 +358,7 @@ async function computeOpsCounts(
     { stage: CareStage.PREGNANCY, hospitalId: filters.hospitalId },
     now,
   );
-  const { dueSoonBefore, staleBefore } = ancOpsCutoffs(now);
+  const { dueSoonBefore, overdueBefore, staleBefore } = ancOpsCutoffs(now);
 
   const rows = await db.query<Record<string, unknown>>(
     `SELECT
@@ -371,7 +371,7 @@ async function computeOpsCounts(
     WHERE ${clause}`,
     [
       dueSoonBefore,
-      now.toISOString(),
+      overdueBefore,
       staleBefore,
       ANC_OPS.minVisits,
       ANC_OPS.minVisitsGaWeeks,

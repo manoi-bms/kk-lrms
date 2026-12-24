@@ -151,3 +151,33 @@ describe('DataTable — list pages (sub-project 4)', () => {
     expect(screen.getByText('รหัส a').closest('td')!.className).toContain('whitespace-normal');
   });
 });
+
+describe('DataTable — grouped rows', () => {
+  type G = { id: string; level: string };
+  const data: G[] = [
+    { id: 'a1', level: 'A' },
+    { id: 'a2', level: 'A' },
+    { id: 'b1', level: 'B' },
+  ];
+  it('puts one heading row before each new group, across every column', () => {
+    render(
+      <DataTable<G>
+        columns={[
+          { key: 'id', header: 'รหัส', cell: (r) => r.id },
+          { key: 'x', header: 'อื่น', cell: () => '-' },
+        ]}
+        rows={data}
+        rowKey={(r) => r.id}
+        rowGroup={(r) => ({ key: r.level, header: <h3>ระดับ {r.level}</h3> })}
+      />,
+    );
+    const headings = screen.getAllByRole('heading', { level: 3 });
+    expect(headings.map((h) => h.textContent)).toEqual(['ระดับ A', 'ระดับ B']);
+    const cell = headings[0].closest('th')!;
+    expect(cell).toHaveAttribute('colspan', '2');
+    expect(cell).toHaveAttribute('scope', 'colgroup');
+    expect(screen.getAllByRole('row').map((r) => r.textContent)).toEqual([
+      'รหัสอื่น', 'ระดับ A', 'a1-', 'a2-', 'ระดับ B', 'b1-',
+    ]);
+  });
+});

@@ -26,6 +26,7 @@ import {
   STALE_ADMISSION,
 } from '@/config/hospital-network';
 import { KpiTip } from '@/components/shared/KpiTip';
+import { bangkokDaysUntil } from '@/lib/bangkok-time';
 import { formatRelativeAge } from '@/lib/relative-time';
 import { useSetBreadcrumbs } from '@/components/layout/BreadcrumbContext';
 import { LoadingState } from '@/components/shared/LoadingState';
@@ -246,8 +247,7 @@ function formatEdc(
   if (!edcIso) {
     return { daysToEdc: null, edcText: '—' };
   }
-  const d = (new Date(edcIso).getTime() - Date.now()) / 86400000;
-  const days = Math.round(d);
+  const days = bangkokDaysUntil(edcIso);
   if (days < 0) return { daysToEdc: days, edcText: `เลย ${Math.abs(days)} วัน` };
   if (days === 0) return { daysToEdc: 0, edcText: 'วันนี้' };
   return { daysToEdc: days, edcText: `${days} วัน` };
@@ -383,7 +383,7 @@ function ancConcerns(j: JourneyListItem): Array<{ label: string; warn?: boolean 
   if (j.ancRiskLevel === 'HR3') out.push({ label: 'HR3' });
   const last = daysSince(j.lastAncDate);
   if (last != null && last >= HOSPITAL_CONSOLE.ancOverdueAfterDays) out.push({ label: 'ขาดนัด' });
-  const edc = j.edc ? Math.round((new Date(j.edc).getTime() - Date.now()) / 86400000) : null;
+  const edc = j.edc ? bangkokDaysUntil(j.edc) : null;
   if (edc != null && edc <= HOSPITAL_CONSOLE.ancDueWithinDays && edc >= 0)
     out.push({ label: 'ใกล้คลอด', warn: true });
   if (edc != null && edc < 0) out.push({ label: 'หลัง EDC' });

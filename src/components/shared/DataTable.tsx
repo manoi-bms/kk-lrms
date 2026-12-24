@@ -1,5 +1,5 @@
 'use client';
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import {
   TableBody,
   TableCaption,
@@ -42,6 +42,8 @@ export type DataTableProps<T> = {
   maxHeight?: number | string;
   /** data-* attributes for the <tr> (test ids, classification hooks). */
   rowAttrs?: (row: T) => Record<`data-${string}`, string | undefined>;
+  /** Rows arrive sorted by group; a full-width heading row opens each one. */
+  rowGroup?: (row: T) => { key: string; header: ReactNode };
   /** Highlights a row (e.g. the hospital picked on the map). */
   isRowSelected?: (row: T) => boolean;
   /** Hover sync with another view (map pin highlight). */
@@ -55,6 +57,16 @@ const RISK_ROW: Record<RiskLevel, string> = {
 };
 
 const SKELETON_ROWS = 3;
+
+/** The group that starts at this row, or null inside a group. */
+export function groupOpenedBy<T>(
+  rows: T[],
+  index: number,
+  rowGroup: DataTableProps<T>['rowGroup'],
+) {
+  const group = rowGroup?.(rows[index]);
+  return group && (index === 0 || rowGroup?.(rows[index - 1]).key !== group.key) ? group : null;
+}
 
 function activateOnKeys<T>(row: T, onRowClick: (row: T) => void) {
   return (e: KeyboardEvent<HTMLTableRowElement>) => {
@@ -94,6 +106,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     onRowClick,
     rowLabel,
     rowAttrs,
+    rowGroup,
     isRowSelected,
     onRowPointerEnter,
   } = props;
@@ -145,40 +158,55 @@ export function DataTable<T>(props: DataTableProps<T>) {
             </TableRow>
           )}
           {!loading &&
-            rows.map((row) => {
+            rows.map((row, index) => {
+              const group = groupOpenedBy(rows, index, rowGroup);
               const risk = rowRisk?.(row);
               const clickable = onRowClick && rowLabel;
               const selected = isRowSelected?.(row) ?? false;
               return (
-                <TableRow
-                  key={rowKey(row)}
-                  {...rowAttrs?.(row)}
-                  data-selected={selected ? 'true' : undefined}
-                  className={cn(
-                    risk && RISK_ROW[risk],
-                    selected && 'bg-brand-soft',
-                    clickable &&
-                      'cursor-pointer outline-none hover:brightness-[0.98] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand',
+                <Fragment key={rowKey(row)}>
+                  {group && (
+                    <TableRow className="hover:bg-transparent">
+                      <th
+                        scope="colgroup"
+                        colSpan={columns.length}
+                        className="px-2 pt-5 pb-2 text-left"
+                      >
+                        {group.header}
+                      </th>
+                    </TableRow>
                   )}
-                  tabIndex={clickable ? 0 : undefined}
-                  aria-label={clickable ? rowLabel(row) : undefined}
-                  onClick={clickable ? clickOnRow(row, onRowClick) : undefined}
-                  onKeyDown={clickable ? activateOnKeys(row, onRowClick) : undefined}
-                  onPointerEnter={onRowPointerEnter ? () => onRowPointerEnter(row) : undefined}
-                >
-                  {columns.map((c) => (
-                    <TableCell
-                      key={c.key}
-                      className={cn(
-                        'whitespace-normal align-top text-body',
-                        c.numeric && 'text-right tabular-nums',
-                        c.className,
-                      )}
-                    >
-                      {c.cell(row)}
-                    </TableCell>
-                  ))}
-                </TableRow>
+                  <TableRow
+                    {...rowAttrs?.(row)}
+                    data-selected={selected ? 'true' : undefined}
+                    className={cn(
+                      risk && RISK_ROW[risk],
+                      selected && 'bg-brand-soft',
+                      // Scrolled into view by a map click, below the sticky header.
+                      bounded && 'scroll-mt-12',
+                      clickable &&
+                        'cursor-pointer outline-none hover:brightness-[0.98] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand',
+                    )}
+                    tabIndex={clickable ? 0 : undefined}
+                    aria-label={clickable ? rowLabel(row) : undefined}
+                    onClick={clickable ? clickOnRow(row, onRowClick) : undefined}
+                    onKeyDown={clickable ? activateOnKeys(row, onRowClick) : undefined}
+                    onPointerEnter={onRowPointerEnter ? () => onRowPointerEnter(row) : undefined}
+                  >
+                    {columns.map((c) => (
+                      <TableCell
+                        key={c.key}
+                        className={cn(
+                          'whitespace-normal align-top text-body',
+                          c.numeric && 'text-right tabular-nums',
+                          c.className,
+                        )}
+                      >
+                        {c.cell(row)}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                </Fragment>
               );
             })}
         </TableBody>

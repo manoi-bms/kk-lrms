@@ -14,7 +14,7 @@
 // flag — one subquery, applied everywhere.
 import type { DatabaseAdapter } from '@/db/adapter';
 import { PARTOGRAPH_QUALITY } from '@/config/hospital-network';
-import { bangkokStartOfMonth, bangkokStartOfToday } from '@/lib/bangkok-time';
+import { bangkokDaysUntil, bangkokStartOfMonth, bangkokStartOfToday } from '@/lib/bangkok-time';
 import { referralSlaCutoffs } from '@/config/referral-sla';
 import { ancOpsCutoffs } from '@/config/anc-ops';
 import {
@@ -1318,9 +1318,7 @@ export async function getIncomingTermPregnancies(
     if (destination !== hubHcode) continue;
     if (triggersAtSpoke.length === 0) continue;
 
-    const daysToEdc = r.edc
-      ? Math.round((new Date(r.edc).getTime() - Date.now()) / 86400000)
-      : null;
+    const daysToEdc = r.edc ? bangkokDaysUntil(r.edc) : null;
 
     items.push({
       id: r.id,

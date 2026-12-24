@@ -60,3 +60,10 @@ export function bangkokStartOfToday(now: Date = new Date()): Date {
   );
   return new Date(shiftedMidnightUtc.getTime() - 7 * 3600 * 1000);
 }
+
+/** Whole calendar days from today (Thai time) to an instant's own Thai date:
+ *  0 on the day itself, negative once it has passed. */
+export function bangkokDaysUntil(iso: string | Date, now: Date = new Date()): number {
+  const day = 24 * 3600 * 1000;
+  return Math.round((bangkokStartOfToday(new Date(iso)).getTime() - bangkokStartOfToday(now).getTime()) / day);
+}

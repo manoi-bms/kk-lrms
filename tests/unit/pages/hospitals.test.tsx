@@ -95,11 +95,16 @@ describe('HospitalsPage — KPI strip', () => {
   it('breaks sync health down instead of a binary online count', async () => {
     renderPage();
 
-    const sync = await screen.findByTestId('kpi-sync');
-    // Only one hospital has fresh data.
-    expect(within(sync).getByText('1')).toBeInTheDocument();
-    expect(within(sync).getByText(/ระงับการซิงค์ 1/)).toBeInTheDocument();
-    expect(within(sync).getByText(/ล่าช้า 1/)).toBeInTheDocument();
+    const summary = await screen.findByRole('region', { name: 'ภาพรวมเครือข่าย' });
+    // One fresh, one 13 days old, one blocked: every state by name and number.
+    expect(within(summary).getByRole('img')).toHaveAccessibleName(
+      expect.stringMatching(/ข้อมูลสด 1 แห่ง.*ล่าช้าเกิน .* ชม\. 1 แห่ง.*ระงับการซิงค์ 1 แห่ง/),
+    );
+    expect(within(summary).getByTestId('sync-ok')).toHaveTextContent('1');
+    expect(within(summary).getByTestId('sync-critical')).toHaveTextContent('1');
+    expect(within(summary).getByTestId('sync-blocked')).toHaveTextContent('ระงับการซิงค์');
+    // A state nobody is in does not take up a place in the legend.
+    expect(within(summary).queryByTestId('sync-never')).toBeNull();
   });
 
   it('shows a last-updated stamp in the header', async () => {
@@ -164,7 +169,9 @@ describe('HospitalsPage — roster rows', () => {
 describe('HospitalsPage — list-page pattern (sub-project 4)', () => {
   it('is a Thai page: one h1, page-data freshness, no English mono labels', async () => {
     renderPage();
-    expect(await screen.findByRole('heading', { level: 1, name: 'โรงพยาบาลในเครือข่าย' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
+      'โรงพยาบาล 3 แห่ง ข้อมูลสด 1 แห่ง อีก 2 แห่งยังไม่มีข้อมูลสด',
+    );
     for (const en of ['PROVINCIAL REGISTRY', 'ROSTER', 'DATA SYNC', 'ANC REGISTRY', 'LABOR WARD', 'PARTOGRAPH QUALITY', 'Hospital roster', 'Network map', 'NODES']) {
       expect(screen.queryByText(new RegExp(en))).toBeNull();
     }
@@ -172,16 +179,24 @@ describe('HospitalsPage — list-page pattern (sub-project 4)', () => {
 
   it('map and roster are section cards; the roster is grouped by level in Thai', async () => {
     renderPage();
-    expect(await screen.findByRole('region', { name: 'แผนที่เครือข่ายโรงพยาบาล' })).toBeInTheDocument();
+    const map = await screen.findByRole('region', { name: 'แผนที่เครือข่ายโรงพยาบาล' });
+    // The pins carry a count and a risk colour; they no longer show sizes or a connection dot.
+    expect(map).not.toHaveTextContent(/ขนาดวงกลม|จุดมุม/);
     const roster = screen.getByRole('region', { name: 'รายชื่อโรงพยาบาล' });
-    expect(within(roster).getByRole('heading', { level: 3, name: new RegExp(HOSPITAL_LEVELS[HospitalLevel.M2].nameTh) })).toBeInTheDocument();
+    // One table: the levels are heading rows in it, so the columns line up
+    // from level to level and the column names are not repeated.
+    const table = within(roster).getByRole('table');
+    expect(within(table).getByRole('heading', { level: 3, name: new RegExp(HOSPITAL_LEVELS[HospitalLevel.M2].nameTh) })).toBeInTheDocument();
+    expect(within(table).getAllByRole('columnheader', { name: 'ซิงค์ล่าสุด' })).toHaveLength(1);
     expect(within(roster).getByText(/แสดง 3 จาก 3 แห่ง/)).toBeInTheDocument();
   });
 
   it('the KPI tiles sit in a Thai summary SectionCard like the other list pages', async () => {
     renderPage();
     const summary = await screen.findByRole('region', { name: 'ภาพรวมเครือข่าย' });
-    expect(within(summary).getByTestId('kpi-roster')).toBeInTheDocument();
+    expect(within(summary).getByTestId('kpi-anc')).toBeInTheDocument();
+    // The headline and the area chips already give the number of hospitals.
+    expect(within(summary).queryByTestId('kpi-roster')).toBeNull();
   });
 
   it('a row opens the hospital console; its name link does not double-navigate', async () => {

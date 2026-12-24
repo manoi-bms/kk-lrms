@@ -4,7 +4,14 @@
 // cards when narrow, and the referral detail dialog. Data wiring unchanged.
 'use client';
 
-import { Suspense, useCallback, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useMemo,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import { useSearchParams } from 'next/navigation';
 import useSWR from 'swr';
 import { NETWORK_RETRY_REMEDY } from '@/lib/actionable-errors';
@@ -13,11 +20,18 @@ import { LoadingState } from '@/components/shared/LoadingState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { ListPageLayout } from '@/components/shared/ListPageLayout';
 import { SectionCard } from '@/components/shared/SectionCard';
+import { CountBars } from '@/components/charts/CountBars';
 import { KpiGrid } from '@/components/shared/KpiGrid';
 import { KpiTile } from '@/components/shared/KpiTile';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { ClearFiltersButton, FilterBar, FilterChips, FilterSelect, SearchField } from '@/components/shared/FilterBar';
-import { ResponsiveTable } from '@/components/shared/ResponsiveTable';
+import {
+  ClearFiltersButton,
+  FilterBar,
+  FilterChips,
+  FilterSelect,
+  SearchField,
+} from '@/components/shared/FilterBar';
+import { LIST_CARD_CLASS, ResponsiveTable } from '@/components/shared/ResponsiveTable';
 import { Pagination } from '@/components/shared/Pagination';
 import type { DataTableColumn } from '@/components/shared/DataTable';
 import { AgeChip, Pill, RiskChip, STATUS_META, URGENCY_META } from '@/components/referrals/chips';
@@ -29,7 +43,12 @@ import { formatRelativeAge } from '@/lib/relative-time';
 import { maskName } from '@/lib/pii-mask';
 import { classifyReferralAge, REFERRAL_SLA, type ReferralAgeClass } from '@/config/referral-sla';
 import { LIST_PAGE } from '@/config/list-page';
-import type { ProvincialReferralListItem, ReferralInsightsResponse, ReferralListResponse } from '@/types/api';
+import { referralsHeadline } from '@/config/page-headlines';
+import type {
+  ProvincialReferralListItem,
+  ReferralInsightsResponse,
+  ReferralListResponse,
+} from '@/types/api';
 
 const STATUSES = ['INITIATED', 'ACCEPTED', 'IN_TRANSIT', 'ARRIVED', 'REJECTED'] as const;
 type StatusKey = (typeof STATUSES)[number];
@@ -52,7 +71,10 @@ const STATUS_TIPS: Record<StatusKey, string> = {
 
 const URGENCY_OPTIONS = [
   { value: '', label: 'ทั้งหมด' },
-  ...(['ROUTINE', 'URGENT', 'EMERGENCY'] as const).map((k) => ({ value: k, label: URGENCY_META[k].label })),
+  ...(['ROUTINE', 'URGENT', 'EMERGENCY'] as const).map((k) => ({
+    value: k,
+    label: URGENCY_META[k].label,
+  })),
 ];
 const RANGE_OPTIONS = [
   { value: '', label: 'ทั้งหมด' },
@@ -61,7 +83,14 @@ const RANGE_OPTIONS = [
   { value: '30d', label: '30 วัน' },
 ];
 
-const EMPTY_STATUS_COUNTS = { initiated: 0, accepted: 0, inTransit: 0, arrived: 0, rejected: 0, total: 0 };
+const EMPTY_STATUS_COUNTS = {
+  initiated: 0,
+  accepted: 0,
+  inTransit: 0,
+  arrived: 0,
+  rejected: 0,
+  total: 0,
+};
 const EMPTY_OPS_COUNTS = { today: 0, last7d: 0, emergencyActive: 0, highRisk: 0, overdue: 0 };
 
 function PatientCell({ referral: r }: { referral: ProvincialReferralListItem }) {
@@ -71,9 +100,9 @@ function PatientCell({ referral: r }: { referral: ProvincialReferralListItem }) 
         <span className="text-body font-semibold text-ink">{maskName(r.patientName)}</span>
         <RiskChip level={r.ancRiskLevel} />
       </span>
-      <span className="text-caption tabular-nums text-ink-muted">
-        HN {r.hn || '—'}
-        {r.gaWeeks != null && <> · GA {r.gaWeeks}</>}
+      <span className="flex flex-wrap gap-x-3 text-caption tabular-nums text-ink-muted">
+        <span>HN {r.hn || '—'}</span>
+        {r.gaWeeks != null && <span>GA {r.gaWeeks} สัปดาห์</span>}
       </span>
     </div>
   );
@@ -102,14 +131,22 @@ function ReasonCell({ referral: r }: { referral: ProvincialReferralListItem }) {
   );
 }
 
-function InitiatedCell({ referral: r, age }: { referral: ProvincialReferralListItem; age: ReferralAgeClass }) {
+function InitiatedCell({
+  referral: r,
+  age,
+}: {
+  referral: ProvincialReferralListItem;
+  age: ReferralAgeClass;
+}) {
   return (
     <div className="flex flex-col items-start gap-0.5">
       <span className="text-label tabular-nums text-ink">
         {formatThaiDate(r.initiatedAt)} {formatThaiTime(r.initiatedAt)}
       </span>
       {age === 'fresh' ? (
-        <span className="text-caption text-ink-muted">{formatRelativeAge(r.initiatedAt, 'th')}ที่แล้ว</span>
+        <span className="text-caption text-ink-muted">
+          {formatRelativeAge(r.initiatedAt, 'th')}ที่แล้ว
+        </span>
       ) : (
         <AgeChip age={age} initiatedAt={r.initiatedAt} />
       )}
@@ -118,9 +155,23 @@ function InitiatedCell({ referral: r, age }: { referral: ProvincialReferralListI
 }
 
 const COLUMNS: DataTableColumn<ProvincialReferralListItem>[] = [
-  { key: 'ref', header: 'เลขที่ส่งต่อ', cell: (r) => <span className="text-label tabular-nums text-ink">{r.referNumber ?? '—'}</span> },
-  { key: 'patient', header: 'ผู้ป่วย', className: 'min-w-[180px]', cell: (r) => <PatientCell referral={r} /> },
-  { key: 'route', header: 'ปลายทาง / ต้นทาง', className: 'min-w-[160px]', cell: (r) => <RouteCell referral={r} /> },
+  {
+    key: 'ref',
+    header: 'เลขที่ส่งต่อ',
+    cell: (r) => <span className="text-label tabular-nums text-ink">{r.referNumber ?? '—'}</span>,
+  },
+  {
+    key: 'patient',
+    header: 'ผู้ป่วย',
+    className: 'min-w-[180px]',
+    cell: (r) => <PatientCell referral={r} />,
+  },
+  {
+    key: 'route',
+    header: 'ปลายทาง / ต้นทาง',
+    className: 'min-w-[160px]',
+    cell: (r) => <RouteCell referral={r} />,
+  },
   {
     key: 'status',
     header: 'สถานะ',
@@ -131,7 +182,12 @@ const COLUMNS: DataTableColumn<ProvincialReferralListItem>[] = [
       </span>
     ),
   },
-  { key: 'reason', header: 'การวินิจฉัย / เหตุผล', className: 'min-w-[160px]', cell: (r) => <ReasonCell referral={r} /> },
+  {
+    key: 'reason',
+    header: 'การวินิจฉัย / เหตุผล',
+    className: 'min-w-[160px]',
+    cell: (r) => <ReasonCell referral={r} />,
+  },
   {
     key: 'initiated',
     header: 'เริ่มส่งต่อ',
@@ -139,7 +195,13 @@ const COLUMNS: DataTableColumn<ProvincialReferralListItem>[] = [
   },
 ];
 
-function ReferralCard({ referral: r, onSelect }: { referral: ProvincialReferralListItem; onSelect: () => void }) {
+function ReferralCard({
+  referral: r,
+  onSelect,
+}: {
+  referral: ProvincialReferralListItem;
+  onSelect: () => void;
+}) {
   return (
     <div
       role="button"
@@ -152,28 +214,22 @@ function ReferralCard({ referral: r, onSelect }: { referral: ProvincialReferralL
           onSelect();
         }
       }}
-      className="cursor-pointer rounded-xl border border-border px-3 py-2.5 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+      className={LIST_CARD_CLASS}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-label tabular-nums text-ink-muted">{r.referNumber ?? '—'}</span>
-        <span className="flex items-center gap-1.5">
-          <Pill meta={URGENCY_META[r.urgencyLevel]} fallback={r.urgencyLevel} />
+      <div className="flex items-start justify-between gap-3">
+        <PatientCell referral={r} />
+        <span className="flex shrink-0 flex-col items-end gap-1">
           <Pill meta={STATUS_META[r.status]} fallback={r.status} />
+          <Pill meta={URGENCY_META[r.urgencyLevel]} fallback={r.urgencyLevel} />
         </span>
       </div>
-      <div className="mt-1.5">
-        <PatientCell referral={r} />
-      </div>
-      <div className="mt-1.5">
+      <div className="mt-2 grid grid-cols-1 gap-x-6 gap-y-2 @min-[480px]:grid-cols-3">
         <RouteCell referral={r} />
-      </div>
-      {(r.reason || r.diagnosisCode) && (
-        <div className="mt-1.5">
-          <ReasonCell referral={r} />
-        </div>
-      )}
-      <div className="mt-1.5">
+        <ReasonCell referral={r} />
         <InitiatedCell referral={r} age={classifyReferralAge(r.initiatedAt, r.status)} />
+      </div>
+      <div className="mt-2 text-caption tabular-nums text-ink-muted">
+        เลขที่ส่งต่อ {r.referNumber ?? '—'}
       </div>
     </div>
   );
@@ -218,8 +274,15 @@ function ReferralsBoard() {
   const referrals = useMemo(() => data?.referrals ?? [], [data]);
   const statusCounts = data?.statusCounts ?? EMPTY_STATUS_COUNTS;
   const opsCounts = data?.opsCounts ?? EMPTY_OPS_COUNTS;
-  const pagination = data?.pagination ?? { total: 0, page: 1, perPage: LIST_PAGE.perPage, totalPages: 1 };
-  const hasActiveFilters = Boolean(statusFilter || urgencyFilter || rangeFilter || toHospitalFilter || search.query) || overdueOnly;
+  const pagination = data?.pagination ?? {
+    total: 0,
+    page: 1,
+    perPage: LIST_PAGE.perPage,
+    totalPages: 1,
+  };
+  const hasActiveFilters =
+    Boolean(statusFilter || urgencyFilter || rangeFilter || toHospitalFilter || search.query) ||
+    overdueOnly;
 
   const clearFilters = () => {
     setStatusFilter('');
@@ -248,14 +311,15 @@ function ReferralsBoard() {
     );
   }
 
-  const showInsights = !!insights && (insights.corridors.length > 0 || insights.daily.some((d) => d.count > 0));
+  const showInsights =
+    !!insights && (insights.corridors.length > 0 || insights.daily.some((d) => d.count > 0));
   const corridorMax = insights?.corridors[0]?.count || 1;
-  const dailyMax = Math.max(...(insights?.daily ?? []).map((d) => d.count), 1);
 
   return (
     <ListPageLayout
-      title="การส่งต่อ"
-      subtitle={`ส่งต่อระหว่างโรงพยาบาลทั้งจังหวัด · ทั้งหมด ${statusCounts.total.toLocaleString('en-US')} รายการ`}
+      scene="referral"
+      {...referralsHeadline(data ? statusCounts.initiated : null, data ? opsCounts.overdue : null)}
+      subtitle={`จากการส่งต่อระหว่างโรงพยาบาลทั้งหมด ${statusCounts.total.toLocaleString('en-US')} รายการ`}
       updatedAt={lastUpdatedAt}
       stale={
         error
@@ -267,11 +331,8 @@ function ReferralsBoard() {
           : null
       }
     >
-      <SectionCard
-        title="งานส่งต่อ"
-        description="นับทั้งจังหวัดตามช่วงเวลาคงที่ ไม่ขึ้นกับตัวกรอง — กดการ์ดเพื่อกรองรายการ"
-      >
-        <KpiGrid count={5}>
+      <SectionCard title="งานส่งต่อ" description="กดตัวเลขเพื่อดูเฉพาะรายการกลุ่มนั้น กดซ้ำเพื่อยกเลิก">
+        <KpiGrid flat count={5}>
           <KpiTile
             testId="kpi-today"
             label="เริ่มส่งต่อวันนี้"
@@ -280,7 +341,7 @@ function ReferralsBoard() {
             onSelect={() => toggle(setRangeFilter, 'today')}
             hint={{
               title: 'การส่งต่อที่เริ่มวันนี้',
-              body: 'จำนวนเคสส่งต่อทั้งจังหวัดที่เริ่มตั้งแต่เที่ยงคืนวันนี้ตามเวลาไทย ไม่ขึ้นกับตัวกรอง กดการ์ดเพื่อกรองรายการเป็นช่วงวันนี้',
+              body: 'จำนวนเคสส่งต่อทั้งจังหวัดที่เริ่มตั้งแต่เที่ยงคืนวันนี้ตามเวลาไทย ไม่ขึ้นกับตัวกรอง',
             }}
           />
           <KpiTile
@@ -291,7 +352,7 @@ function ReferralsBoard() {
             onSelect={() => toggle(setRangeFilter, '7d')}
             hint={{
               title: 'การส่งต่อช่วง 7 วันล่าสุด',
-              body: 'จำนวนเคสส่งต่อที่เริ่มภายใน 7 วันที่ผ่านมา ใช้ดูปริมาณงานส่งต่อล่าสุดของเครือข่าย กดการ์ดเพื่อกรองรายการ',
+              body: 'จำนวนเคสส่งต่อที่เริ่มภายใน 7 วันที่ผ่านมา ใช้ดูปริมาณงานส่งต่อล่าสุดของเครือข่าย',
             }}
           />
           <KpiTile
@@ -303,7 +364,7 @@ function ReferralsBoard() {
             onSelect={() => toggle(setUrgencyFilter, 'EMERGENCY')}
             hint={{
               title: 'เคสฉุกเฉินที่ยังไม่ถึงปลายทาง',
-              body: `เคสความเร่งด่วนระดับ${URGENCY_META.EMERGENCY.label}ที่สถานะยังไม่เป็น "${STATUS_META.ARRIVED.label}" หรือ "${STATUS_META.REJECTED.label}" — ต้องติดตามจนถึงปลายทาง กดการ์ดเพื่อกรองเฉพาะเคสฉุกเฉิน`,
+              body: `เคสความเร่งด่วนระดับ${URGENCY_META.EMERGENCY.label}ที่สถานะยังไม่เป็น "${STATUS_META.ARRIVED.label}" หรือ "${STATUS_META.REJECTED.label}" — ต้องติดตามจนถึงปลายทาง`,
             }}
           />
           <KpiTile
@@ -327,69 +388,27 @@ function ReferralsBoard() {
             }}
             hint={{
               title: `ส่งต่อค้างเกิน ${REFERRAL_SLA.overdueAfterHours} ชั่วโมง`,
-              body: `เคสที่ยังเป็น "${STATUS_META.INITIATED.label}" (ปลายทางยังไม่ตอบรับ) นานเกิน ${REFERRAL_SLA.overdueAfterHours} ชม. ตามเกณฑ์ SLA — ควรเร่งประสานปลายทาง กดการ์ดเพื่อกรองรายการค้าง`,
+              body: `เคสที่ยังเป็น "${STATUS_META.INITIATED.label}" (ปลายทางยังไม่ตอบรับ) นานเกิน ${REFERRAL_SLA.overdueAfterHours} ชม. ตามเกณฑ์ SLA — ควรเร่งประสานปลายทาง`,
             }}
           />
         </KpiGrid>
       </SectionCard>
 
-      {showInsights && insights && (
-        <div className="grid grid-cols-1 gap-5 @min-[900px]:grid-cols-2">
-          <SectionCard
-            testId="corridors-panel"
-            title="เส้นทางส่งต่อหลัก"
-            description={`โรงพยาบาลต้นทาง → ปลายทางที่ส่งต่อสะสมมากที่สุด ${insights.corridors.length} อันดับ — ใช้ดูภาระของโรงพยาบาลแม่ข่าย`}
-          >
-            <ul className="flex flex-col gap-2">
-              {insights.corridors.map((c) => (
-                <li key={`${c.fromHospitalId}-${c.toHospitalId}`} className="flex items-center gap-3">
-                  <span className="w-[45%] min-w-0 text-label text-ink-muted">
-                    {c.fromHospital} → <b className="font-semibold text-ink">{c.toHospital}</b>
-                  </span>
-                  <span className="h-2.5 flex-1 rounded-full bg-surface-muted">
-                    <span
-                      className="block h-full rounded-full bg-brand"
-                      style={{ width: `${Math.max(4, (c.count / corridorMax) * 100)}%` }}
-                    />
-                  </span>
-                  <span className="w-10 text-right text-label font-semibold tabular-nums text-ink">{c.count}</span>
-                </li>
-              ))}
-            </ul>
-          </SectionCard>
-          <SectionCard
-            testId="daily-volume"
-            title="ปริมาณส่งต่อ 7 วันล่าสุด"
-            description="จำนวนเคสที่เริ่มส่งต่อในแต่ละวัน (เวลาไทย)"
-          >
-            <div className="flex h-28 items-end gap-2" role="img" aria-label="จำนวนส่งต่อรายวัน 7 วันล่าสุด">
-              {insights.daily.map((d) => (
-                <div key={d.date} className="flex flex-1 flex-col items-center gap-1">
-                  <span className="text-caption tabular-nums text-ink-muted">{d.count > 0 ? d.count : ''}</span>
-                  <span
-                    className={d.count > 0 ? 'w-full rounded-t bg-brand' : 'w-full rounded-t bg-surface-muted'}
-                    style={{ height: `${Math.max(2, (d.count / dailyMax) * 56)}px` }}
-                  />
-                  <span className="text-caption tabular-nums text-ink-muted">
-                    {d.date.slice(8, 10)}/{d.date.slice(5, 7)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </SectionCard>
-        </div>
-      )}
-
       <SectionCard
         title="รายการส่งต่อ"
         actions={
           <span className="text-label text-ink-muted">
-            หน้า {pagination.page}/{pagination.totalPages} · ทั้งหมด {pagination.total.toLocaleString('en-US')} รายการ
+            ทั้งหมด {pagination.total.toLocaleString('en-US')} รายการ
           </span>
         }
       >
         <FilterBar active={hasActiveFilters} onClear={clearFilters}>
-          <SearchField label="ค้นหา" value={search.search} onChange={search.setSearch} placeholder="เลขที่ส่งต่อ / HN / ชื่อผู้ป่วย" />
+          <SearchField
+            label="ค้นหา"
+            value={search.search}
+            onChange={search.setSearch}
+            placeholder="เลขที่ส่งต่อ / HN / ชื่อผู้ป่วย"
+          />
           <FilterChips
             label="สถานะ (ทั้งจังหวัด)"
             value={statusFilter}
@@ -430,7 +449,10 @@ function ReferralsBoard() {
             }}
             options={[
               { value: '', label: 'ทุกโรงพยาบาล' },
-              ...(insights?.destinations ?? []).map((d) => ({ value: d.id, label: `${d.name} (${d.count})` })),
+              ...(insights?.destinations ?? []).map((d) => ({
+                value: d.id,
+                label: `${d.name} (${d.count})`,
+              })),
             ]}
           />
         </FilterBar>
@@ -447,8 +469,12 @@ function ReferralsBoard() {
               'data-age': classifyReferralAge(r.initiatedAt, r.status),
             })}
             onRowClick={(r) => setSelectedReferralId(r.id)}
-            rowLabel={(r) => `เปิดรายละเอียดการส่งต่อ ${r.referNumber ?? ''} ${maskName(r.patientName)}`.trim()}
-            renderCard={(r) => <ReferralCard referral={r} onSelect={() => setSelectedReferralId(r.id)} />}
+            rowLabel={(r) =>
+              `เปิดรายละเอียดการส่งต่อ ${r.referNumber ?? ''} ${maskName(r.patientName)}`.trim()
+            }
+            renderCard={(r) => (
+              <ReferralCard referral={r} onSelect={() => setSelectedReferralId(r.id)} />
+            )}
             empty={
               <EmptyState
                 illustration="referral"
@@ -459,9 +485,7 @@ function ReferralsBoard() {
                     : 'ยังไม่มีการส่งต่อระหว่างโรงพยาบาลในระบบ — รายการจะปรากฏเมื่อโรงพยาบาลบันทึกการส่งต่อใน HOSxP'
                 }
                 action={
-                  hasActiveFilters ? (
-                    <ClearFiltersButton onClick={clearFilters} />
-                  ) : undefined
+                  hasActiveFilters ? <ClearFiltersButton onClick={clearFilters} /> : undefined
                 }
               />
             }
@@ -470,7 +494,57 @@ function ReferralsBoard() {
         <Pagination pagination={pagination} unit="รายการ" onPageChange={setPage} />
       </SectionCard>
 
-      <ReferralDetailDialog referralId={selectedReferralId} onClose={() => setSelectedReferralId(null)} />
+      {showInsights && insights && (
+        <div className="grid grid-cols-1 gap-5 @min-[900px]:grid-cols-2">
+          <SectionCard
+            testId="corridors-panel"
+            title="เส้นทางส่งต่อหลัก"
+            description={`ต้นทาง → ปลายทาง ที่ส่งต่อสะสมมากที่สุด ${insights.corridors.length} อันดับ`}
+          >
+            <ul className="flex flex-col gap-2">
+              {insights.corridors.map((c) => (
+                <li
+                  key={`${c.fromHospitalId}-${c.toHospitalId}`}
+                  className="flex items-center gap-3"
+                >
+                  <span className="w-[45%] min-w-0 text-label text-ink-muted">
+                    {c.fromHospital} → <b className="font-semibold text-ink">{c.toHospital}</b>
+                  </span>
+                  <span className="h-2.5 flex-1 rounded-full bg-surface-muted">
+                    <span
+                      className="block h-full rounded-full bg-brand"
+                      style={{ width: `${Math.max(4, (c.count / corridorMax) * 100)}%` }}
+                    />
+                  </span>
+                  <span className="w-10 text-right text-label font-semibold tabular-nums text-ink">
+                    {c.count}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </SectionCard>
+          <SectionCard
+            testId="daily-volume"
+            title="ปริมาณส่งต่อ 7 วันล่าสุด"
+            description="จำนวนเคสที่เริ่มส่งต่อในแต่ละวัน (เวลาไทย)"
+          >
+            <CountBars
+              label="จำนวนส่งต่อรายวัน 7 วันล่าสุด"
+              unit="ราย"
+              items={insights.daily.map((d) => ({
+                key: d.date,
+                label: `${d.date.slice(8, 10)}/${d.date.slice(5, 7)}`,
+                count: d.count,
+              }))}
+            />
+          </SectionCard>
+        </div>
+      )}
+
+      <ReferralDetailDialog
+        referralId={selectedReferralId}
+        onClose={() => setSelectedReferralId(null)}
+      />
     </ListPageLayout>
   );
 }

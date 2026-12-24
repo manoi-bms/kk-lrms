@@ -5,6 +5,8 @@
 // due-soon, overdue, follow-up risk, visit-count quality, near-term — and are
 // kept in config so policy is never hardcoded in services or UI
 // (constitution IV). All durations are days unless noted.
+import { bangkokStartOfToday } from '@/lib/bangkok-time';
+
 export const ANC_OPS = {
   /** EDC within this many days (including already passed) counts as due soon. */
   dueSoonDays: 14,
@@ -34,6 +36,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function ancOpsCutoffs(now: Date = new Date()): {
   /** EDC on or before this is due soon. */
   dueSoonBefore: string;
+  /** EDC strictly before this is overdue: the start of today in Thailand, so
+   *  nobody is overdue on her due date. */
+  overdueBefore: string;
   /** Last ANC strictly before this is stale (amber). */
   staleBefore: string;
   /** Last ANC strictly before this is near-LTFU (red). */
@@ -43,6 +48,7 @@ export function ancOpsCutoffs(now: Date = new Date()): {
 } {
   return {
     dueSoonBefore: new Date(now.getTime() + ANC_OPS.dueSoonDays * DAY_MS).toISOString(),
+    overdueBefore: bangkokStartOfToday(now).toISOString(),
     staleBefore: new Date(now.getTime() - ANC_OPS.followupWarnDays * DAY_MS).toISOString(),
     criticalBefore: new Date(now.getTime() - ANC_OPS.followupCriticalDays * DAY_MS).toISOString(),
     ltfuFloor: new Date(now.getTime() - ANC_OPS.ltfuWindowDays * DAY_MS).toISOString(),
@@ -73,7 +79,7 @@ export function classifyEdcDue(
 ): EdcDueClass {
   if (!edc) return 'ok';
   const t = new Date(edc).getTime();
-  if (t < now.getTime()) return 'overdue';
+  if (t < bangkokStartOfToday(now).getTime()) return 'overdue';
   if (t <= now.getTime() + ANC_OPS.dueSoonDays * DAY_MS) return 'dueSoon';
   return 'ok';
 }

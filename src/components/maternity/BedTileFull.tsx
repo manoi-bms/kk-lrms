@@ -15,6 +15,7 @@ import type { MaternalScreenSummaryItem } from '@/types/api';
 import { bedTileFacts, type BedFact } from '@/lib/bed-tile-facts';
 import { maskName } from '@/lib/pii-mask';
 import { formatDurationTh } from '@/lib/relative-time';
+import { ScaleTrack } from '@/components/shared/ScaleTrack';
 import { cn } from '@/lib/utils';
 import { PatientPhoto } from '@/components/shared/PatientPhoto';
 import { classifyLabourStage, LABOUR_STAGE_CM } from '@/services/ward-board';
@@ -145,18 +146,13 @@ function CervixScale({ cm, examinedAgo }: { cm: number | null; examinedAgo: stri
         </span>
         {cm !== null && examinedAgo && <span className="text-caption text-ink-muted">ตรวจ {examinedAgo}ก่อน</span>}
       </div>
-      <div aria-hidden="true" className="relative mt-1.5 h-2 rounded-full bg-surface-muted">
-        {cm !== null && tone !== null && (
-          <div
-            data-fill
-            className={cn('h-full rounded-full', CX_BAR[tone])}
-            style={{ width: `${Math.min(100, Math.max(0, cm * 10))}%` }}
-          />
-        )}
-        {Object.values(LABOUR_STAGE_CM).map((at) => (
-          <span key={at} className="absolute inset-y-0 w-0.5 bg-surface-card" style={{ left: `${at * 10}%` }} />
-        ))}
-      </div>
+      <ScaleTrack
+        value={cm}
+        max={10}
+        marks={Object.values(LABOUR_STAGE_CM)}
+        fillClass={tone === null ? '' : CX_BAR[tone]}
+        className="mt-1.5"
+      />
     </div>
   );
 }

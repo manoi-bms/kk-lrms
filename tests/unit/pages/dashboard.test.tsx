@@ -82,7 +82,9 @@ describe('Provincial dashboard page', () => {
     h.dash = baseDash({ summary: makeSummary({ totalHigh: 0 }) });
     render(<DashboardPage />);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('ไม่มีรายที่คะแนน CPD เสี่ยงสูง');
-    expect(screen.getByText('ไม่มีรายที่คะแนน CPD เสี่ยงสูง')).not.toHaveClass('text-danger-text');
+    const attention = screen.getByRole('heading', { level: 1 }).querySelector('[data-tone]');
+    expect(attention).toHaveAttribute('data-tone', 'calm');
+    expect(attention).not.toHaveClass('text-danger-text');
   });
 
   it('composes the sections, each fact once', () => {

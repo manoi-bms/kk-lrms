@@ -303,6 +303,18 @@ describe('journey-list service', () => {
       });
     });
 
+    it('a woman on her due date is due, not overdue — in the count and in the list', async () => {
+      const now = new Date('2026-12-24T15:00:00+07:00');
+      const seen = { gaWeeks: 40, lastAncDate: '2026-12-20T00:00:00.000Z' };
+      await insertJourney(db, { ...seen, edc: '2026-12-24T00:00:00.000Z' });
+      const late = await insertJourney(db, { ...seen, edc: '2026-12-23T00:00:00.000Z' });
+
+      const result = await listJourneys(db, { stage: 'PREGNANCY', cohort: 'overdue_edc' }, now);
+
+      expect(result.journeys.map((j) => j.id)).toEqual([late]);
+      expect(result.opsCounts).toMatchObject({ overdueEdc: 1, dueSoon: 2 });
+    });
+
     it('cohort=due_soon returns only women whose EDC falls within the window', async () => {
       const dueA = await insertJourney(db, { edc: daysAheadIso(5), lastAncDate: daysAgoIso(5) });
       const dueB = await insertJourney(db, { edc: daysAgoIso(3), lastAncDate: daysAgoIso(5) });

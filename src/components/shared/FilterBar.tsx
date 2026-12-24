@@ -25,7 +25,7 @@ export function ClearFiltersButton({ onClick, className }: { onClick: () => void
 
 export function FilterBar({ active = false, onClear, children }: { active?: boolean; onClear?: () => void; children: ReactNode }) {
   return (
-    <div role="group" aria-label="ตัวกรองรายการ" className="flex flex-wrap items-end gap-x-4 gap-y-3 rounded-xl bg-surface-muted p-3">
+    <div role="group" aria-label="ตัวกรองรายการ" className="flex flex-wrap items-end gap-x-4 gap-y-3">
       {children}
       {active && onClear && <ClearFiltersButton onClick={onClear} className="ml-auto" />}
     </div>
@@ -73,6 +73,7 @@ export function FilterSelect({
   onChange,
   options,
   testId,
+  isFilter = true,
   className,
 }: {
   label: string;
@@ -80,6 +81,8 @@ export function FilterSelect({
   onChange: (v: string) => void;
   options: FilterOption[];
   testId?: string;
+  /** False for a choice that narrows nothing (sort order): no "active" look. */
+  isFilter?: boolean;
   className?: string;
 }) {
   return (
@@ -91,7 +94,7 @@ export function FilterSelect({
         onChange={(e) => onChange(e.target.value)}
         className={cn(
           'h-10 max-w-[260px] rounded-lg border bg-surface-card px-2 text-body focus:outline-none focus:ring-2 focus:ring-brand/30',
-          value ? 'border-brand text-brand-strong' : 'border-border text-ink',
+          isFilter && value ? 'border-brand text-brand-strong' : 'border-border text-ink',
         )}
       >
         {options.map((o) => (

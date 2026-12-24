@@ -181,13 +181,21 @@ describe('OutcomesPage — recent births', () => {
     });
 
     expect(await screen.findByText(/ยังไม่มีข้อมูลทารกจากการซิงค์/)).toBeInTheDocument();
+    // One message instead of a wall of zeros and three empty panels; the
+    // six-month chart stays, because it does not depend on the range.
+    expect(screen.queryByTestId('kpi-total')).toBeNull();
+    expect(screen.queryByTestId('hospital-outcomes')).toBeNull();
+    expect(screen.getByTestId('outcome-trend')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'ช่วงเวลา' })).toBeInTheDocument();
   });
 });
 
 describe('OutcomesPage — list-page pattern (sub-project 4)', () => {
   it('Thai header, filters and sections; no English mono labels', async () => {
     renderPage();
-    expect(await screen.findByRole('heading', { level: 1, name: 'ผลลัพธ์ทารก' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
+      'เดือนนี้มีทารกเกิด 48 ราย น้ำหนักน้อย 6 ราย Apgar ต่ำ 2 ราย',
+    );
     expect(screen.getByRole('group', { name: 'ช่วงเวลา' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'การเกิดล่าสุด' })).toBeInTheDocument();
     for (const en of ['PROVINCIAL REGISTRY', 'TOTAL BIRTHS', 'LOW BIRTH WEIGHT', 'Recent births', 'BIRTHS · LAST 6 MONTHS', 'BY HOSPITAL', 'PERIOD:', 'HOSPITAL:']) {

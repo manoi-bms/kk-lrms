@@ -19,7 +19,9 @@ import { KpiTile } from '@/components/shared/KpiTile';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { FlagChip } from '@/components/shared/FlagChip';
 import { FilterChips, SearchField } from '@/components/shared/FilterBar';
-import { ResponsiveTable } from '@/components/shared/ResponsiveTable';
+import { LIST_CARD_CLASS, ResponsiveTable } from '@/components/shared/ResponsiveTable';
+import { SplitBar, SplitLegend, type SplitPart } from '@/components/shared/SplitBar';
+import { HintButton } from '@/components/shared/HintButton';
 import type { DataTableColumn } from '@/components/shared/DataTable';
 import { RiskBar } from '@/components/dashboard/shared';
 import { ProvinceMap } from '@/components/dashboard/ProvinceMap';
@@ -34,12 +36,15 @@ import {
 } from '@/config/hospital-network';
 import { HOSPITAL_LINK_STATUS, SYNC_HEALTH_TH } from '@/config/hospital-status';
 import { LIST_PAGE } from '@/config/list-page';
+import { hospitalsHeadline } from '@/config/page-headlines';
 import {
   groupRosterByLevel,
   rosterArea,
   searchRoster,
   summarizeRoster,
   type RosterArea,
+  type RosterGroup,
+  type RosterSummary,
 } from '@/services/hospital-roster';
 import { formatRelativeAge } from '@/lib/relative-time';
 import { cn } from '@/lib/utils';
@@ -64,6 +69,24 @@ const PARTO_TEXT: Record<PartographCoverageClass, string> = {
   warn: 'text-warn-text',
   critical: 'text-danger-text',
   none: 'text-ink-muted',
+};
+
+/** Bar order: freshest first, then older, then the ones with no data at all. */
+const SYNC_ORDER: SyncHealthClass[] = ['ok', 'stale', 'critical', 'never', 'blocked'];
+
+function syncParts(sync: RosterSummary['sync']): SplitPart<SyncHealthClass>[] {
+  return SYNC_ORDER.map((k) => ({
+    key: k,
+    label: SYNC_HEALTH_TH[k],
+    count: sync[k],
+    swatch: SYNC_DOT[k],
+    testId: `sync-${k}`,
+  }));
+}
+
+const SYNC_HINT = {
+  title: 'ความสดของข้อมูล (ไม่ใช่แค่การเชื่อมต่อ)',
+  body: `${SYNC_HEALTH_TH.ok} = ส่งข้อมูลจาก HOSxP ภายใน ${SYNC_HEALTH.staleAfterMinutes} นาทีล่าสุด ${SYNC_HEALTH_TH.never} = ไม่เคยมีข้อมูล ${SYNC_HEALTH_TH.blocked} = ระบบระงับไว้ (ดูเหตุผลที่แถวรายชื่อ) สถานะ "${HOSPITAL_LINK_STATUS.online.labelTh}" อย่างเดียวไม่รับประกันว่าข้อมูลเป็นปัจจุบัน`,
 };
 
 /** Relative last-sync age with a status dot; blocked / never get their words. */
@@ -164,10 +187,7 @@ function RosterCard({
       data-testid={`hospital-card-${h.hcode}`}
       data-hcode={h.hcode}
       onPointerEnter={onHover}
-      className={cn(
-        'block rounded-xl border border-border px-3 py-2.5 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',
-        selected && 'bg-brand-soft',
-      )}
+      className={cn(LIST_CARD_CLASS, selected && 'bg-brand-soft')}
     >
       <HospitalName hospital={h} asLink={false} />
       <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-label text-ink-muted">
@@ -186,6 +206,22 @@ function RosterCard({
   );
 }
 
+function LevelHeading({ group: g }: { group: RosterGroup }) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+      <h3 className="text-body-lg font-semibold text-ink">
+        {g.nameTh}{' '}
+        <span className="text-label font-normal text-ink-muted">{g.hospitals.length} แห่ง</span>
+      </h3>
+      <p className="flex flex-wrap gap-x-3 text-caption font-normal text-ink-muted">
+        <span>ANC {g.stats.anc.toLocaleString('en-US')}</span>
+        <span>ห้องคลอด {g.stats.labor}</span>
+        {g.stats.high > 0 && <span>เสี่ยงสูง {g.stats.high}</span>}
+      </p>
+    </div>
+  );
+}
+
 export default function HospitalsPage() {
   useSetBreadcrumbs([{ label: 'แดชบอร์ด', href: '/' }, { label: 'โรงพยาบาล' }]);
   const router = useRouter();
@@ -201,8 +237,16 @@ export default function HospitalsPage() {
   // Search narrows the roster only — the map keeps the whole area for
   // spatial context.
   const roster = useMemo(() => searchRoster(areaHospitals, search), [areaHospitals, search]);
-  const groups = useMemo(() => groupRosterByLevel(roster), [roster]);
+  const { rows, groupOf } = useMemo(() => {
+    const groups = groupRosterByLevel(roster);
+    return {
+      rows: groups.flatMap((g) => g.hospitals),
+      groupOf: new Map(groups.flatMap((g) => g.hospitals.map((h) => [h.hcode, g] as const))),
+    };
+  }, [roster]);
   const s = useMemo(() => summarizeRoster(areaHospitals), [areaHospitals]);
+
+  const parts = syncParts(s.sync);
 
   // A pin click selects a hospital: bring its row/card into view inside the
   // roster pane (hidden view's copy is display:none, so the call is a no-op).
@@ -231,8 +275,9 @@ export default function HospitalsPage() {
 
   return (
     <ListPageLayout
-      title="โรงพยาบาลในเครือข่าย"
-      subtitle="สถานะการส่งข้อมูล ห้องคลอด และทะเบียนฝากครรภ์ รายโรงพยาบาล"
+      scene="hospital"
+      {...hospitalsHeadline(s.hospitals, s.sync.ok)}
+      subtitle={`มีผู้ป่วยในระบบ ${s.withWorkload} แห่ง`}
       updatedAt={updatedAt}
       stale={
         error
@@ -261,32 +306,16 @@ export default function HospitalsPage() {
     >
       <SectionCard
         title="ภาพรวมเครือข่าย"
-        description="สรุปสถานะการส่งข้อมูลและภาระงานของโรงพยาบาลในพื้นที่ที่เลือก"
+        actions={<HintButton label="ความสดของข้อมูล" {...SYNC_HINT} className="text-ink-muted" />}
       >
-        <KpiGrid min="md">
-          <KpiTile
-            testId="kpi-roster"
-            label="โรงพยาบาลในพื้นที่นี้"
-            count={s.hospitals}
-            unit="แห่ง"
-            sub={`มีผู้ป่วยในระบบ ${s.withWorkload} แห่ง`}
-            hint={{
-              title: 'โรงพยาบาลในพื้นที่ที่เลือก',
-              body: 'จำนวนโรงพยาบาลในพื้นที่ที่เลือก (จ.ขอนแก่น หรือภายนอก) และจำนวนแห่งที่มีผู้ป่วยในระบบ — นับจากภาระงานรวมห้องคลอดและทะเบียนฝากครรภ์',
-            }}
-          />
-          <KpiTile
-            testId="kpi-sync"
-            label={`ข้อมูลสด (ซิงค์ภายใน ${SYNC_HEALTH.staleAfterMinutes} นาที)`}
-            count={s.sync.ok}
-            unit={`/ ${s.hospitals} แห่ง`}
-            tone={s.syncAttention > 0 ? 'warn' : 'default'}
-            sub={`ล่าช้า ${s.sync.stale + s.sync.critical} · ${SYNC_HEALTH_TH.never} ${s.sync.never} · ${SYNC_HEALTH_TH.blocked} ${s.sync.blocked}`}
-            hint={{
-              title: 'ความสดของข้อมูล (ไม่ใช่แค่การเชื่อมต่อ)',
-              body: `นับโรงพยาบาลที่ซิงค์ข้อมูลจาก HOSxP ภายใน ${SYNC_HEALTH.staleAfterMinutes} นาทีล่าสุด — ล่าช้า = เกิน ${SYNC_HEALTH.staleAfterMinutes} นาที (แดงเมื่อเกิน ${SYNC_HEALTH.criticalAfterHours} ชม.), ${SYNC_HEALTH_TH.never} = ไม่เคยมีข้อมูล, ${SYNC_HEALTH_TH.blocked} = ระบบระงับการซิงค์ (ดูเหตุผลที่แถวรายชื่อ) — สถานะ "${HOSPITAL_LINK_STATUS.online.labelTh}" อย่างเดียวไม่รับประกันว่าข้อมูลเป็นปัจจุบัน`,
-            }}
-          />
+        <SplitBar label="การส่งข้อมูล" unit="แห่ง" parts={parts} />
+        <SplitLegend
+          label="การส่งข้อมูลของโรงพยาบาล"
+          unit="แห่ง"
+          parts={parts.filter((p) => p.count)}
+          className="mt-3"
+        />
+        <KpiGrid flat min="md" count={3} className="mt-5">
           <KpiTile
             testId="kpi-anc"
             label={ANC_REGISTRY_LABEL_TH}
@@ -329,7 +358,7 @@ export default function HospitalsPage() {
             count={s.parto.pct}
             unit="%"
             tone={s.parto.below > 0 ? 'warn' : 'default'}
-            sub={`บันทึก ${s.parto.charted}/${s.parto.recent} ราย · ${s.parto.below > 0 ? `ต่ำกว่าเกณฑ์ ${s.parto.below} แห่ง` : 'ทุกแห่งผ่านเกณฑ์'}`}
+            sub={`บันทึก ${s.parto.charted} จาก ${s.parto.recent} ราย ${s.parto.below > 0 ? `ต่ำกว่าเกณฑ์ ${s.parto.below} แห่ง` : 'ทุกแห่งผ่านเกณฑ์'}`}
             hint={{
               title: 'คุณภาพการบันทึกพาร์โทกราฟ',
               body: `สัดส่วนผู้คลอดที่รับใหม่ใน ${PARTOGRAPH_QUALITY.windowDays} วันที่ผ่านมา ที่มีการบันทึกพาร์โทกราฟอย่างน้อย 1 จุด — ต่ำกว่า ${PARTOGRAPH_QUALITY.warnBelowPct}% สีเหลือง ต่ำกว่า ${PARTOGRAPH_QUALITY.criticalBelowPct}% สีแดง หากโรงพยาบาลไม่บันทึกเลย ส่วนกลางจะมองไม่เห็นภาวะวิกฤตระหว่างคลอด`,
@@ -343,7 +372,7 @@ export default function HospitalsPage() {
       <div className="grid grid-cols-1 items-start gap-5 @min-[1160px]:grid-cols-[minmax(0,1fr)_640px]">
         <SectionCard
           title="แผนที่เครือข่ายโรงพยาบาล"
-          description="ขนาดวงกลม = จำนวนผู้คลอด · สี = ความเสี่ยงสูงสุด · จุดมุม = สถานะการเชื่อมต่อ"
+          description="เลือกหมุดเพื่อไปยังโรงพยาบาลในรายชื่อ"
           className="min-w-0"
         >
           <div className="h-[360px] overflow-hidden rounded-xl border border-border @min-[1160px]:h-[max(480px,calc(100dvh_-_var(--app-header-h,0px)_-_260px))]">
@@ -373,53 +402,44 @@ export default function HospitalsPage() {
           />
           <div
             ref={rosterRef}
-            className="mt-4 flex flex-col gap-5 @min-[1160px]:max-h-[calc(100dvh_-_var(--app-header-h,0px)_-_200px)] @min-[1160px]:overflow-y-auto"
+            // Beside the map the table scrolls in its own pane; stacked, the page scrolls.
+            className="mt-4 @min-[1160px]:[--roster-max:calc(100dvh_-_var(--app-header-h,0px)_-_200px)]"
           >
-            {groups.length === 0 ? (
-              <EmptyState
-                title="ไม่พบโรงพยาบาลที่ตรงกับคำค้น"
-                description='ลองค้นด้วยชื่อย่อ เช่น "พล" หรือรหัส 5 หลัก'
-              />
-            ) : (
-              groups.map((g) => (
-                <section key={g.level} aria-label={g.nameTh}>
-                  <h3 className="text-body-lg font-semibold text-brand">
-                    {g.nameTh}{' '}
-                    <span className="text-label font-normal text-ink-muted">
-                      · {g.hospitals.length} แห่ง
-                    </span>
-                  </h3>
-                  <p className="mb-2 text-caption text-ink-muted">
-                    ANC {g.stats.anc.toLocaleString('en-US')} · ห้องคลอด {g.stats.labor}
-                    {g.stats.high > 0 ? ` · เสี่ยงสูง ${g.stats.high}` : ''}
-                  </p>
-                  <ResponsiveTable<DashboardHospital>
-                    tableFrom="sm"
-                    caption={`${g.nameTh} — รายชื่อโรงพยาบาล`}
-                    cardListLabel={`${g.nameTh} — รายชื่อโรงพยาบาล`}
-                    columns={ROSTER_COLUMNS}
-                    rows={g.hospitals}
-                    rowKey={(h) => h.hcode}
-                    rowAttrs={(h) => ({
-                      'data-testid': `hospital-row-${h.hcode}`,
-                      'data-sync': classifySyncHealth(h.syncStatus, h.lastSyncAt),
-                      'data-hcode': h.hcode,
-                    })}
-                    isRowSelected={(h) => h.hcode === selected}
-                    onRowPointerEnter={(h) => setSelected(h.hcode)}
-                    onRowClick={(h) => router.push(`/hospitals/${h.hcode}`)}
-                    rowLabel={(h) => `เปิดหน้าโรงพยาบาล ${h.name}`}
-                    renderCard={(h) => (
-                      <RosterCard
-                        hospital={h}
-                        selected={h.hcode === selected}
-                        onHover={() => setSelected(h.hcode)}
-                      />
-                    )}
-                  />
-                </section>
-              ))
-            )}
+            <ResponsiveTable<DashboardHospital>
+              tableFrom="sm"
+              caption="รายชื่อโรงพยาบาล"
+              cardListLabel="รายชื่อโรงพยาบาล"
+              columns={ROSTER_COLUMNS}
+              rows={rows}
+              maxHeight="var(--roster-max, none)"
+              rowKey={(h) => h.hcode}
+              rowGroup={(h) => {
+                const g = groupOf.get(h.hcode)!;
+                return { key: g.level, header: <LevelHeading group={g} /> };
+              }}
+              rowAttrs={(h) => ({
+                'data-testid': `hospital-row-${h.hcode}`,
+                'data-sync': classifySyncHealth(h.syncStatus, h.lastSyncAt),
+                'data-hcode': h.hcode,
+              })}
+              isRowSelected={(h) => h.hcode === selected}
+              onRowPointerEnter={(h) => setSelected(h.hcode)}
+              onRowClick={(h) => router.push(`/hospitals/${h.hcode}`)}
+              rowLabel={(h) => `เปิดหน้าโรงพยาบาล ${h.name}`}
+              renderCard={(h) => (
+                <RosterCard
+                  hospital={h}
+                  selected={h.hcode === selected}
+                  onHover={() => setSelected(h.hcode)}
+                />
+              )}
+              empty={
+                <EmptyState
+                  title="ไม่พบโรงพยาบาลที่ตรงกับคำค้น"
+                  description='ลองค้นด้วยชื่อย่อ เช่น "พล" หรือรหัส 5 หลัก'
+                />
+              }
+            />
           </div>
         </SectionCard>
       </div>
