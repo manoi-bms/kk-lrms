@@ -255,8 +255,20 @@ function HeaderStrip({ x, y, w, h, header }: {
 
 // ─── Strip: CDSS banner ────────────────────────────────────────────────────
 
-function CdssBanner({ x, y, w, h, alerts }: {
+/** Row bookkeeping and free text: none of it is a reading the CDSS can judge. */
+const NOT_A_READING = new Set<string>([
+  'id', 'observeDatetime', 'hourNo', 'note', 'entryStaff', 'drugsIvFluids',
+]);
+
+function hasReading(o: PartographObservationDto): boolean {
+  return Object.entries(o).some(
+    ([key, value]) => !NOT_A_READING.has(key) && value !== null && value !== undefined && value !== '',
+  );
+}
+
+function CdssBanner({ x, y, w, h, alerts, observations }: {
   x: number; y: number; w: number; h: number; alerts: CdssAlertDto[];
+  observations: PartographObservationDto[];
 }) {
   const nCrit = countBySeverity(alerts, 'CRITICAL');
   const nAlert = countBySeverity(alerts, 'ALERT');
@@ -267,6 +279,10 @@ function CdssBanner({ x, y, w, h, alerts }: {
   if (nCrit > 0) { headline = 'CDSS - ต้องประเมินด่วน'; bg = '#FCE6E6'; accent = severityColor('CRITICAL'); }
   else if (nAlert > 0) { headline = 'CDSS - แจ้งเตือน'; bg = '#FCF1E6'; accent = severityColor('ALERT'); }
   else if (nWarn > 0) { headline = 'CDSS - เฝ้าระวัง'; bg = '#FCF6EE'; accent = severityColor('WARN'); }
+  else if (!observations.some(hasReading)) {
+    // No alert because nothing was recorded is not the same as normal.
+    headline = 'CDSS - ยังไม่มีข้อมูลให้ประเมิน'; bg = C.ROW_ALT; accent = C.MAJOR;
+  }
 
   // Dedupe: same (section, severity, message) triggered across N observations
   // is ONE clinical finding — we collapse duplicates and track occurrence count
@@ -954,7 +970,7 @@ export function PartographForm({
   };
 
   push(<HeaderStrip x={x} y={cy} w={chartW} h={P.ROW.HDR} header={header} />, P.ROW.HDR);
-  push(<CdssBanner x={x} y={cy} w={chartW} h={P.ROW.CDSS} alerts={alerts} />, P.ROW.CDSS);
+  push(<CdssBanner x={x} y={cy} w={chartW} h={P.ROW.CDSS} alerts={alerts} observations={observations} />, P.ROW.CDSS);
   push(<FhrStrip x={x} y={cy} w={chartW} h={P.ROW.FHR} obs={observations} firstMs={firstMs} />, P.ROW.FHR);
   push(<CategoricalStrip x={x} y={cy} w={chartW} h={P.ROW.LIQUOR} label="LIQUOR" kind="amniotic" obs={observations} firstMs={firstMs} testid="strip-liquor" />, P.ROW.LIQUOR);
   push(<CategoricalStrip x={x} y={cy} w={chartW} h={P.ROW.MOULDING} label="MOULDING" kind="moulding" obs={observations} firstMs={firstMs} testid="strip-moulding" />, P.ROW.MOULDING);

@@ -190,6 +190,24 @@ describe('PartographForm (SVG port of PartographRenderUnit)', () => {
     expect(strip).toHaveTextContent('M');
   });
 
+  it('CDSS banner never says normal when nothing has been recorded', () => {
+    const { rerender } = render(<PartographForm header={header} observations={[]} alerts={[]} />);
+    const banner = () => screen.getByTestId('strip-cdss');
+    expect(banner()).toHaveTextContent('CDSS - ยังไม่มีข้อมูลให้ประเมิน');
+    expect(banner()).not.toHaveTextContent('ปกติ');
+
+    // A row with a time and a staff name but no reading is still nothing to judge.
+    const blank = Object.fromEntries(Object.keys(makeObs()).map((k) => [k, null]));
+    const empty = { ...makeObs(), ...blank, id: '1', observeDatetime: '2026-04-19T08:00:00', hourNo: 1, note: 'รับใหม่', entryStaff: 'n1' };
+    rerender(<PartographForm header={header} observations={[empty]} alerts={[]} />);
+    expect(banner()).toHaveTextContent('CDSS - ยังไม่มีข้อมูลให้ประเมิน');
+  });
+
+  it('CDSS banner says normal once there is a reading and no alert', () => {
+    render(<PartographForm header={header} observations={[makeObs()]} alerts={[]} />);
+    expect(screen.getByTestId('strip-cdss')).toHaveTextContent('CDSS - ผลตรวจอยู่ในเกณฑ์ปกติ');
+  });
+
   it('CDSS banner shows the highest-severity headline when alerts fire', () => {
     render(
       <PartographForm
