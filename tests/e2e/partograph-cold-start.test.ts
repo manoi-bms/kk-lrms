@@ -25,6 +25,7 @@ import { generateKey } from '@/lib/encryption';
 process.env.ENCRYPTION_KEY ??= generateKey();
 
 import { createPgliteApp, type PgliteAppContext } from '../helpers/createPgliteApp';
+import { testSessionUser } from '../helpers/session';
 import type { PartogramResponse } from '@/types/api';
 
 // Module-scoped events buffer — the mocked SseManager.broadcast pushes here
@@ -40,6 +41,12 @@ vi.mock('@/db/connection', () => ({
 
 vi.mock('@/lib/ensure-init', () => ({
   ensureInit: async () => undefined,
+}));
+
+// The partogram read requires a signed-in session. NextAuth itself cannot load
+// under Vitest, so only the session lookup is replaced; the guard still runs.
+vi.mock('@/lib/auth', () => ({
+  auth: async () => ({ user: testSessionUser({ hospitalCode: '10670' }) }),
 }));
 
 vi.mock('@/lib/sse', () => ({
