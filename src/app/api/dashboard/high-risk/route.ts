@@ -16,11 +16,11 @@ import type { HighRiskPatient } from '@/types/api';
 // compose-internal Redis that already holds sync-run records; note it now
 // carries decrypted display names for up to 50 patients (same data every
 // authenticated dashboard sees).
-const HR_CACHE_KEY = 'cache:dashboard:high-risk';
+const HR_CACHE_KEY = 'cache:dashboard:high-risk:v2';
 const HR_CACHE_TTL_SECONDS = 30;
-const HR_STALE_KEY = 'cache:dashboard:high-risk:stale';
+const HR_STALE_KEY = 'cache:dashboard:high-risk:v2:stale';
 const HR_STALE_TTL_SECONDS = 300;
-const HR_LOCK_KEY = 'cache:dashboard:high-risk:lock';
+const HR_LOCK_KEY = 'cache:dashboard:high-risk:v2:lock';
 const HR_LOCK_TTL_SECONDS = 15;
 const HR_CACHE_ENABLED = process.env.NODE_ENV !== 'test';
 const AUDIT_SAMPLE_WINDOW_SECONDS = 300;

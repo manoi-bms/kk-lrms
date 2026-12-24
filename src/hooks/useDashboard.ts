@@ -3,6 +3,7 @@
 
 import useSWR from 'swr';
 import { LIST_PAGE } from '@/config/list-page';
+import type { WatchOverview } from '@/services/watch-overview';
 import type {
   DashboardResponse,
   DashboardStageKPIs,
@@ -16,6 +17,7 @@ interface DashboardWithExtras extends DashboardResponse {
   alerts?: DashboardAlerts;
   trends?: DashboardTrends;
   continuum?: DashboardContinuum;
+  watch?: WatchOverview | null;
 }
 
 const DEFAULT_STAGE_KPIS: DashboardStageKPIs = {
@@ -77,6 +79,7 @@ export function useDashboard() {
     alerts: data?.alerts ?? DEFAULT_ALERTS,
     trends: data?.trends ?? DEFAULT_TRENDS,
     continuum: data?.continuum ?? null,
+    watch: data?.watch ?? null,
     updatedAt: data?.updatedAt ?? null,
     isLoading,
     isValidating,

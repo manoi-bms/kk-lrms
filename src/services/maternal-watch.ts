@@ -299,6 +299,32 @@ export function worstWatchLevel(watch: Partial<MaternalWatch>): WatchLevel {
   return levels.length > 0 ? WATCH_LEVELS[Math.min(...levels)] : 'unknown';
 }
 
+/** The conditions worth a chip on her row, worst first. The shock index is
+ *  left out while it is normal: its number is shown on its own. */
+export function watchFindings(
+  watch: Partial<MaternalWatch>,
+): Array<{ key: WatchKey; item: WatchItem }> {
+  return (Object.entries(watch) as Array<[WatchKey, WatchItem]>)
+    .filter(([, w]) => w.level !== 'clear' && w.level !== 'unknown')
+    .map(([key, item]) => ({ key, item }))
+    .sort((a, b) => WATCH_LEVELS.indexOf(a.item.level) - WATCH_LEVELS.indexOf(b.item.level));
+}
+
+/** Someone should look at her now: a reading is off, not only a risk factor. */
+export function isAlerting(watch: Partial<MaternalWatch>): boolean {
+  return ['danger', 'warn'].includes(worstWatchLevel(watch));
+}
+
+/** The labour list: a danger reading first, then the highest CPD score. */
+export function byUrgency(
+  a: { watch?: MaternalWatch; cpdScore: number },
+  b: { watch?: MaternalWatch; cpdScore: number },
+): number {
+  const danger = (p: { watch?: MaternalWatch }) =>
+    p.watch && worstWatchLevel(p.watch) === 'danger' ? 1 : 0;
+  return danger(b) - danger(a) || b.cpdScore - a.cpdScore;
+}
+
 export type WatchLevelCounts = Record<WatchLevel, number>;
 
 const noCounts = () =>

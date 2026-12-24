@@ -4,7 +4,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { LaborRoster } from '@/components/dashboard/LaborRoster';
 import { formatDurationTh } from '@/lib/relative-time';
-import { makeHighRiskPatient } from '../../../helpers/dashboard-fixtures';
+import type { MaternalWatch, ShockWatch } from '@/services/maternal-watch';
+import { makeHighRiskPatient, makeWatch } from '../../../helpers/dashboard-fixtures';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
@@ -20,7 +21,11 @@ const ago = (mins: number) => new Date(Date.now() - mins * 60_000).toISOString()
 describe('LaborRoster', () => {
   it('opens on everyone in labour, highest CPD score first', () => {
     render(<LaborRoster patients={three} counts={counts} />);
-    expect(rows().map((r) => r.textContent!.match(/AN-\w+/)![0])).toEqual(['AN-HIGH', 'AN-MED', 'AN-LOW']);
+    expect(rows().map((r) => r.textContent!.match(/AN-\w+/)![0])).toEqual([
+      'AN-HIGH',
+      'AN-MED',
+      'AN-LOW',
+    ]);
   });
 
   it('each row is a real link to the patient, with the name masked', () => {
@@ -32,8 +37,13 @@ describe('LaborRoster', () => {
   });
 
   it('filters show server counts and narrow the list', () => {
-    render(<LaborRoster patients={three} counts={{ total: 1234, high: 9, medium: 4, low: 1221 }} />);
-    expect(screen.getByRole('button', { name: 'ทั้งหมด 1,234' })).toHaveAttribute('aria-pressed', 'true');
+    render(
+      <LaborRoster patients={three} counts={{ total: 1234, high: 9, medium: 4, low: 1221 }} />,
+    );
+    expect(screen.getByRole('button', { name: 'ทั้งหมด 1,234' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'เสี่ยงสูง 9' }));
     expect(rows()).toHaveLength(1);
     expect(rows()[0]).toHaveTextContent('AN-HIGH');
@@ -48,7 +58,12 @@ describe('LaborRoster', () => {
   });
 
   it('a woman without a score is said to have none, never shown as 0 or low', () => {
-    render(<LaborRoster patients={[makeHighRiskPatient({ cpdScore: 0, riskLevel: 'UNSCORED' })]} counts={counts} />);
+    render(
+      <LaborRoster
+        patients={[makeHighRiskPatient({ cpdScore: 0, riskLevel: 'UNSCORED' })]}
+        counts={counts}
+      />,
+    );
     expect(rows()[0]).toHaveTextContent('ยังไม่มีคะแนน');
     expect(rows()[0].querySelector('[data-risk]')).toBeNull();
   });
@@ -56,7 +71,10 @@ describe('LaborRoster', () => {
   it('says whether she has delivered, and keeps her on the board', () => {
     render(
       <LaborRoster
-        patients={[makeHighRiskPatient({ an: 'AN-A' }), makeHighRiskPatient({ an: 'AN-B', deliveredAt: ago(60) })]}
+        patients={[
+          makeHighRiskPatient({ an: 'AN-A' }),
+          makeHighRiskPatient({ an: 'AN-B', deliveredAt: ago(60) }),
+        ]}
         counts={counts}
       />,
     );
@@ -69,7 +87,9 @@ describe('LaborRoster', () => {
     expect(rows()[0]).not.toHaveTextContent(/OK|พาร์โทกราฟ/);
     rerender(
       <LaborRoster
-        patients={[makeHighRiskPatient({ partographSeverity: 'CRITICAL', partographAlertCount: 2 })]}
+        patients={[
+          makeHighRiskPatient({ partographSeverity: 'CRITICAL', partographAlertCount: 2 }),
+        ]}
         counts={counts}
       />,
     );
@@ -78,7 +98,13 @@ describe('LaborRoster', () => {
 
   it('a long list opens on the first rows and says how many more there are', () => {
     const many = Array.from({ length: 12 }, (_, i) => makeHighRiskPatient({ an: `AN-${i}` }));
-    render(<LaborRoster patients={many} counts={{ total: 12, high: 12, medium: 0, low: 0 }} initialRows={8} />);
+    render(
+      <LaborRoster
+        patients={many}
+        counts={{ total: 12, high: 12, medium: 0, low: 0 }}
+        initialRows={8}
+      />,
+    );
     expect(rows()).toHaveLength(8);
     fireEvent.click(screen.getByRole('button', { name: 'ดูทั้งหมด 12 ราย' }));
     expect(rows()).toHaveLength(12);
@@ -112,5 +138,62 @@ describe('formatDurationTh', () => {
   it('is null without a usable time', () => {
     expect(formatDurationTh(null, now)).toBeNull();
     expect(formatDurationTh('not a date', now)).toBeNull();
+  });
+
+  describe('maternal watch', () => {
+    const shock = (over: Partial<ShockWatch>): ShockWatch => ({ ...makeWatch().shock, ...over });
+    const show = (watch: MaternalWatch | undefined, over = {}) =>
+      render(<LaborRoster patients={[makeHighRiskPatient({ watch, ...over })]} counts={counts} />);
+
+    it('a dangerous reading goes above a higher CPD score', () => {
+      const watch = makeWatch({
+        shock: shock({ level: 'danger', value: 1.75, label: 'Shock index 1.75' }),
+      });
+      render(
+        <LaborRoster
+          patients={[
+            ...three,
+            makeHighRiskPatient({ an: 'AN-SHOCK', cpdScore: 1, riskLevel: 'LOW', watch }),
+          ]}
+          counts={counts}
+        />,
+      );
+      expect(rows()[0]).toHaveTextContent('AN-SHOCK');
+      expect(rows()[0]).toHaveTextContent('Shock index 1.75');
+    });
+
+    it('shows a normal shock index as a plain number, never in green', () => {
+      show(makeWatch({ shock: shock({ level: 'clear', value: 0.72 }) }));
+      const text = screen.getByText('Shock index 0.72');
+      expect(text.className).not.toMatch(/ok/);
+    });
+
+    it('says when there is no value, when it is old and when it failed', () => {
+      const { unmount } = show(makeWatch());
+      expect(rows()[0]).toHaveTextContent('ไม่มีค่า shock index');
+      unmount();
+      const old = show(makeWatch({ shock: shock({ level: 'unknown', value: 0.8, stale: true }) }));
+      expect(rows()[0]).toHaveTextContent('Shock index 0.80 (เกิน 24 ชม.)');
+      old.unmount();
+      show(undefined);
+      expect(rows()[0]).toHaveTextContent('ยังคำนวณ shock index ไม่ได้');
+    });
+
+    it('names a PIH or PPH finding and gives its reasons', () => {
+      show(
+        makeWatch({
+          pih: {
+            level: 'warn',
+            label: 'BP 145/92',
+            reasons: ['ความดันตั้งแต่ 140/90'],
+            missing: [],
+            at: null,
+          },
+          pph: { level: 'risk', label: 'เสี่ยงตกเลือด', reasons: ['ครรภ์แฝด'], missing: [], at: null },
+        }),
+      );
+      expect(screen.getByText('BP 145/92')).toHaveAttribute('title', 'ความดันตั้งแต่ 140/90');
+      expect(screen.getByText('เสี่ยงตกเลือด')).toHaveAttribute('title', 'ครรภ์แฝด');
+    });
   });
 });

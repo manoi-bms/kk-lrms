@@ -1,4 +1,6 @@
 // Shared /api/dashboard fixtures for the dashboard tests (UI sub-project 2).
+import type { MaternalWatch, WatchLevelCounts } from '@/services/maternal-watch';
+import type { WatchOverview } from '@/services/watch-overview';
 import { ConnectionStatus, HospitalLevel } from '@/types/domain';
 import type {
   DashboardContinuum,
@@ -50,13 +52,25 @@ export function makeTrends(over: Partial<DashboardTrends> = {}): DashboardTrends
 }
 
 export function makeContinuum(over: Partial<DashboardContinuum> = {}): DashboardContinuum {
-  return { anc: { total: 1169, hr3: 106, dueSoon: 172 }, referrals: { today: 2, last7d: 31 }, ...over };
+  return {
+    anc: { total: 1169, hr3: 106, dueSoon: 172 },
+    referrals: { today: 2, last7d: 31 },
+    ...over,
+  };
 }
 
 export function makeStageKPIs(): DashboardStageKPIs {
   return {
     pregnancy: { total: 1169, low: 900, hr1: 100, hr2: 63, hr3: 106 },
-    labor: { total: 10, low: 5, medium: 3, high: 2, admitted: 12, awaitingDelivery: 8, deliveredAdmitted: 4 },
+    labor: {
+      total: 10,
+      low: 5,
+      medium: 3,
+      high: 2,
+      admitted: 12,
+      awaitingDelivery: 8,
+      deliveredAdmitted: 4,
+    },
     delivered: { total: 40, normal: 35, lowApgar: 3, lbw: 4 },
   };
 }
@@ -82,5 +96,45 @@ export function makeHighRiskPatient(over: Partial<HighRiskPatient> = {}): HighRi
     maternalScreenIsComplete: null,
     maternalScreenAssessedAt: null,
     ...over,
+  };
+}
+
+const levels = (over: Partial<WatchLevelCounts> = {}): WatchLevelCounts => ({
+  danger: 0,
+  warn: 0,
+  risk_high: 0,
+  risk: 0,
+  unknown: 0,
+  clear: 0,
+  ...over,
+});
+
+export function makeWatch(over: Partial<MaternalWatch> = {}): MaternalWatch {
+  const none = { level: 'unknown', label: '', reasons: [], missing: [], at: null } as const;
+  return {
+    shock: { ...none, reasons: [], missing: [], value: null, stale: false },
+    pih: { ...none, reasons: [], missing: [] },
+    pph: { ...none, reasons: [], missing: [] },
+    meows: { ...none, reasons: [], missing: [] },
+    ...over,
+  };
+}
+
+export function makeWatchOverview(): WatchOverview {
+  return {
+    labor: {
+      total: 19,
+      danger: 1,
+      alerting: 2,
+      shock: levels({ danger: 1, unknown: 11, clear: 7 }),
+      pih: levels({ warn: 1, risk: 4, unknown: 9, clear: 5 }),
+      pph: levels({ risk_high: 1, risk: 2, unknown: 2, clear: 14 }),
+      meows: levels({ unknown: 12, clear: 7 }),
+    },
+    anc: {
+      total: 1267,
+      pih: levels({ danger: 2, warn: 35, risk: 126, unknown: 191, clear: 913 }),
+      pph: levels({ risk_high: 4, risk: 96, unknown: 105, clear: 1062 }),
+    },
   };
 }

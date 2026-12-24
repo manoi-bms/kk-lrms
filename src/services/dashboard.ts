@@ -12,6 +12,7 @@
 // deactivated (FK cascade is non-trivial across 9 tables, and a re-enable
 // must be lossless), so the dashboard layer is the right place to honor the
 // flag — one subquery, applied everywhere.
+import { tryLaborWatch } from '@/services/watch-overview';
 import type { DatabaseAdapter } from '@/db/adapter';
 import { PARTOGRAPH_QUALITY } from '@/config/hospital-network';
 import { bangkokDaysUntil, bangkokStartOfMonth, bangkokStartOfToday } from '@/lib/bangkok-time';
@@ -291,6 +292,7 @@ export function getSummaryTotals(hospitals: DashboardHospital[]): DashboardSumma
 }
 
 interface HighRiskRow {
+  id: string;
   an: string;
   hn: string;
   name: string;
@@ -386,6 +388,7 @@ export async function getHighRiskPatients(
   const rows = await db.query<HighRiskRow>(
     `
     SELECT
+      cp.id,
       cp.an,
       cp.hn,
       cp.name,
@@ -418,6 +421,10 @@ export async function getHighRiskPatients(
   `,
     [limit],
   );
+  const watches = await tryLaborWatch(
+    db,
+    rows.map((r) => r.id),
+  );
 
   return rows.map((row) => ({
     an: row.an,
@@ -439,6 +446,7 @@ export async function getHighRiskPatients(
     partographSeverity: (row.partograph_severity as CdssSeverity | null) ?? null,
     partographAlertCount: row.partograph_alert_count ?? null,
     ...projectMaternalScreenFields(maternalScreenUiEnabled, row),
+    watch: watches.get(row.id),
   }));
 }
 

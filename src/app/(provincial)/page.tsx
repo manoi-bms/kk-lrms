@@ -21,6 +21,8 @@ import { DashboardHeaderActions } from '@/components/dashboard/province/Dashboar
 import { OnboardingWebhookAlert } from '@/components/dashboard/province/OnboardingWebhookAlert';
 import { AlertsSection } from '@/components/dashboard/province/AlertsSection';
 import { ContinuumSection } from '@/components/dashboard/province/ContinuumSection';
+import { laborAttention } from '@/config/page-headlines';
+import { MaternalWatchSection } from '@/components/dashboard/province/MaternalWatchSection';
 import { HighRiskSection } from '@/components/dashboard/province/HighRiskSection';
 import { ProvinceOverviewPanel } from '@/components/dashboard/province/ProvinceOverviewPanel';
 import { ProvinceOverviewDialog } from '@/components/dashboard/province/ProvinceOverviewDialog';
@@ -104,14 +106,11 @@ export default function DashboardPage() {
             ? `ทั้งจังหวัดมีผู้คลอด ${totalActive.toLocaleString('en-US')} ราย`
             : 'ไม่มีผู้คลอดในห้องคลอดขณะนี้'
         }
-        attention={
-          totalHigh > 0
-            ? `เสี่ยงสูง ${totalHigh.toLocaleString('en-US')} ราย ต้องดูก่อน`
-            : totalActive > 0
-              ? 'ไม่มีรายที่คะแนน CPD เสี่ยงสูง'
-              : undefined
-        }
-        attentionTone={totalHigh > 0 ? 'urgent' : 'calm'}
+        {...laborAttention({
+          active: totalActive,
+          cpdHigh: totalHigh,
+          watch: d.watch?.labor ?? null,
+        })}
         subtitle="จังหวัดขอนแก่น ทุกโรงพยาบาลที่ส่งข้อมูลเข้า KK-LRMS"
         freshness={{ lastSyncAt: d.updatedAt, label: 'ข้อมูลหน้านี้ ณ' }}
         actions={
@@ -128,13 +127,23 @@ export default function DashboardPage() {
       />
       <div className="flex flex-col gap-5 px-4 pb-8 md:px-8">
         {d.onboardingError && !onboardingDismissed && (
-          <OnboardingWebhookAlert error={d.onboardingError} onDismiss={() => setOnboardingDismissed(true)} />
+          <OnboardingWebhookAlert
+            error={d.onboardingError}
+            onDismiss={() => setOnboardingDismissed(true)}
+          />
         )}
         {/* Two columns only when the page itself (not the viewport) is wide enough. */}
         <div className="grid grid-cols-1 items-start gap-5 @min-[1080px]:grid-cols-[minmax(0,1fr)_400px]">
           <div className="flex min-w-0 flex-col gap-5">
-            <HighRiskSection patients={d.highRiskPatients} isLoading={d.hrLoading} summary={d.summary} />
-            {d.continuum && <ContinuumSection continuum={d.continuum} delivered={d.stageKPIs.delivered} />}
+            <MaternalWatchSection watch={d.watch} />
+            <HighRiskSection
+              patients={d.highRiskPatients}
+              isLoading={d.hrLoading}
+              summary={d.summary}
+            />
+            {d.continuum && (
+              <ContinuumSection continuum={d.continuum} delivered={d.stageKPIs.delivered} />
+            )}
           </div>
           <div className="flex min-w-0 flex-col gap-5">
             <AlertsSection alerts={d.alerts} />

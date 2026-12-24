@@ -20,9 +20,14 @@ export function HighRiskSection({ patients, isLoading, summary }: HighRiskSectio
   return (
     <SectionCard
       title={TITLE}
-      description="เรียงจากคะแนน CPD สูงไปต่ำ"
+      description="รายที่มีค่าอันตรายขึ้นก่อน จากนั้นเรียงตามคะแนน CPD"
       actions={
-        <HintButton label={TITLE} title={LABOR_ROSTER_HINT.title} body={LABOR_ROSTER_HINT.body} className="text-ink-muted" />
+        <HintButton
+          label={TITLE}
+          title={LABOR_ROSTER_HINT.title}
+          body={LABOR_ROSTER_HINT.body}
+          className="text-ink-muted"
+        />
       }
     >
       <LaborRoster

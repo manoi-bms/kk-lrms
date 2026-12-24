@@ -15,12 +15,15 @@ import {
 } from '@/config/maternal-watch';
 import { VITAL_PLAUSIBLE } from '@/config/vital-plausibility';
 import { toIsoString } from '@/lib/dates';
+import { logger } from '@/lib/logger';
 import {
   countWatch,
   evaluateWatch,
   factorsFromAncRules,
+  isAlerting,
   pihWatch,
   pphWatch,
+  worstWatchLevel,
   type MaternalWatch,
   type WatchLevelCounts,
   type WatchReading,
@@ -30,6 +33,7 @@ import { loadVitalReadings } from '@/services/vital-readings';
 /** What the antenatal record says about one pregnancy. */
 interface PregnancyHistory {
   id: string;
+  hospitalId: string;
   age: number | null;
   gravida: number | null;
   rules: string[] | string | null;
@@ -53,7 +57,7 @@ async function loadHistories(
         AND a.bp_diastolic BETWEEN ${VITAL_PLAUSIBLE.dbp.min} AND ${VITAL_PLAUSIBLE.dbp.max}
         AND a.bp_diastolic < a.bp_systolic`;
   return db.query<PregnancyHistory>(
-    `SELECT mj.id, mj.age, mj.gravida, r.triggered_rules AS "rules",
+    `SELECT mj.id, mj.current_hospital_id AS "hospitalId", mj.age, mj.gravida, r.triggered_rules AS "rules",
             COALESCE(v.visits, 0) AS "visits", COALESCE(v.high, 0) AS "highBpVisits",
             bp.visit_date AS "lastBpAt", bp.bp_systolic AS "lastSbp",
             bp.bp_diastolic AS "lastDbp", bp.urine_protein AS "lastProtein",
@@ -156,6 +160,23 @@ function admissionFactors(a: AdmissionRow): WatchFactor[] {
   return found;
 }
 
+/**
+ * loadLaborWatch for a page that has other things to show: a failure is logged
+ * and the page still opens, with no watch for anyone. Screens must then say the
+ * result is missing, not leave the space empty.
+ */
+export async function tryLaborWatch(
+  db: DatabaseAdapter,
+  patientIds: readonly string[],
+): Promise<Map<string, MaternalWatch>> {
+  try {
+    return await loadLaborWatch(db, patientIds);
+  } catch (error) {
+    logger.error('labor_watch_failed', { error, women: patientIds.length });
+    return new Map();
+  }
+}
+
 export async function loadLaborWatch(
   db: DatabaseAdapter,
   patientIds: readonly string[],
@@ -211,6 +232,8 @@ export async function loadLaborWatch(
 // ---------------------------------------------------------------- pregnancy
 
 export type AncWatch = Pick<MaternalWatch, 'pih' | 'pph'>;
+/** `hospitalId`: where she is cared for now, as on the pregnancy board. */
+export type RegistryWatch = Map<string, AncWatch & { hospitalId: string }>;
 
 /**
  * Current pregnancies, judged at their last visit with a blood pressure. The
@@ -220,14 +243,35 @@ export type AncWatch = Pick<MaternalWatch, 'pih' | 'pph'>;
 export async function loadAncWatch(
   db: DatabaseAdapter,
   now: Date = new Date(),
-): Promise<Map<string, AncWatch>> {
+): Promise<RegistryWatch> {
   const fresh = ancFreshnessSql('mj', now);
   const histories = await loadHistories(
     db,
     `mj.care_stage = 'PREGNANCY' AND ${ancRegistryScopeSql('mj')} AND ${fresh.clause}`,
     fresh.params,
   );
-  return new Map(histories.map((h) => [h.id, ancWatchOf(h)]));
+  return new Map(histories.map((h) => [h.id, { ...ancWatchOf(h), hospitalId: h.hospitalId }]));
+}
+
+const ANC_WATCH_TTL_MS = 30_000;
+let recent: { until: number; watch: Promise<RegistryWatch> } | null = null;
+
+/**
+ * loadAncWatch shared by every request for 30 seconds: it reads the whole
+ * registry, and the pregnancy board polls it from every open tab. Tests skip
+ * the memo, because their database is emptied between cases.
+ */
+export function getAncWatch(db: DatabaseAdapter, now: Date = new Date()): Promise<RegistryWatch> {
+  if (process.env.NODE_ENV === 'test') return loadAncWatch(db, now);
+  if (!recent || recent.until < Date.now()) {
+    const watch = loadAncWatch(db, now);
+    recent = { until: Date.now() + ANC_WATCH_TTL_MS, watch };
+    // A failure must not be served for 30 seconds.
+    watch.catch(() => {
+      recent = null;
+    });
+  }
+  return recent.watch;
 }
 
 function ancWatchOf(h: PregnancyHistory): AncWatch {
@@ -267,7 +311,11 @@ function ancWatchOf(h: PregnancyHistory): AncWatch {
 // ----------------------------------------------------------------- overview
 
 export interface WatchOverview {
-  labor: { total: number } & Record<keyof MaternalWatch, WatchLevelCounts>;
+  /** Women whose worst level is danger, and women with danger or warn. */
+  labor: { total: number; danger: number; alerting: number } & Record<
+    keyof MaternalWatch,
+    WatchLevelCounts
+  >;
   anc: { total: number } & Record<keyof AncWatch, WatchLevelCounts>;
 }
 
@@ -286,10 +334,14 @@ export async function getWatchOverview(
       admitted.map((p) => p.id),
       now,
     ),
-    loadAncWatch(db, now),
+    getAncWatch(db, now),
   ]);
   return {
-    labor: countWatch([...labor.values()], ['shock', 'pih', 'pph', 'meows']),
+    labor: {
+      ...countWatch([...labor.values()], ['shock', 'pih', 'pph', 'meows']),
+      danger: [...labor.values()].filter((w) => worstWatchLevel(w) === 'danger').length,
+      alerting: [...labor.values()].filter(isAlerting).length,
+    },
     anc: countWatch([...anc.values()], ['pih', 'pph']),
   };
 }

@@ -10,16 +10,22 @@ import {
   makeStageKPIs,
   makeSummary,
   makeTrends,
+  makeWatchOverview,
 } from '../../helpers/dashboard-fixtures';
 
 const h = vi.hoisted(() => ({
   dash: {} as Record<string, unknown>,
   kiosk: { isKiosk: false, toggleKiosk: () => {}, exitKiosk: () => {} },
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/' }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => '/',
+}));
 vi.mock('@/hooks/useProvinceDashboard', () => ({ useProvinceDashboard: () => h.dash }));
 vi.mock('@/hooks/useKioskMode', () => ({ useKioskMode: () => h.kiosk }));
-vi.mock('@/components/dashboard/ProvinceMap', () => ({ ProvinceMap: () => <div data-testid="province-map" /> }));
+vi.mock('@/components/dashboard/ProvinceMap', () => ({
+  ProvinceMap: () => <div data-testid="province-map" />,
+}));
 vi.mock('@/components/dashboard/province/ProvinceOverviewDialog', () => ({
   ProvinceOverviewDialog: ({ open }: { open: boolean }) =>
     open ? (
@@ -31,7 +37,9 @@ vi.mock('@/components/dashboard/province/ProvinceOverviewDialog', () => ({
 vi.mock('@/components/dashboard/OnlineUsersBadge', () => ({
   OnlineUsersBadge: () => <span data-testid="online-users-badge" />,
 }));
-vi.mock('@/components/dashboard/HospitalDetailDialog', () => ({ HospitalDetailDialog: () => null }));
+vi.mock('@/components/dashboard/HospitalDetailDialog', () => ({
+  HospitalDetailDialog: () => null,
+}));
 
 function baseDash(over: Partial<ProvinceDashboard> = {}): ProvinceDashboard {
   return {
@@ -41,6 +49,7 @@ function baseDash(over: Partial<ProvinceDashboard> = {}): ProvinceDashboard {
     alerts: { referralAlerts: 7, overdueAnc: 138, dueSoon: 172 },
     trends: makeTrends(),
     continuum: makeContinuum(),
+    watch: null,
     updatedAt: new Date().toISOString(),
     isLoading: false,
     error: undefined,
@@ -74,7 +83,7 @@ describe('Provincial dashboard page', () => {
   it('opens with how many women are in labour and who needs a look first', () => {
     render(<DashboardPage />);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'ทั้งจังหวัดมีผู้คลอด 12 ราย เสี่ยงสูง 3 ราย ต้องดูก่อน',
+      'ทั้งจังหวัดมีผู้คลอด 12 ราย CPD เสี่ยงสูง 3 ราย',
     );
   });
 
@@ -87,9 +96,35 @@ describe('Provincial dashboard page', () => {
     expect(attention).not.toHaveClass('text-danger-text');
   });
 
+  it('puts women with an abnormal reading in the headline', () => {
+    h.dash = baseDash({ summary: makeSummary({ totalHigh: 0 }), watch: makeWatchOverview() });
+    render(<DashboardPage />);
+    const title = screen.getByRole('heading', { level: 1 });
+    expect(title).toHaveTextContent('สัญญาณชีพหรือเลือดออกผิดปกติ 2 ราย');
+    expect(title.querySelector('[data-tone]')).toHaveAttribute('data-tone', 'urgent');
+  });
+
+  it('a raised reading that is not dangerous is amber, not red', () => {
+    const watch = makeWatchOverview();
+    h.dash = baseDash({
+      summary: makeSummary({ totalHigh: 0 }),
+      watch: { ...watch, labor: { ...watch.labor, danger: 0 } },
+    });
+    render(<DashboardPage />);
+    const title = screen.getByRole('heading', { level: 1 });
+    expect(title.querySelector('[data-tone]')).toHaveAttribute('data-tone', 'warn');
+  });
+
   it('composes the sections, each fact once', () => {
     render(<DashboardPage />);
-    for (const name of ['ผู้คลอดในห้องคลอด', 'งานค้าง', 'ฝากครรภ์และการส่งต่อ', 'สรุปเวร', 'ภาพรวมโรงพยาบาล']) {
+    for (const name of [
+      'เฝ้าระวังมารดา',
+      'ผู้คลอดในห้องคลอด',
+      'งานค้าง',
+      'ฝากครรภ์และการส่งต่อ',
+      'สรุปเวร',
+      'ภาพรวมโรงพยาบาล',
+    ]) {
       expect(screen.getByRole('region', { name })).toBeInTheDocument();
     }
     expect(screen.getAllByTestId('province-map')).toHaveLength(1);
@@ -103,12 +138,17 @@ describe('Provincial dashboard page', () => {
   it('has no English war-room labels in normal mode', () => {
     render(<DashboardPage />);
     expect(
-      screen.queryByText(/ALL CLEAR|ACTIVE ALERTS|REFERRAL ACTION|ACTIVE LABOR|ADMISSIONS · LAST 24H|SHIFT SUMMARY|PPHO WAR-ROOM|NODES|Province overview/),
+      screen.queryByText(
+        /ALL CLEAR|ACTIVE ALERTS|REFERRAL ACTION|ACTIVE LABOR|ADMISSIONS · LAST 24H|SHIFT SUMMARY|PPHO WAR-ROOM|NODES|Province overview/,
+      ),
     ).toBeNull();
   });
 
   it('KPI counts come from server aggregates, not row lengths', () => {
-    h.dash = baseDash({ summary: makeSummary({ totalActive: 1234 }), highRiskPatients: [makeHighRiskPatient()] });
+    h.dash = baseDash({
+      summary: makeSummary({ totalActive: 1234 }),
+      highRiskPatients: [makeHighRiskPatient()],
+    });
     render(<DashboardPage />);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1,234 ราย');
     expect(screen.getByRole('button', { name: 'ทั้งหมด 1,234' })).toBeInTheDocument();
@@ -153,7 +193,9 @@ describe('Provincial dashboard page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ขยายแผนที่เต็มจอ' }));
     expect(screen.getByRole('dialog', { name: 'overview-dialog' })).toBeInTheDocument();
     expect(screen.getAllByTestId('province-map')).toHaveLength(1);
-    expect(within(screen.getByRole('dialog', { name: 'overview-dialog' })).getByTestId('province-map')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('dialog', { name: 'overview-dialog' })).getByTestId('province-map'),
+    ).toBeInTheDocument();
   });
 
   it('provides the @container ancestor its layout switches on', () => {

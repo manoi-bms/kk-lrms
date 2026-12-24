@@ -4,6 +4,8 @@
 // journeys route handlers, so the handlers stay thin (parse params → call
 // service → NextResponse). All SQL is parameterised and every user-facing name
 // is passed through decryptSafe at the response boundary.
+import { logger } from '@/lib/logger';
+import { getAncWatch, type AncWatch, type RegistryWatch } from '@/services/watch-overview';
 import type { DatabaseAdapter } from '@/db/adapter';
 import { toIsoString } from '@/lib/dates';
 import { decryptSafe } from '@/lib/encryption';
@@ -26,6 +28,7 @@ import type {
   AncRiskEntry,
   AncAssessmentCompleteness,
   ReferralListItem,
+  JourneyWatchCounts,
   NewbornEntry,
 } from '@/types/api';
 
@@ -33,7 +36,21 @@ import type {
  *  'ltfu' is special: it swaps the 60-day last-ANC freshness gate for the
  *  60→ltfuWindowDays window so recently-dropped women become a worklist. */
 export type JourneyCohort =
-  'due_soon' | 'overdue_edc' | 'anc_stale' | 'low_visits' | 'near_term' | 'ltfu';
+  | 'due_soon'
+  | 'overdue_edc'
+  | 'anc_stale'
+  | 'low_visits'
+  | 'near_term'
+  | 'ltfu'
+  | keyof typeof WATCH_COHORTS;
+
+/** Cohorts worked out by maternal-watch.ts rather than by SQL. */
+const WATCH_COHORTS = {
+  pih_danger: (w: AncWatch) => w.pih.level === 'danger',
+  pih_warn: (w: AncWatch) => w.pih.level === 'warn',
+  pih_risk: (w: AncWatch) => w.pih.level === 'risk',
+  pph_risk: (w: AncWatch) => w.pph.level === 'risk' || w.pph.level === 'risk_high',
+} as const;
 
 export type JourneySort = 'due' | 'ga' | 'last_anc' | 'newest';
 
@@ -67,6 +84,8 @@ function buildJourneyWhere(
   baseParams: unknown[],
   filters: Pick<JourneyListFilters, 'stage' | 'riskLevel' | 'hospitalId' | 'cohort'>,
   now: Date,
+  /** The women in a WATCH_COHORTS cohort, when one is asked for. */
+  only?: string[],
 ): WhereClause {
   let clause = base;
   const params = [...baseParams];
@@ -110,6 +129,10 @@ function buildJourneyWhere(
   if (filters.hospitalId) {
     clause += ` AND mj.current_hospital_id = ?`;
     params.push(filters.hospitalId);
+  }
+  if (only) {
+    clause += only.length > 0 ? ` AND mj.id IN (${only.map(() => '?').join(', ')})` : ' AND false';
+    params.push(...only);
   }
   if (filters.cohort && filters.cohort !== 'ltfu') {
     const { dueSoonBefore, overdueBefore, staleBefore } = ancOpsCutoffs(now);
@@ -281,7 +304,21 @@ export async function listJourneys(
 
   const base = '1=1';
   const baseParams: unknown[] = [];
-  const { clause, params } = buildJourneyWhere(base, baseParams, filters, now);
+  const byWatch = filters.cohort !== undefined && Object.hasOwn(WATCH_COHORTS, filters.cohort);
+  const watch =
+    filters.stage === CareStage.PREGNANCY
+      ? await getAncWatch(db, now).catch((error: unknown) => {
+          // The register must still open. A list asked for by watch level has
+          // nothing true to show, so that one fails.
+          if (byWatch) throw error;
+          logger.error('anc_watch_failed', { error });
+          return null;
+        })
+      : null;
+  const inCohort =
+    watch && byWatch ? WATCH_COHORTS[filters.cohort as keyof typeof WATCH_COHORTS] : null;
+  const only = inCohort ? [...watch!].filter(([, w]) => inCohort(w)).map(([id]) => id) : undefined;
+  const { clause, params } = buildJourneyWhere(base, baseParams, filters, now, only);
 
   let journeys: JourneyListItem[];
   let total: number;
@@ -335,11 +372,29 @@ export async function listJourneys(
   }
 
   return {
-    journeys,
+    journeys: watch
+      ? journeys.map((j) => {
+          const w = watch.get(j.id);
+          return w ? { ...j, watch: { pih: w.pih, pph: w.pph } } : j;
+        })
+      : journeys,
     pagination: { total, page, perPage, totalPages: Math.ceil(total / perPage) },
     counts,
     ...(opsCounts ? { opsCounts } : {}),
+    ...(watch ? { watchCounts: countCohorts(watch, filters.hospitalId) } : {}),
     ...(hospitalCounts ? { hospitalCounts } : {}),
+  };
+}
+
+function countCohorts(watch: RegistryWatch, hospitalId?: string): JourneyWatchCounts {
+  const women = [...watch.values()].filter((w) => !hospitalId || w.hospitalId === hospitalId);
+  const count = (cohort: keyof typeof WATCH_COHORTS) =>
+    women.filter((w) => WATCH_COHORTS[cohort](w)).length;
+  return {
+    pihDanger: count('pih_danger'),
+    pihWarn: count('pih_warn'),
+    pihRisk: count('pih_risk'),
+    pphRisk: count('pph_risk'),
   };
 }
 

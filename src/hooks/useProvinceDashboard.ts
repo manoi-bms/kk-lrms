@@ -64,6 +64,7 @@ export function useProvinceDashboard() {
     alerts: dash.alerts,
     trends: dash.trends,
     continuum,
+    watch: dash.watch,
     updatedAt: dash.updatedAt,
     isLoading: dash.isLoading,
     error: dash.error,
@@ -82,7 +83,8 @@ export function useProvinceDashboard() {
     dataStale: Boolean(dash.error && dash.updatedAt),
     onlineCount: hospitals.filter((h) => h.connectionStatus === ConnectionStatusEnum.ONLINE).length,
     reportingCount: reporting.length,
-    freshCount: reporting.filter((h) => classifySyncHealth(h.syncStatus, h.lastSyncAt) === 'ok').length,
+    freshCount: reporting.filter((h) => classifySyncHealth(h.syncStatus, h.lastSyncAt) === 'ok')
+      .length,
     ancFallback: continuum ? { hr3: continuum.anc.hr3, dueSoon: continuum.anc.dueSoon } : null,
   };
 }

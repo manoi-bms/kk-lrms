@@ -1,5 +1,5 @@
-// The labour roster: one row per woman, highest CPD score first. Used on `/`
-// and in the hospital dialog. The kiosk keeps its own table
+// The labour roster: one row per woman, a dangerous reading first, then the
+// highest CPD score. Used on `/` and in the hospital dialog. The kiosk keeps its own table
 // (KioskLaborTable).
 //
 // It shows only what hospitals actually record. A partograph or screening
@@ -15,6 +15,8 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { FlagChip } from '@/components/shared/FlagChip';
 import { ScoreSquare } from '@/components/shared/ScoreSquare';
 import { MaternalScreenCell } from '@/components/dashboard/MaternalScreenCell';
+import { ShockIndexText, WatchChips } from '@/components/shared/WatchChips';
+import { byUrgency, watchFindings } from '@/services/maternal-watch';
 import { formatDurationTh } from '@/lib/relative-time';
 import { maskName } from '@/lib/pii-mask';
 import { buildPatientId, cn } from '@/lib/utils';
@@ -55,10 +57,12 @@ function Signals({ patient }: { patient: HighRiskPatient }) {
   const screened = Boolean(
     patient.maternalScreenLocalTier || patient.maternalScreenEmergencyAcuity,
   );
-  if (!partograph && !screened) return null;
+  const watched = patient.watch !== undefined && watchFindings(patient.watch).length > 0;
+  if (!partograph && !screened && !watched) return null;
   const alerts = patient.partographAlertCount ?? 0;
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-2">
+      {patient.watch && <WatchChips watch={patient.watch} />}
       {partograph && (
         <FlagChip tone={severity === 'WARN' ? 'warn' : 'danger'}>
           พาร์โทกราฟเตือน{alerts > 0 ? ` ${alerts} ข้อ` : ''}
@@ -100,6 +104,7 @@ function RosterRow({ patient }: { patient: HighRiskPatient }) {
           {/* Neutral on purpose: "delivered" is not "safe", so it never borrows a risk colour. */}
           <div className="text-ink">{patient.deliveredAt ? 'คลอดแล้ว' : 'รอคลอด'}</div>
           {stay && <div className="font-normal text-ink-muted">รับไว้ {stay}</div>}
+          <ShockIndexText shock={patient.watch?.shock} />
         </div>
         <div className="col-start-2 min-w-0 text-label font-normal text-ink-muted @min-[680px]:col-start-auto">
           {patient.hospital}
@@ -151,7 +156,7 @@ export function LaborRoster({
   const [expanded, setExpanded] = useState(false);
 
   const listed = useMemo(() => {
-    const sorted = [...patients].sort((a, b) => b.cpdScore - a.cpdScore);
+    const sorted = [...patients].sort(byUrgency);
     return filter === 'ALL' ? sorted : sorted.filter((p) => p.riskLevel === filter);
   }, [patients, filter]);
 

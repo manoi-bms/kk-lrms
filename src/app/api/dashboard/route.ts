@@ -9,6 +9,7 @@ import {
 } from '@/services/dashboard';
 import { getAncBoardCounts } from '@/services/journey-list';
 import { getReferralOpsCounts } from '@/services/referral-list';
+import { getWatchOverview, type WatchOverview } from '@/services/watch-overview';
 import type { DashboardContinuum } from '@/types/api';
 import { requireSession } from '@/lib/session-guard';
 import { tryLogAccess } from '@/services/audit';
@@ -24,19 +25,21 @@ interface DashboardApiPayload {
   hospitals: Awaited<ReturnType<typeof getProvinceDashboard>>['hospitals'];
   summary: Awaited<ReturnType<typeof getProvinceDashboard>>['summary'];
   continuum: DashboardContinuum;
+  /** Null when it could not be worked out; the page then says so. */
+  watch: WatchOverview | null;
   updatedAt: string;
 }
 
-const DASHBOARD_CACHE_KEY = 'cache:dashboard:province';
+const DASHBOARD_CACHE_KEY = 'cache:dashboard:province:v2';
 // 30s to match the clients' SWR refreshInterval — the old 10s TTL expired 3x
 // per poll cycle for no freshness gain (2026-07-17 incident: ~35x recompute
 // stampede at every expiry).
 const DASHBOARD_CACHE_TTL_SECONDS = 30;
 // Last good payload, kept longer: served while a recompute is in flight
 // (stale-while-revalidate) so concurrent cache misses never stampede.
-const DASHBOARD_STALE_KEY = 'cache:dashboard:province:stale';
+const DASHBOARD_STALE_KEY = 'cache:dashboard:province:v2:stale';
 const DASHBOARD_STALE_TTL_SECONDS = 300;
-const DASHBOARD_LOCK_KEY = 'cache:dashboard:province:lock';
+const DASHBOARD_LOCK_KEY = 'cache:dashboard:province:v2:lock';
 const DASHBOARD_LOCK_TTL_SECONDS = 15;
 const DASHBOARD_CACHE_ENABLED = process.env.NODE_ENV !== 'test';
 // Audit sampling: polled read routes write at most one VIEW row per user per
@@ -51,13 +54,17 @@ async function sampleAudit(userKey: string, action: string): Promise<boolean> {
 async function computeDashboardPayload(
   db: Awaited<ReturnType<typeof getDatabase>>,
 ): Promise<DashboardApiPayload> {
-  const [result, stageKPIs, alerts, trends, ancCounts, referralOps] = await Promise.all([
+  const [result, stageKPIs, alerts, trends, ancCounts, referralOps, watch] = await Promise.all([
     getProvinceDashboard(db),
     getStageKPIs(db),
     getDashboardAlerts(db),
     getTrends(db),
     getAncBoardCounts(db),
     getReferralOpsCounts(db),
+    getWatchOverview(db).catch((error: unknown) => {
+      logger.error('watch_overview_failed', { error });
+      return null;
+    }),
   ]);
   const continuum: DashboardContinuum = {
     anc: {
@@ -67,7 +74,7 @@ async function computeDashboardPayload(
     },
     referrals: { today: referralOps.today, last7d: referralOps.last7d },
   };
-  return { ...result, stageKPIs, alerts, trends, continuum };
+  return { ...result, stageKPIs, alerts, trends, continuum, watch };
 }
 
 export async function GET() {

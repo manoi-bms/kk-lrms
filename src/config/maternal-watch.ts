@@ -3,6 +3,7 @@
 // of docs/superpowers/specs/2026-10-11-ui-redesign-owner-signoff.md); display
 // only, so nothing here may feed the ANC risk level, CPD or LINE alerts.
 // Design and sources: docs/superpowers/specs/2026-12-24-maternal-watch-design.md
+import type { StatusTone } from '@/config/status-tone';
 import { HOSPITAL_CONSOLE } from '@/config/hospital-network';
 
 export type WatchKey = 'shock' | 'pih' | 'pph' | 'meows';
@@ -13,10 +14,24 @@ export type WatchLevel = (typeof WATCH_LEVELS)[number];
 
 export const WATCH_NAME_TH: Record<WatchKey, string> = {
   shock: 'Shock index',
-  pih: 'ความดันโลหิตสูงในครรภ์ (PIH)',
-  pph: 'ตกเลือดหลังคลอด (PPH)',
-  meows: 'สัญญาณเตือนมารดา (MEOWS)',
+  pih: 'ความดันสูง PIH',
+  pph: 'ตกเลือด PPH',
+  meows: 'สัญญาณชีพ MEOWS',
 };
+
+export const WATCH_LEVEL_TONE: Record<WatchLevel, StatusTone> = {
+  danger: 'danger',
+  warn: 'warn',
+  risk_high: 'warn',
+  risk: 'neutral',
+  unknown: 'neutral',
+  // Never the green tone: these rules are not approved, and a score built from
+  // a few readings does not say that a woman is well.
+  clear: 'neutral',
+};
+
+/** Shown wherever these scores are, until sign-off item 11 is answered. */
+export const WATCH_PROVISIONAL_TH = 'เกณฑ์ชั่วคราว รอสูติแพทย์รับรอง ใช้ประกอบการประเมิน ไม่แทนการตรวจ';
 
 /** A reading older than this describes the past, so it is shown but not judged. */
 export const WATCH_READING_MAX_AGE_HOURS = 24;
@@ -150,3 +165,26 @@ export const MEOWS_BANDS: Record<MeowsKey, MeowsBand> = {
   spo2: { labelTh: 'SpO₂', redBelow: 95, yellow: [], optional: true },
 };
 export const MEOWS_YELLOWS_NEEDED = 2;
+
+/** What each row counts, built from the numbers above so it cannot drift. */
+export const WATCH_HINT_TH: Record<WatchKey, readonly string[]> = {
+  shock: [
+    'ชีพจรหารด้วยความดันตัวบนที่วัดพร้อมกัน ค่าล่าสุดของแต่ละราย',
+    `ตั้งแต่ ${SHOCK_INDEX.watch} เฝ้าระวัง ตั้งแต่ ${SHOCK_INDEX.urgent} ต้องดูทันที`,
+    'ค่าปกติหลังคลอดประมาณ 0.52 ถึง 0.89 ก่อนคลอดใช้เป็นสัญญาณให้วัดซ้ำ',
+  ],
+  pih: [
+    `ความดันตั้งแต่ ${PIH_BP.severe.sbp}/${PIH_BP.severe.dbp} หรือตั้งแต่ ${PIH_BP.high.sbp}/${PIH_BP.high.dbp} ร่วมกับโปรตีน +2 ขึ้นไป ต้องดูทันที`,
+    `ตั้งแต่ ${PIH_BP.high.sbp}/${PIH_BP.high.dbp} เฝ้าระวัง`,
+    'เสี่ยง: มีปัจจัยหลัก 1 ข้อ (เคยครรภ์เป็นพิษ เบาหวาน โรคไต เคยความดันสูง) หรือปัจจัยรอง 2 ข้อ (ครรภ์แรก อายุ 40 ปีขึ้นไป BMI 35 ขึ้นไป ครรภ์แฝด)',
+  ],
+  pph: [
+    `เสียเลือดตั้งแต่ ${PPH_BLOOD_LOSS_ML.severe.toLocaleString('en-US')} มล. ต้องดูทันที ตั้งแต่ ${PPH_BLOOD_LOSS_ML.high} มล. เฝ้าระวัง`,
+    `เสี่ยง: เคยผ่าตัดคลอด ครรภ์แฝด เคยคลอดเกิน ${PPH_MAX_BIRTHS} ครั้ง ก้อนในอุ้งเชิงกราน เลือดออกระหว่างตั้งครรภ์ Hct ต่ำกว่า ${PPH_ANAEMIA.hctPct}% หรือคลอดไม่ครบกำหนด`,
+    'ยังไม่ได้ตรวจ: รกเกาะต่ำ เคยตกเลือดหลังคลอด และเกล็ดเลือดต่ำ เพราะไม่มีข้อมูลส่งมา',
+  ],
+  meows: [
+    'ความดัน ชีพจร การหายใจ อุณหภูมิ และ SpO₂ ครั้งล่าสุด',
+    `ผิดปกติมาก 1 ค่า ต้องดูทันที ผิดปกติเล็กน้อย ${MEOWS_YELLOWS_NEEDED} ค่า เฝ้าระวัง`,
+  ],
+};

@@ -1,8 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'crypto';
 import type { DatabaseAdapter } from '@/db/adapter';
 import { ANC_CLASSIFYING_CANON } from '@/config/anc-classifying-canon';
 import { getWatchOverview, loadAncWatch, loadLaborWatch } from '@/services/watch-overview';
+import { getHighRiskPatients } from '@/services/dashboard';
+import { listJourneys } from '@/services/journey-list';
 import { createTestDb } from '../../helpers/testDb';
 
 const NOW = new Date('2026-12-24T09:00:00Z');
@@ -220,10 +222,95 @@ describe('getWatchOverview', () => {
     const j = await journey();
     await visit(j, 5, { bp_systolic: 170, bp_diastolic: 100 });
     const o = await getWatchOverview(db, NOW);
-    expect(o.labor.total).toBe(2);
+    expect(o.labor).toMatchObject({ total: 2, danger: 0, alerting: 1 });
     expect(o.labor.shock).toMatchObject({ warn: 1, unknown: 1, clear: 0 });
     expect(o.labor.pph).toMatchObject({ warn: 1, unknown: 1 });
     expect(o.anc.total).toBe(1);
     expect(o.anc.pih).toMatchObject({ danger: 1, unknown: 0 });
+  });
+});
+
+describe('the watch on the labour list and the pregnancy board', () => {
+  it('gives every woman on the labour list her watch', async () => {
+    const id = await patient({ an: 'AN-W' });
+    await vital(id, 0.5, { sbp: 80, dbp: 50, maternal_hr: 140 });
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    try {
+      const [woman] = await getHighRiskPatients(db);
+      expect(woman.an).toBe('AN-W');
+      expect(woman.watch?.shock).toMatchObject({ level: 'danger', value: 1.75 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('still lists the women when the watch cannot be worked out', async () => {
+    await patient({ an: 'AN-W' });
+    const broken: DatabaseAdapter = Object.create(db);
+    broken.query = (sql: string, params?: unknown[]) =>
+      sql.includes('pre_pregnancy_weight_kg')
+        ? Promise.reject(new Error('timeout'))
+        : db.query(sql, params);
+    const [woman] = await getHighRiskPatients(broken);
+    expect(woman.an).toBe('AN-W');
+    expect(woman.watch).toBeUndefined();
+  });
+
+  const listed = async (cohort: string, hospitalId?: string) => {
+    const r = await listJourneys(db, { stage: 'PREGNANCY', cohort, hospitalId }, NOW);
+    return { ids: r.journeys.map((j) => j.id), total: r.pagination.total, counts: r.watchCounts };
+  };
+
+  it('lists exactly the women each count is about', async () => {
+    const high = await journey();
+    await visit(high, 5, { bp_systolic: 170, bp_diastolic: 100 });
+    const raised = await journey();
+    await visit(raised, 5, { bp_systolic: 142, bp_diastolic: 88 });
+    const atRisk = await journey({ gravida: 1, age: 41 });
+    await visit(atRisk, 5, { bp_systolic: 110, bp_diastolic: 70 });
+    const bleeding = await journey();
+    await risk(bleeding, [ruleTh(3)]);
+
+    const alert = await listed('pih_danger');
+    expect(alert).toMatchObject({ ids: [high], total: 1 });
+    expect((await listed('pih_warn')).ids).toEqual([raised]);
+    expect((await listed('pih_risk')).ids).toEqual([atRisk]);
+    expect(alert.counts).toMatchObject({ pihDanger: 1, pihWarn: 1, pihRisk: 1 });
+    expect((await listed('pph_risk')).total).toBe(alert.counts?.pphRisk);
+  });
+
+  it('an empty cohort is an empty list, not everyone', async () => {
+    await journey();
+    expect(await listed('pih_danger')).toMatchObject({ ids: [], total: 0 });
+  });
+
+  it('counts follow the hospital filter', async () => {
+    const j = await journey();
+    await visit(j, 5, { bp_systolic: 170, bp_diastolic: 100 });
+    expect((await listed('pih_danger', CLOSED)).counts).toMatchObject({ pihDanger: 0 });
+    expect((await listed('pih_danger', HOSPITAL)).counts).toMatchObject({ pihDanger: 1 });
+  });
+
+  it('says why each woman on the board is there', async () => {
+    const j = await journey();
+    await visit(j, 5, { bp_systolic: 170, bp_diastolic: 100 });
+    const r = await listJourneys(db, { stage: 'PREGNANCY' }, NOW);
+    expect(r.journeys[0].watch?.pih).toMatchObject({
+      level: 'danger',
+      label: expect.stringContaining('170/100') as string,
+    });
+  });
+
+  it('opens the register without the watch, but not a list asked for by it', async () => {
+    await journey();
+    const broken: DatabaseAdapter = Object.create(db);
+    broken.query = (sql: string, params?: unknown[]) =>
+      sql.includes('highBpVisits') ? Promise.reject(new Error('timeout')) : db.query(sql, params);
+    const all = await listJourneys(broken, { stage: 'PREGNANCY' }, NOW);
+    expect(all.pagination.total).toBe(1);
+    expect(all.watchCounts).toBeUndefined();
+    await expect(
+      listJourneys(broken, { stage: 'PREGNANCY', cohort: 'pih_danger' }, NOW),
+    ).rejects.toThrow('timeout');
   });
 });

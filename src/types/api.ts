@@ -1,5 +1,7 @@
 // T013: API response types per contracts/api-routes.md
 
+import type { MaternalWatch } from '@/services/maternal-watch';
+import type { AncWatch } from '@/services/watch-overview';
 import type { ThalassemiaScreenTest } from '@/config/anc-lab-canon';
 import type { RiskLevel, ConnectionStatus, HospitalLevel, LaborStatus } from './domain';
 import type {
@@ -333,6 +335,9 @@ export interface HighRiskPatient {
   maternalScreenEmergencyAcuity: MaternalEmergencyAcuity | null;
   maternalScreenIsComplete: boolean | null;
   maternalScreenAssessedAt: string | null;
+  /** Shock index, PIH, PPH and MEOWS. Absent when it could not be worked out;
+   *  a woman with no readings has the level 'unknown', not a missing field. */
+  watch?: MaternalWatch;
 }
 
 export interface HighRiskPatientsResponse {
@@ -512,6 +517,20 @@ export interface JourneyListItem {
   hospitalName: string;
   hcode: string;
   registeredAt: string;
+  /** PIH and PPH risk at her last visit; only on the pregnancy board. */
+  watch?: AncWatch;
+}
+
+/** Women in the registry by blood pressure and bleeding risk. */
+export interface JourneyWatchCounts {
+  /** Severe pressure at the last visit, or high with protein in the urine. */
+  pihDanger: number;
+  /** High pressure at the last visit. */
+  pihWarn: number;
+  /** Pressure not high, but risk factors for PIH. */
+  pihRisk: number;
+  /** Risk factors for bleeding at birth. */
+  pphRisk: number;
 }
 
 /** DB-wide ANC risk-level breakdown for the journeys KPI strip. */
@@ -559,6 +578,7 @@ export interface JourneyListResponse {
   counts?: JourneyRiskCounts;
   /** Present on GET /api/journeys when stage=PREGNANCY; see AncOpsCounts. */
   opsCounts?: AncOpsCounts;
+  watchCounts?: JourneyWatchCounts;
   /** Hospitals in the gated set with counts — feeds the hospital filter. */
   hospitalCounts?: JourneyHospitalFacet[];
 }
