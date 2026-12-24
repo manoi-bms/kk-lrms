@@ -1717,9 +1717,7 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
                     </span>
                   ))}
                 </span>
-              ) : (
-                <span className="text-label text-ok-text">ไม่พบค่าผิดปกติ</span>
-              )
+              ) : null // no rule fired is not proof the labs are normal: say nothing
             }
           >
             {/* Iron contraindication banner — RTCOG: no iron in Hb H / β-thal */}
