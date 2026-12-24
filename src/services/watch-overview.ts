@@ -29,7 +29,7 @@ import {
   type WatchReading,
 } from '@/services/maternal-watch';
 import type { LaborRisk } from '@/types/api';
-import { loadVitalReadings } from '@/services/vital-readings';
+import { latestReadings, loadVitalReadings, type LatestReadings } from '@/services/vital-readings';
 
 /** What the antenatal record says about one pregnancy. */
 interface PregnancyHistory {
@@ -170,10 +170,29 @@ export async function tryLaborWatch(
   db: DatabaseAdapter,
   patientIds: readonly string[],
 ): Promise<Map<string, MaternalWatch>> {
+  return orNobody('labor_watch_failed', patientIds, () => loadLaborWatch(db, patientIds));
+}
+
+/** Her newest pressure, pulses and cervix, on the same terms as tryLaborWatch. */
+export async function tryLatestReadings(
+  db: DatabaseAdapter,
+  patientIds: readonly string[],
+): Promise<Map<string, LatestReadings>> {
+  return orNobody('latest_readings_failed', patientIds, async () => {
+    const readings = await loadVitalReadings(db, patientIds);
+    return new Map(patientIds.map((id) => [id, latestReadings(readings.get(id) ?? [])]));
+  });
+}
+
+async function orNobody<T>(
+  event: string,
+  patientIds: readonly string[],
+  load: () => Promise<Map<string, T>>,
+): Promise<Map<string, T>> {
   try {
-    return await loadLaborWatch(db, patientIds);
+    return await load();
   } catch (error) {
-    logger.error('labor_watch_failed', { error, women: patientIds.length });
+    logger.error(event, { error, women: patientIds.length });
     return new Map();
   }
 }

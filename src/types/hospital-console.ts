@@ -1,5 +1,6 @@
 // Response shapes of the three feeds behind /hospitals/[hcode].
 import type { MaternalWatch } from '@/services/maternal-watch';
+import type { LatestReadings } from '@/services/vital-readings';
 
 export interface ConsoleLaborPatient {
   id: string;
@@ -14,13 +15,8 @@ export interface ConsoleLaborPatient {
   labor_status: string;
   cpd_score: number | null;
   cpd_risk_level: string | null;
-  latest_vitals?: {
-    maternal_hr: number | null;
-    fetal_hr: string | null;
-    sbp: number | null;
-    dbp: number | null;
-  } | null;
-  latest_cervix_cm?: number | null;
+  /** Absent when the readings could not be loaded; the page then says so. */
+  latest?: LatestReadings;
   /** NULL until the first partograph observation syncs (then 0+). */
   partograph_alert_count?: number | null;
   watch?: MaternalWatch;

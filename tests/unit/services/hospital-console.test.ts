@@ -10,7 +10,7 @@ import {
   laborSignals,
   sortByUrgency,
 } from '@/services/hospital-console';
-import { makeWatch } from '../../helpers/dashboard-fixtures';
+import { makeLatest, makeWatch } from '../../helpers/dashboard-fixtures';
 import type { ConsoleLaborPatient } from '@/types/hospital-console';
 import type { JourneyListItem } from '@/types/api';
 
@@ -31,14 +31,16 @@ function woman(over: Partial<ConsoleLaborPatient> = {}): ConsoleLaborPatient {
     labor_status: 'ACTIVE',
     cpd_score: 2,
     cpd_risk_level: 'LOW',
-    latest_vitals: { maternal_hr: 80, fetal_hr: '140', sbp: 120, dbp: 80 },
-    latest_cervix_cm: 5,
+    latest: makeLatest(
+      { sbp: 120, dbp: 80, maternalHr: 80, fetalHr: '140', cervixCm: 5 },
+      hoursAgo(1),
+    ),
     partograph_alert_count: 0,
     ...over,
   };
 }
 const vitals = (sbp: number | null, dbp: number | null, fetal_hr: string | null = '140') => ({
-  latest_vitals: { maternal_hr: 80, fetal_hr, sbp, dbp },
+  latest: makeLatest({ sbp, dbp, maternalHr: 80, fetalHr: fetal_hr }, hoursAgo(1)),
 });
 const labels = (over: Partial<ConsoleLaborPatient>) =>
   laborSignals(woman(over), NOW).map((s) => `${s.tone}:${s.label}`);
@@ -61,6 +63,11 @@ describe('laborSignals', () => {
     expect(labels(vitals(120, 80, '172'))).toEqual(['danger:หัวใจทารกเร็ว 172']);
     expect(labels(vitals(120, 80, '104'))).toEqual(['danger:หัวใจทารกช้า 104']);
     expect(labels(vitals(120, 80, 'ฟังไม่ได้'))).toEqual([]);
+  });
+
+  it('raises no alarm from a reading more than a day old', () => {
+    const old = makeLatest({ sbp: 170, dbp: 112, fetalHr: '180' }, hoursAgo(30));
+    expect(labels({ latest: old })).toEqual([]);
   });
 
   it('flags a high CPD score even when the stored level lags behind', () => {

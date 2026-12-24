@@ -49,6 +49,28 @@ Each says what is shipped today and what to decide.
    Vital signs older than 1 hour are now amber, and only while the woman is in
    labour (was amber from 15 minutes and red from 1 hour). — Confirm.
 
+11. **Maternal watch (added 2026-12-24): PIH, PPH, shock index, MEOWS.** On
+    screen it says "เกณฑ์ชั่วคราว รอสูติแพทย์รับรอง ใช้ประกอบการประเมิน
+    ไม่แทนการตรวจ". It does not change the ANC risk level, CPD or LINE alerts.
+    Rules and sources: `2026-12-24-maternal-watch-design.md`. The Thai (RTCOG)
+    PIH and PPH guidelines could not be found online, so please check against
+    them. — Approve or correct each:
+    - Shock index: 0.9 amber, 1.4 red.
+    - PIH: 140/90 amber; 160/110, or 140/90 with protein 2+ or more, red.
+    - PIH risk: one of previous pre-eclampsia, diabetes, kidney disease or
+      earlier high pressure; or two of first pregnancy, age 40 or more, BMI 35
+      or more, twins. The hospital list does not separate gestational
+      diabetes, so all diabetes counts. — Keep?
+    - PPH: 500 ml amber, 1,000 ml red.
+    - PPH risk: previous caesarean or uterine surgery, twins, more than 4
+      births, pelvic mass, bleeding in pregnancy, Hct below 30%, birth before
+      37 or after 41 weeks. One is medium risk, two or more high.
+    - MEOWS: one red or two yellow values (bands in
+      `src/config/maternal-watch.ts`).
+    - A reading older than 24 hours is shown but not judged.
+    - Urine protein written in a way the system cannot read is now "unknown",
+      and "trace" is not abnormal.
+
 ## Privacy / PDPA (data protection owner)
 
 7. **About page** previously claimed patient names are never shown. New text

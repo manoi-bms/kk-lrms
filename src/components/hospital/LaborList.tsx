@@ -58,6 +58,7 @@ export function LaborList({
     <ul className="-mx-5 -mb-5 divide-y divide-border overflow-hidden rounded-b-2xl border-t border-border">
       {patients.map((p) => {
         const stay = formatDurationTh(p.admit_date);
+        const cervix = p.latest?.cervixCm;
         // The square already shows a high score in red.
         const signals = laborSignals(p).filter((s) => s.key !== 'cpd');
         return (
@@ -75,12 +76,12 @@ export function LaborList({
                 <LaborSignals signals={signals} />
               </div>
               <div className="col-start-2 flex flex-wrap items-baseline gap-x-4 text-label @min-[560px]:col-start-auto @min-[560px]:block">
-                {p.latest_cervix_cm != null ? (
+                {cervix ? (
                   <div>
                     <span className="font-normal text-ink-muted">ปากมดลูก</span>{' '}
-                    <span className="text-ink tabular-nums">{p.latest_cervix_cm} ซม.</span>
+                    <span className="text-ink tabular-nums">{cervix.value} ซม.</span>
                     <ScaleTrack
-                      value={p.latest_cervix_cm}
+                      value={cervix.value}
                       max={10}
                       marks={[HOSPITAL_CONSOLE.nearSecondStageCervixCm]}
                       fillClass="bg-brand"

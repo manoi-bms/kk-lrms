@@ -6,7 +6,7 @@ import { FactGrid, type Fact } from '@/components/shared/FactGrid';
 import { ANC_OPS } from '@/config/anc-ops';
 import { CPD_MAX_SCORE, RISK_LEVELS } from '@/config/risk-levels';
 import { maskName } from '@/lib/pii-mask';
-import { formatDurationTh } from '@/lib/relative-time';
+import { formatDurationTh, formatRelativeAge } from '@/lib/relative-time';
 import { buildPatientId } from '@/lib/utils';
 import {
   bpTone,
@@ -18,24 +18,39 @@ import {
 } from '@/services/hospital-console';
 import type { ConsoleLaborPatient } from '@/types/hospital-console';
 
+/** What is wrong with it, then how old it is. */
+function timed(r: { at: string | null } | null | undefined, verdict = ''): string | undefined {
+  if (!r?.at) return undefined;
+  return `${verdict} ${formatRelativeAge(r.at)}ก่อน`.trim();
+}
+
 function latestReadings(p: ConsoleLaborPatient): Fact[] {
-  const v = p.latest_vitals;
-  const bp = bpTone(v?.sbp, v?.dbp);
-  const fhr = readFetalHeart(v?.fetal_hr);
+  const pressure = p.latest?.bp;
+  const pulse = p.latest?.maternalHr;
+  const heart = p.latest?.fetalHr;
+  const shock = p.watch?.shock;
+  const bp = bpTone(pressure?.value.sbp, pressure?.value.dbp);
+  const fhr = readFetalHeart(heart?.value);
   const level = laborRiskLevel(p);
   return [
     {
       label: 'ความดัน',
-      value: v?.sbp != null && v?.dbp != null ? `${v.sbp}/${v.dbp}` : null,
+      value: pressure ? `${pressure.value.sbp}/${pressure.value.dbp}` : null,
       tone: bp ?? undefined,
-      note: bp === 'danger' ? 'สูงมาก' : bp === 'warn' ? 'สูง' : undefined,
+      note: timed(pressure, bp === 'danger' ? 'สูงมาก' : bp === 'warn' ? 'สูง' : ''),
     },
-    { label: 'ชีพจรมารดา', value: v?.maternal_hr ?? null },
+    { label: 'ชีพจรมารดา', value: pulse?.value ?? null, note: timed(pulse) },
+    {
+      label: 'Shock index',
+      value: shock?.value?.toFixed(2) ?? null,
+      tone: shock?.level === 'danger' || shock?.level === 'warn' ? shock.level : undefined,
+      note: timed(shock),
+    },
     {
       label: 'หัวใจทารก',
-      value: fhr?.bpm ?? v?.fetal_hr ?? null,
+      value: fhr?.bpm ?? heart?.value ?? null,
       tone: fhr?.off ? 'danger' : undefined,
-      note: fhr?.off === 'fast' ? 'เร็ว' : fhr?.off === 'slow' ? 'ช้า' : undefined,
+      note: timed(heart, fhr?.off === 'fast' ? 'เร็ว' : fhr?.off === 'slow' ? 'ช้า' : ''),
     },
     {
       label: 'คะแนน CPD',
@@ -49,7 +64,12 @@ function latestReadings(p: ConsoleLaborPatient): Fact[] {
 
 function progress(p: ConsoleLaborPatient): Fact[] {
   return [
-    { label: 'ปากมดลูก', value: p.latest_cervix_cm ?? null, unit: 'ซม.' },
+    {
+      label: 'ปากมดลูก',
+      value: p.latest?.cervixCm?.value ?? null,
+      unit: 'ซม.',
+      note: timed(p.latest?.cervixCm),
+    },
     { label: 'อายุครรภ์', value: p.ga_weeks, unit: 'สัปดาห์' },
     {
       label: 'ฝากครรภ์',

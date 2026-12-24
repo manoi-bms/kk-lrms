@@ -123,6 +123,14 @@ describe('pihWatch', () => {
     expect(w.at).toBe(ago(4));
   });
 
+  it('says when the newest pressure was taken once nothing is raised', () => {
+    const readings = [
+      reading({ at: ago(6), sbp: 128, dbp: 84 }),
+      reading({ at: ago(1), sbp: 112, dbp: 70 }),
+    ];
+    expect(pihWatch(input({ readings }), NOW)).toMatchObject({ level: 'clear', at: ago(1) });
+  });
+
   it('is at risk with one high or two moderate factors, and names them', () => {
     const one = pihWatch(input({ factors: ['prev_preeclampsia'] }), NOW);
     expect(one.level).toBe('risk');

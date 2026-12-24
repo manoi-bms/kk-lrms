@@ -12,6 +12,7 @@ import { VitalsCard } from '@/components/patient/detail/VitalsCard';
 import { CpdFactorsCard } from '@/components/patient/detail/CpdFactorsCard';
 import { PatientHeader } from '@/components/patient/PatientHeader';
 import { StickyPatientHeader } from '@/components/patient/StickyPatientHeader';
+import { makeLatest } from '../../../helpers/dashboard-fixtures';
 import HospitalConsolePage from '@/app/(provincial)/hospitals/[hcode]/page';
 
 vi.mock('next/navigation', () => ({
@@ -221,8 +222,10 @@ describe('P0-7 UI: HospitalConsolePage CPD score format and CPD↑ chip', () => 
               labor_status: 'ACTIVE',
               cpd_score: 11.5,
               cpd_risk_level: 'HIGH',
-              latest_vitals: { maternal_hr: 88, fetal_hr: '140', sbp: 120, dbp: 80 },
-              latest_cervix_cm: 5,
+              latest: makeLatest(
+                { sbp: 120, dbp: 80, maternalHr: 88, fetalHr: '140', cervixCm: 5 },
+                NOW,
+              ),
               partograph_alert_count: 0,
             },
           ],

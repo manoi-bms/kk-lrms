@@ -269,14 +269,15 @@ describe('the watch on the labour list and the pregnancy board', () => {
     const atRisk = await journey({ gravida: 1, age: 41 });
     await visit(atRisk, 5, { bp_systolic: 110, bp_diastolic: 70 });
     const bleeding = await journey();
-    await risk(bleeding, [ruleTh(3)]);
+    await risk(bleeding, [ruleTh(6)]);
 
     const alert = await listed('pih_danger');
     expect(alert).toMatchObject({ ids: [high], total: 1 });
     expect((await listed('pih_warn')).ids).toEqual([raised]);
     expect((await listed('pih_risk')).ids).toEqual([atRisk]);
     expect(alert.counts).toMatchObject({ pihDanger: 1, pihWarn: 1, pihRisk: 1 });
-    expect((await listed('pph_risk')).total).toBe(alert.counts?.pphRisk);
+    expect(await listed('pph_risk')).toMatchObject({ ids: [bleeding], total: 1 });
+    expect(alert.counts?.pphRisk).toBe(1);
   });
 
   it('an empty cohort is an empty list, not everyone', async () => {

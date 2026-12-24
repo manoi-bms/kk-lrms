@@ -5,6 +5,7 @@ import { randomUUID } from 'crypto';
 import { SeedOrchestrator } from '@/db/seeds/index';
 import type { DatabaseAdapter } from '@/db/adapter';
 import type { MaternalWatch } from '@/services/maternal-watch';
+import type { ConsoleLaborPatient } from '@/types/hospital-console';
 import { testSessionUser } from '../helpers/session';
 import { createTestDb } from '../helpers/testDb';
 
@@ -90,6 +91,23 @@ describe('the maternal watch over the API', () => {
     };
     const byAn = Object.fromEntries(patients.map((p) => [p.an, p.watch.shock.level]));
     expect(byAn).toEqual({ 'AN-SHOCK': 'danger', 'AN-NONE': 'unknown' });
+  });
+
+  it('brings her newest readings to the hospital list, each with its time', async () => {
+    const res = await getHospitalPatients(request(), { params: Promise.resolve({ hcode: HCODE }) });
+    const { patients } = (await res.json()) as { patients: ConsoleLaborPatient[] };
+    const latest = Object.fromEntries(patients.map((p) => [p.an, p.latest]));
+    expect(latest['AN-SHOCK']).toMatchObject({
+      bp: { value: { sbp: 84, dbp: 50 }, at: expect.stringMatching(/Z$/) },
+      maternalHr: { value: 126 },
+      cervixCm: null,
+    });
+    expect(latest['AN-NONE']).toEqual({
+      bp: null,
+      maternalHr: null,
+      fetalHr: null,
+      cervixCm: null,
+    });
   });
 
   it('gives the ward board risk by AN and nothing that names her', async () => {

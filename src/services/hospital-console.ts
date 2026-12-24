@@ -1,7 +1,11 @@
 // Rules behind /hospitals/[hcode]: what each woman's row should say, who comes
 // first, and what the figures count. Pure and client-safe.
 import { HOSPITAL_CONSOLE, needsPartographNudge, STALE_ADMISSION } from '@/config/hospital-network';
-import type { WatchKey, WatchLevel } from '@/config/maternal-watch';
+import {
+  WATCH_READING_MAX_AGE_HOURS,
+  type WatchKey,
+  type WatchLevel,
+} from '@/config/maternal-watch';
 import { isHighRisk } from '@/config/risk-levels';
 import { bangkokDaysUntil } from '@/lib/bangkok-time';
 import { watchFindings } from '@/services/maternal-watch';
@@ -73,17 +77,20 @@ const SIGNAL_TONE: Partial<Record<WatchLevel, SignalTone>> = { danger: 'danger',
 
 export function laborSignals(p: ConsoleLaborPatient, now: Date = new Date()): LaborSignal[] {
   const out: LaborSignal[] = [];
-  const v = p.latest_vitals;
+  // Yesterday's reading is history: shown with its time, but no alarm.
+  const recent = <T>(r: { value: T; at: string } | null | undefined): T | null =>
+    r && now.getTime() - Date.parse(r.at) <= WATCH_READING_MAX_AGE_HOURS * HOUR ? r.value : null;
+  const pressure = recent(p.latest?.bp);
   for (const { key, item } of watchFindings(p.watch ?? {})) {
     out.push({ key, tone: SIGNAL_TONE[item.level] ?? 'note', label: item.label });
   }
-  const bp = bpTone(v?.sbp, v?.dbp);
+  const bp = bpTone(pressure?.sbp, pressure?.dbp);
   // The watch already names a high pressure, with the worst reading of the day.
   if (bp && !out.some((s) => s.key === 'pih' && s.tone !== 'note')) {
     const words = bp === 'danger' ? 'ความดันสูงมาก' : 'ความดันสูง';
-    out.push({ key: 'bp', tone: bp, label: `${words} ${v?.sbp}/${v?.dbp}` });
+    out.push({ key: 'bp', tone: bp, label: `${words} ${pressure?.sbp}/${pressure?.dbp}` });
   }
-  const fhr = readFetalHeart(v?.fetal_hr);
+  const fhr = readFetalHeart(recent(p.latest?.fetalHr));
   if (fhr?.off) {
     const words = fhr.off === 'fast' ? 'หัวใจทารกเร็ว' : 'หัวใจทารกช้า';
     out.push({ key: 'fhr', tone: 'danger', label: `${words} ${fhr.bpm}` });
@@ -140,7 +147,7 @@ export function laborRiskCounts(patients: readonly ConsoleLaborPatient[]) {
 export function isNearSecondStage(p: ConsoleLaborPatient): boolean {
   return (
     p.labor_status === 'ACTIVE' &&
-    (p.latest_cervix_cm ?? 0) >= HOSPITAL_CONSOLE.nearSecondStageCervixCm
+    (p.latest?.cervixCm?.value ?? 0) >= HOSPITAL_CONSOLE.nearSecondStageCervixCm
   );
 }
 

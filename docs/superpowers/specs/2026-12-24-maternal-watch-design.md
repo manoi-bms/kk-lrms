@@ -18,6 +18,35 @@ of `2026-10-11-ui-redesign-owner-signoff.md`).
 | Urine protein | Hospitals write `+1` and `ปกติ`; the parser only knew `1+` and `negative`. |
 | Complication codes | Not used. `labour_complication_id` 9 means retained placenta at one hospital and haemorrhage at another, and one site has the same code on 701 records. |
 
+| Clock times | Hospitals send Thai clock time without a zone; it was stored as UTC, 7 hours late. A "last 24 hours" rule cannot work on that. New rows are right from `0bec879`; stored rows are not corrected. |
+| Hospital page | "Latest readings" and the pressure and fetal heart alarms read two fields no route ever sent, so they were always empty. |
+
+## Where the readings come from
+
+- `src/lib/labor-vitals-pull.ts` reads `ipd_nurse_note` and the `labor.placenta_*`
+  fields for the admission numbers (AN) already on the board, two queries per
+  sync. A failed or partial answer never removes stored readings.
+- `src/services/vital-readings.ts` joins nurse notes, delivery, partograph and
+  admission into one series per woman. Every screen reads from it.
+- `src/services/watch-overview.ts` evaluates the rules and counts them. The
+  ward board computes the shock index, PIH and MEOWS from its own live bed
+  feed (pulse and pressure come from one nurse-note row) and joins the risk
+  factors by AN.
+- **Blood loss of 0 is "not measured"**: the note form stores 0 when nobody
+  typed anything (62,296 notes at one hospital).
+- **Pregnancies are judged at the last visit** with a pressure, whatever its
+  age; the registry already leaves out women not seen for 60 days.
+
+## Where it is shown
+
+| Screen | What |
+| --- | --- |
+| Dashboard | Counts per condition for labour and pregnancy; reasons on each labour row; headline goes red only for a dangerous reading or high CPD |
+| Pregnancy board | Four counts, each opening exactly the women it counts; reason on the row |
+| Patient page | A card with all four, the values behind them and what is missing; charts |
+| Hospital page | Reasons on the row, shock index and the age of every reading |
+| Ward board | Shock index under the pulse; chips for the rest |
+
 ## Rules
 
 Every rule is in `src/config/maternal-watch.ts` with its source.

@@ -12,7 +12,7 @@
 // deactivated (FK cascade is non-trivial across 9 tables, and a re-enable
 // must be lossless), so the dashboard layer is the right place to honor the
 // flag — one subquery, applied everywhere.
-import { tryLaborWatch } from '@/services/watch-overview';
+import { tryLaborWatch, tryLatestReadings } from '@/services/watch-overview';
 import type { DatabaseAdapter } from '@/db/adapter';
 import { PARTOGRAPH_QUALITY } from '@/config/hospital-network';
 import { bangkokDaysUntil, bangkokStartOfMonth, bangkokStartOfToday } from '@/lib/bangkok-time';
@@ -630,10 +630,8 @@ export async function getHospitalPatientList(
     [...params, perPage, offset],
   );
 
-  const watches = await tryLaborWatch(
-    db,
-    rows.map((r) => String(r.id)),
-  );
+  const ids = rows.map((r) => String(r.id));
+  const [watches, latest] = await Promise.all([tryLaborWatch(db, ids), tryLatestReadings(db, ids)]);
 
   // Flag read once per request (GC-W3), not per row.
   const maternalScreenUiEnabled = isMaternalScreenUiEnabled();
@@ -670,6 +668,7 @@ export async function getHospitalPatientList(
       partographSeverity: (r.partograph_severity as CdssSeverity | null) ?? null,
       partographAlertCount: r.partograph_alert_count ?? null,
       watch: watches.get(String(r.id)),
+      latest: latest.get(String(r.id)),
       ...projected,
     };
   });

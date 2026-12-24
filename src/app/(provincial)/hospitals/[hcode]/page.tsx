@@ -309,6 +309,12 @@ export default function HospitalConsolePage({ params }: { params: Promise<{ hcod
             description={labor.length > 0 ? 'รายที่มีสัญญาณเตือนขึ้นก่อน แล้วเรียงตามคะแนน CPD' : undefined}
             actions={<Truncated shown={labor.length} total={laborTotal ?? 0} />}
           >
+            {labor.some((p) => !p.watch || !p.latest) && (
+              <p role="status" className="mb-4 text-label text-warn-text">
+                ยังโหลดสัญญาณชีพของบางรายไม่ได้ แถวที่ไม่มีป้ายเตือนไม่ได้แปลว่าปกติ ให้ดูที่หน้าผู้คลอด ระบบจะลองใหม่ภายใน
+                30 วินาที
+              </p>
+            )}
             {labor.length === 0 ? (
               <EmptyState
                 illustration="ward"

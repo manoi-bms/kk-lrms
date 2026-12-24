@@ -210,6 +210,20 @@ describe('patientAttention — the line under the name', () => {
         'MEOWS แดง อัตราการหายใจ 32',
       ]);
     });
+
+    it('does not repeat in MEOWS the pulse and pressure already named', () => {
+      const base = makeWatch();
+      const watch = makeWatch({
+        shock: { ...base.shock, level: 'danger', label: 'Shock index 1.52', value: 1.52 },
+        meows: {
+          ...base.meows,
+          level: 'danger',
+          label: 'MEOWS แดง',
+          reasons: ['ความดันตัวบน 84', 'ชีพจร 128', 'อัตราหายใจ 26'],
+        },
+      });
+      expect(at(ordinary, { watch }).attention).toEqual(['Shock index 1.52', 'MEOWS แดง']);
+    });
   });
 });
 

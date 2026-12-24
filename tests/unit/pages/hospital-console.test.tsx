@@ -9,6 +9,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { Suspense } from 'react';
 import { SWRConfig } from 'swr';
 import { HOSPITAL_CONSOLE } from '@/config/hospital-network';
+import { makeLatest } from '../../helpers/dashboard-fixtures';
 import HospitalConsolePage from '@/app/(provincial)/hospitals/[hcode]/page';
 
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
@@ -46,8 +47,10 @@ function labor() {
         labor_status: 'ACTIVE',
         cpd_score: 11,
         cpd_risk_level: 'HIGH',
-        latest_vitals: { maternal_hr: 90, fetal_hr: '150', sbp: 165, dbp: 100 },
-        latest_cervix_cm: 9,
+        latest: makeLatest(
+          { sbp: 165, dbp: 100, maternalHr: 90, fetalHr: '150', cervixCm: 9 },
+          ago(20 * 60_000),
+        ),
         partograph_alert_count: 1,
       },
       {
@@ -63,8 +66,7 @@ function labor() {
         labor_status: 'ACTIVE',
         cpd_score: 3,
         cpd_risk_level: 'LOW',
-        latest_vitals: null,
-        latest_cervix_cm: 4,
+        latest: makeLatest({ cervixCm: 4 }, ago(20 * 60_000)),
         partograph_alert_count: 1,
       },
     ],
@@ -127,7 +129,9 @@ function incoming() {
   };
 }
 
-async function renderConsole(opts: { laborFails?: boolean; journeyDetail?: unknown; labor?: unknown; anc?: unknown } = {}) {
+async function renderConsole(
+  opts: { laborFails?: boolean; journeyDetail?: unknown; labor?: unknown; anc?: unknown } = {},
+) {
   const fetcher = vi.fn(async (url: string) => {
     if (url.includes('/patients?')) {
       if (opts.laborFails) throw new Error('labor feed down');
@@ -187,6 +191,22 @@ describe('HospitalConsolePage — characterization', () => {
     const h1 = await screen.findByRole('heading', { level: 1 });
     expect(h1).toHaveTextContent('รพ.ขอนแก่น ผู้คลอด 42 ราย มีสัญญาณเตือน 1 ราย');
     expect(h1.querySelector('[data-tone]')).toHaveAttribute('data-tone', 'urgent');
+  });
+
+  it('shows each reading with its age, and says when readings are missing', async () => {
+    await renderConsole();
+    const row = await screen.findByRole('link', { name: /สายฝน/ });
+    fireEvent.mouseEnter(row);
+    const fact = (label: string) =>
+      screen
+        .getAllByText(label)
+        .map((e) => e.closest('[data-fact]'))
+        .find(Boolean);
+    expect(fact('ความดัน')).toHaveTextContent('165/100');
+    expect(fact('ความดัน')).toHaveTextContent('สูงมาก 20 นาทีก่อน');
+    expect(fact('ปากมดลูก')).toHaveTextContent('20 นาทีก่อน');
+    // The fixture carries no maternal watch, as when it failed to load.
+    expect(screen.getByText(/ไม่ได้แปลว่าปกติ/)).toBeInTheDocument();
   });
 
   it('hovering or focusing a row previews it without moving the page', async () => {
@@ -257,9 +277,7 @@ describe('HospitalConsolePage — sub-project 4 chrome', () => {
       'aria-pressed',
       'true',
     );
-    expect(screen.getByRole('region', { name: 'รายชื่อผู้คลอด' })).toHaveTextContent(
-      'สัญญาณเตือนขึ้นก่อน',
-    );
+    expect(screen.getByRole('region', { name: 'รายชื่อผู้คลอด' })).toHaveTextContent('สัญญาณเตือนขึ้นก่อน');
     for (const en of [
       'MISSION CONSOLE',
       'PROVINCIAL REGISTRY',
@@ -406,7 +424,14 @@ describe('HospitalConsolePage: partograph charting', () => {
     laborRecent: 5,
     withPartograph: 2,
     admissions: [
-      { an: 'AN7', name: 'นาง ก ข', admitDate: ago(3 * D), laborStatus: 'ACTIVE', observationCount: 0, lastObservedAt: null },
+      {
+        an: 'AN7',
+        name: 'นาง ก ข',
+        admitDate: ago(3 * D),
+        laborStatus: 'ACTIVE',
+        observationCount: 0,
+        lastObservedAt: null,
+      },
     ],
   };
 
@@ -429,12 +454,20 @@ describe('HospitalConsolePage: partograph charting', () => {
 describe('HospitalConsolePage: a long register', () => {
   it('shows the first rows and says how many there are', async () => {
     const many = anc();
-    many.journeys = Array.from({ length: 60 }, (_, i) => ({ ...many.journeys[1], id: `m${i}`, hn: `M${i}` }));
+    many.journeys = Array.from({ length: 60 }, (_, i) => ({
+      ...many.journeys[1],
+      id: `m${i}`,
+      hn: `M${i}`,
+    }));
     await renderConsole({ anc: many });
     fireEvent.click(await screen.findByRole('button', { name: /^ทะเบียนฝากครรภ์/ }));
     const list = await screen.findByRole('region', { name: 'รายชื่อหญิงตั้งครรภ์' });
     expect(within(list).getAllByRole('link')).toHaveLength(40);
-    expect(within(list).getByText(/ไตรมาสที่ 2/).closest('div')).toHaveTextContent('60 ราย');
+    expect(
+      within(list)
+        .getByText(/ไตรมาสที่ 2/)
+        .closest('div'),
+    ).toHaveTextContent('60 ราย');
     fireEvent.click(within(list).getByRole('button', { name: 'แสดงอีก 20 ราย' }));
     expect(within(list).getAllByRole('link')).toHaveLength(60);
   });

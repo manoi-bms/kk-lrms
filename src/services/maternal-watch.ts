@@ -189,19 +189,17 @@ export function pihWatch(input: WatchInput, now: Date = new Date()): WatchItem {
     });
   }
   // Half a pressure can raise an alarm above, but it cannot clear her.
-  const measured = recent.some((r) => r.sbp !== null && r.dbp !== null);
-  const missing = measured ? [] : ['ความดันโลหิต'];
+  const newest = recent.find((r) => r.sbp !== null && r.dbp !== null);
+  const missing = newest ? [] : ['ความดันโลหิต'];
   if (met.length > 0) {
     return item('risk', {
       label: 'เสี่ยงความดันสูง',
       reasons: factorWords,
       missing,
-      at: worst?.at ?? null,
+      at: newest?.at ?? null,
     });
   }
-  return worst && measured
-    ? item('clear', { reasons: proteinWords, at: worst.at })
-    : unknown(...missing);
+  return newest ? item('clear', { reasons: proteinWords, at: newest.at }) : unknown(...missing);
 }
 
 // ---------------------------------------------------------------------- PPH

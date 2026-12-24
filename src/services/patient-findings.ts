@@ -11,7 +11,7 @@ import {
 } from '@/config/obstetric-display';
 import type { AttentionTone } from '@/config/page-headlines';
 import { CPD_FACTOR_MAX_SCORES, CPD_FACTOR_WEIGHTS, isHighRisk } from '@/config/risk-levels';
-import type { WatchLevel } from '@/config/maternal-watch';
+import { MEOWS_BANDS, type WatchLevel } from '@/config/maternal-watch';
 import { watchFindings, type MaternalWatch } from '@/services/maternal-watch';
 import type { PatientDetailResponse, VitalSignEntry } from '@/types/api';
 
@@ -220,11 +220,25 @@ function watchWords(
   const named = readings.flatMap((r) =>
     r.status === LEVEL_STATUS[level] && r.words ? [r.words] : [],
   );
+  const at = (key: VitalReading['key']) =>
+    readings.some((r) => r.key === key && r.status === LEVEL_STATUS[level]);
+  const ratio = watch?.shock.level === level;
+  const told = [
+    ...(ratio || at('maternalHr') ? [MEOWS_BANDS.pulse.labelTh] : []),
+    ...(ratio || at('bp') ? [MEOWS_BANDS.sbp.labelTh] : []),
+    ...(at('bp') ? [MEOWS_BANDS.dbp.labelTh] : []),
+  ];
   return watchFindings(watch ?? {})
     .filter(({ item }) => item.level === level)
     .flatMap(({ key, item }) => {
       if (key === 'shock') return [item.label];
-      if (key === 'meows') return [[item.label, ...item.reasons].join(' ')];
+      if (key === 'meows') {
+        // The card below lists every sign; here, only a cause not yet named.
+        const worst = item.reasons
+          .slice(0, 1)
+          .filter((r) => !told.some((sign) => r.startsWith(sign)));
+        return [[item.label, ...worst].join(' ')];
+      }
       if (key === 'pph') return named.some((w) => w.includes('เลือดออก')) ? [] : [item.label];
       return named.includes(item.label) ? [] : [[item.label, ...item.reasons].join(' ')];
     });

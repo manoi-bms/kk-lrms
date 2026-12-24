@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'crypto';
 import type { DatabaseAdapter } from '@/db/adapter';
 import { parseLaborVitals, persistLaborVitals } from '@/services/sync/vitals';
-import { loadVitalReadings } from '@/services/vital-readings';
+import { latestReadings, loadVitalReadings, type VitalReading } from '@/services/vital-readings';
 import { createTestDb } from '../../helpers/testDb';
 
 const HOSPITAL = '11111111-1111-4111-8111-111111111111';
@@ -174,14 +174,15 @@ describe('loadVitalReadings', () => {
       bp_systolic_admit: 120,
       bp_diastolic_admit: 80,
       pulse_admit: 84,
+      cervical_open_cm_admit: 2,
     });
     await push([reading()]);
     await db.execute(
       `INSERT INTO cached_partograph_observations
          (id, patient_id, hospital_id, source_system, source_pk, observe_datetime,
-          pulse, bp_systolic, bp_diastolic, fetal_heart_rate, urine_protein,
+          pulse, bp_systolic, bp_diastolic, fetal_heart_rate, urine_protein, cervical_dilation_cm,
           synced_at, created_at, updated_at)
-       VALUES (?, ?, ?, 'webhook', '1', ?, 99, 111, 70, 140, '+1', ?, ?, ?)`,
+       VALUES (?, ?, ?, 'webhook', '1', ?, 99, 111, 70, 140, '+1', 5, ?, ?, ?)`,
       [randomUUID(), id, HOSPITAL, T14, T14, T14, T14],
     );
     const readings = (await loadVitalReadings(db, [id])).get(id)!;
@@ -190,10 +191,73 @@ describe('loadVitalReadings', () => {
       ['2026-12-24T07:00:00.000Z', 'nurse_note', 95, 100],
     ]);
     // One time point: the partograph adds what the note does not have.
-    expect(readings[1]).toMatchObject({ fetalHr: '140', urineProtein: '+1', spo2: 98 });
+    expect(readings[1]).toMatchObject({
+      fetalHr: '140',
+      urineProtein: '+1',
+      spo2: 98,
+      cervixCm: 5,
+    });
+    expect(readings[0].cervixCm).toBe(2);
   });
 
   it('asks the database nothing for an empty list', async () => {
     expect((await loadVitalReadings(db, [])).size).toBe(0);
+  });
+});
+
+describe('latestReadings', () => {
+  const at = (hour: number) => `2026-12-24T0${hour}:00:00.000Z`;
+  const r = (hour: number, over: Partial<VitalReading>): VitalReading => ({
+    at: at(hour),
+    source: 'nurse_note',
+    pulse: null,
+    sbp: null,
+    dbp: null,
+    respiratoryRate: null,
+    temperature: null,
+    spo2: null,
+    bloodLossMl: null,
+    urineProtein: null,
+    fetalHr: null,
+    cervixCm: null,
+    ...over,
+  });
+
+  it('takes the newest of each reading, each with its own time', () => {
+    expect(
+      latestReadings([
+        r(1, { sbp: 120, dbp: 80, pulse: 84, cervixCm: 3 }),
+        r(2, { fetalHr: '140', cervixCm: 6 }),
+        r(3, { pulse: 96 }),
+      ]),
+    ).toEqual({
+      bp: { value: { sbp: 120, dbp: 80 }, at: at(1) },
+      maternalHr: { value: 96, at: at(3) },
+      fetalHr: { value: '140', at: at(2) },
+      cervixCm: { value: 6, at: at(2) },
+    });
+  });
+
+  it('passes over a value that cannot be real, and never joins two halves of a pressure', () => {
+    expect(
+      latestReadings([
+        r(1, { sbp: 118, dbp: 76, pulse: 80 }),
+        r(2, { sbp: 60, dbp: 90, pulse: 900 }),
+        r(3, { sbp: 150 }),
+      ]),
+    ).toMatchObject({
+      bp: { value: { sbp: 118, dbp: 76 }, at: at(1) },
+      maternalHr: { value: 80, at: at(1) },
+    });
+  });
+
+  it('is empty, not zero, when nothing was recorded; a closed cervix is a record', () => {
+    expect(latestReadings([])).toEqual({
+      bp: null,
+      maternalHr: null,
+      fetalHr: null,
+      cervixCm: null,
+    });
+    expect(latestReadings([r(1, { cervixCm: 0 })]).cervixCm).toEqual({ value: 0, at: at(1) });
   });
 });

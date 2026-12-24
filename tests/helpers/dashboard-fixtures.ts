@@ -2,6 +2,7 @@
 import type { MaternalWatch, WatchLevelCounts } from '@/services/maternal-watch';
 import type { WatchOverview } from '@/services/watch-overview';
 import { ConnectionStatus, HospitalLevel } from '@/types/domain';
+import type { LatestReadings } from '@/services/vital-readings';
 import type {
   DashboardContinuum,
   DashboardHospital,
@@ -117,6 +118,26 @@ export function makeWatch(over: Partial<MaternalWatch> = {}): MaternalWatch {
     pph: { ...none, reasons: [], missing: [] },
     meows: { ...none, reasons: [], missing: [] },
     ...over,
+  };
+}
+
+/** Her newest readings, all taken at `at`; what is left out was not recorded. */
+export function makeLatest(
+  v: {
+    sbp?: number | null;
+    dbp?: number | null;
+    maternalHr?: number | null;
+    fetalHr?: string | null;
+    cervixCm?: number | null;
+  },
+  at: string,
+): LatestReadings {
+  const timed = <T>(value: T | null | undefined) => (value == null ? null : { value, at });
+  return {
+    bp: v.sbp != null && v.dbp != null ? { value: { sbp: v.sbp, dbp: v.dbp }, at } : null,
+    maternalHr: timed(v.maternalHr),
+    fetalHr: timed(v.fetalHr),
+    cervixCm: timed(v.cervixCm),
   };
 }
 
