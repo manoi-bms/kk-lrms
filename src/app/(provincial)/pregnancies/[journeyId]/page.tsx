@@ -19,6 +19,7 @@ import { ANC_RISK_COLOR, ANC_RISK_LABEL_TH } from '@/config/anc-risk-display';
 import { ANC_RISK_RULES } from '@/config/anc-risk-rules';
 import { classifySyncHealth } from '@/config/hospital-network';
 import { NEWBORN_THRESHOLDS } from '@/config/newborn';
+import { fetalPosition } from '@/lib/fetal-position';
 import { formatRelativeAge } from '@/lib/relative-time';
 import { KpiTip } from '@/components/shared/KpiTip';
 import { FlagChip } from '@/components/shared/FlagChip';
@@ -292,24 +293,6 @@ function sevBg(s: Severity): string {
       : s === 'unknown'
         ? 'rgba(234, 179, 8, 0.05)' // faint amber "not recorded" tint
         : 'transparent';
-}
-
-// Short labels for baby_position / baby_lead. HOSxP values are inconsistent
-// across sites, so we recognize common codes and fall back to the raw value.
-function presentationLabel(code: string | null): string {
-  if (!code) return '—';
-  const c = code.trim().toUpperCase();
-  if (/V|C|CEPH|HEAD|ศีรษะ/.test(c)) return 'CEPHALIC';
-  if (/BR|B|BREECH|ก้น/.test(c)) return 'BREECH';
-  if (/TR|OBL|T|ขวาง/.test(c)) return 'TRANSVERSE';
-  return code.slice(0, 10);
-}
-function engagementLabel(code: string | null): string {
-  if (!code) return '—';
-  const c = code.trim().toUpperCase();
-  if (/ENG|E|เข้า|FIXED/.test(c)) return 'ENGAGED';
-  if (/F|FL|ลอย|BALLOTABLE/.test(c)) return 'FLOATING';
-  return code.slice(0, 10);
 }
 
 // Lab-flag extraction — map triggered ANC-risk rule IDs to icons & labels.
@@ -1541,6 +1524,7 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
                     const preeclampsiaSuspect = bpHigh && proteinuria;
                     const reducedFm = fetalMovementSev === 'abnormal';
                     const dangers = v.dangerSigns ?? [];
+                    const position = fetalPosition(v.presentation);
                     // 'unknown' (missing data) must never widen this — only a
                     // known abnormal/borderline finding raises a flag.
                     const anyFlag =
@@ -1639,16 +1623,13 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
                         <div
                           className="font-mono text-caption tracking-[0.04em]"
                           style={{
-                            color:
-                              v.presentation && /BR|B|BREECH|ก้น|TR|T|OBL|ขวาง/i.test(v.presentation)
-                                ? 'var(--risk-medium)'
-                                : undefined,
+                            color: position.notHeadDown ? 'var(--risk-medium)' : undefined,
                           }}
                         >
-                          {presentationLabel(v.presentation)}
+                          {position.text ?? '—'}
                         </div>
                         <div className="font-mono text-caption tracking-[0.04em] text-[var(--ink-navy-dim)]">
-                          {engagementLabel(v.engagement)}
+                          {v.engagement?.trim() || '—'}
                         </div>
                         <div className="flex flex-wrap gap-1">
                           {preeclampsiaSuspect && (
