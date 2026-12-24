@@ -353,6 +353,12 @@ describe('normalizeProteinuriaGrade — accepted source spellings (Task 7 bounda
     ['  2+  ', 'TWO_PLUS'],
     ['UNKNOWN', 'UNKNOWN'],
     ['ONE_PLUS', 'ONE_PLUS'],
+    // What HOSxP ANC really sends (19,511 "ปกติ", 131 "+1" in ten months).
+    ['ปกติ', 'NEGATIVE'],
+    ['+1', 'ONE_PLUS'],
+    ['+2', 'TWO_PLUS'],
+    ['+3', 'THREE_PLUS'],
+    ['+4', 'FOUR_PLUS'],
   ];
 
   it.each(map)('normalizes %s → %s', (raw, expected) => {
@@ -365,6 +371,7 @@ describe('normalizeProteinuriaGrade — accepted source spellings (Task 7 bounda
     expect(normalizeProteinuriaGrade('')).toBe('UNKNOWN');
     expect(normalizeProteinuriaGrade('   ')).toBe('UNKNOWN');
     expect(normalizeProteinuriaGrade('5+')).toBe('UNKNOWN');
+    expect(normalizeProteinuriaGrade('154')).toBe('UNKNOWN');
     expect(normalizeProteinuriaGrade('gibberish')).toBe('UNKNOWN');
   });
 });

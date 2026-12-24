@@ -65,9 +65,9 @@ import type {
  * (Task 7); `evaluateMaternalScreen` itself assumes input is already typed and
  * does NOT call this. Recognized forms (case/space/`+`-notation tolerant):
  *   - NEGATIVE: 'negative', 'neg', 'none', 'no', '0', '-', enum 'NEGATIVE',
- *     Thai 'ลบ' / 'ไม่พบ'
+ *     Thai 'ลบ' / 'ไม่พบ' / 'ปกติ' (what HOSxP ANC writes)
  *   - TRACE:    'trace', 'tr', enum 'TRACE', Thai 'ร่องรอย'
- *   - ONE_PLUS: '1+', '+', 'one plus', '1 plus', enum 'ONE_PLUS'
+ *   - ONE_PLUS: '1+', '+1' (HOSxP ANC), '+', 'one plus', '1 plus', enum 'ONE_PLUS'
  *   - TWO_PLUS: '2+', '++', 'two plus', enum 'TWO_PLUS'
  *   - THREE_PLUS: '3+', '+++', 'three plus', enum 'THREE_PLUS'
  *   - FOUR_PLUS:  '4+', '++++', 'four plus', enum 'FOUR_PLUS'
@@ -109,10 +109,12 @@ const PROTEINURIA_SPELLINGS: Readonly<Record<string, ProteinuriaGrade>> = {
   no: 'NEGATIVE',
   nil: 'NEGATIVE',
   absent: 'NEGATIVE',
+  normal: 'NEGATIVE',
   '0': 'NEGATIVE',
   '-': 'NEGATIVE',
   ลบ: 'NEGATIVE',
   ไม่พบ: 'NEGATIVE',
+  ปกติ: 'NEGATIVE',
   // TRACE
   trace: 'TRACE',
   tr: 'TRACE',
@@ -120,24 +122,28 @@ const PROTEINURIA_SPELLINGS: Readonly<Record<string, ProteinuriaGrade>> = {
   // ONE_PLUS
   one_plus: 'ONE_PLUS',
   '1+': 'ONE_PLUS',
+  '+1': 'ONE_PLUS',
   '1 +': 'ONE_PLUS',
   'one plus': 'ONE_PLUS',
   '1 plus': 'ONE_PLUS',
   // TWO_PLUS
   two_plus: 'TWO_PLUS',
   '2+': 'TWO_PLUS',
+  '+2': 'TWO_PLUS',
   '2 +': 'TWO_PLUS',
   'two plus': 'TWO_PLUS',
   '2 plus': 'TWO_PLUS',
   // THREE_PLUS
   three_plus: 'THREE_PLUS',
   '3+': 'THREE_PLUS',
+  '+3': 'THREE_PLUS',
   '3 +': 'THREE_PLUS',
   'three plus': 'THREE_PLUS',
   '3 plus': 'THREE_PLUS',
   // FOUR_PLUS
   four_plus: 'FOUR_PLUS',
   '4+': 'FOUR_PLUS',
+  '+4': 'FOUR_PLUS',
   '4 +': 'FOUR_PLUS',
   'four plus': 'FOUR_PLUS',
   '4 plus': 'FOUR_PLUS',
