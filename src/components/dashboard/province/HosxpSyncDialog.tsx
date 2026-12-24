@@ -95,12 +95,12 @@ export function HosxpSyncDialog({ open, onOpenChange, state, status, help }: Hos
               value={report}
               aria-label="รายงานสถานะการดึงข้อมูล (เลือกแล้ว กด Ctrl+C เพื่อคัดลอก)"
               onFocus={(e) => e.currentTarget.select()}
-              className="mt-2 w-full rounded-lg border border-border bg-surface-muted p-2 font-mono text-label text-ink"
+              className="mt-2 w-full rounded-lg border border-border bg-surface-muted p-2 text-label text-ink"
             />
           )}
         </DialogHeader>
         <div className="max-h-[calc(92vh-96px)] space-y-3 overflow-y-auto bg-surface-card p-5 text-body text-ink-muted">
-          <dl className="grid grid-cols-[150px_1fr] gap-x-4 gap-y-2 font-mono text-label">
+          <dl className="grid grid-cols-[150px_1fr] gap-x-4 gap-y-2 text-label">
             <Row k="STATUS">
               <span className="font-semibold">{status}</span>
             </Row>
@@ -146,7 +146,7 @@ export function HosxpSyncDialog({ open, onOpenChange, state, status, help }: Hos
           </dl>
 
           {(state?.error || state?.lastError) && (
-            <div className="rounded-lg border border-danger/40 bg-danger-tint px-3 py-2 font-mono text-label leading-relaxed text-ink">
+            <div className="rounded-lg border border-danger/40 bg-danger-tint px-3 py-2 text-label leading-relaxed text-ink">
               <div className="font-semibold text-danger-text">{state.error ?? 'รอบซิงค์ HOSxP ล้มเหลว — ตรวจสอบข้อความด้านล่าง แล้วโหลดหน้านี้ใหม่'}</div>
               {state.detail && <div className="mt-1">{state.detail}</div>}
               {state.lastError && <div className="mt-1">{state.lastError}</div>}
@@ -154,7 +154,7 @@ export function HosxpSyncDialog({ open, onOpenChange, state, status, help }: Hos
           )}
 
           {!state?.error && !state?.lastError && (
-            <div className="rounded-lg border border-border bg-surface-muted px-3 py-2 font-mono text-label leading-relaxed text-ink">
+            <div className="rounded-lg border border-border bg-surface-muted px-3 py-2 text-label leading-relaxed text-ink">
               {anc?.error
                 ? `ซิงค์ ANC ไม่สำเร็จ: ${anc.error} — ตรวจสอบการเชื่อมต่อ HOSxP แล้วโหลดหน้านี้ใหม่`
                 : anc?.skippedReason
@@ -167,7 +167,7 @@ export function HosxpSyncDialog({ open, onOpenChange, state, status, help }: Hos
             </div>
           )}
 
-          <div className="rounded-lg border border-border font-mono text-label">
+          <div className="rounded-lg border border-border text-label">
             <div className="flex items-center justify-between border-b border-border bg-surface-muted px-3 py-2">
               <span className="font-semibold text-ink">บันทึกขั้นตอน</span>
               <span className="text-ink-muted">รอบล่าสุด · {steps.length} รายการ</span>

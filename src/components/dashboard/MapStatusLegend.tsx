@@ -60,7 +60,6 @@ export function MapStatusLegend({ mode }: { mode: 'light' | 'kiosk' }) {
         borderRadius: 4,
         padding: '6px 8px',
         boxShadow: '0 1px 3px rgba(0,0,0,0.18)',
-        fontFamily: 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
         pointerEvents: 'none',
       }}
       aria-label={legend.ariaLabel}

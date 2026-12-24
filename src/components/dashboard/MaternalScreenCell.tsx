@@ -59,7 +59,7 @@ function TierChip({
       data-testid="maternal-screen-tier-chip"
       data-tier={tier}
       className={cn(
-        'inline-block border px-1 py-0.5 font-mono font-semibold tracking-[0.03em]',
+        'inline-block border px-1 py-0.5 font-semibold tracking-[0.03em]',
         isKiosk ? 'text-[11px]' : 'text-caption',
       )}
       style={{ color, borderColor: color, background: 'transparent' }}
@@ -85,7 +85,7 @@ function AcuityChip({
       data-testid="maternal-screen-acuity-chip"
       data-acuity={acuity}
       className={cn(
-        'inline-block border px-1 py-0.5 font-mono font-semibold tracking-[0.03em]',
+        'inline-block border px-1 py-0.5 font-semibold tracking-[0.03em]',
         isKiosk ? 'text-[11px]' : 'text-caption',
       )}
       style={{ color, borderColor: color, background: 'transparent' }}
@@ -135,7 +135,7 @@ export function MaternalScreenCell({
       {assessedAt !== null && (
         <span
           data-testid="maternal-screen-cell-age"
-          className="font-mono text-caption"
+          className="text-caption"
           style={{ color: ageColor }}
         >
           {formatRelativeAge(assessedAt, 'short')}

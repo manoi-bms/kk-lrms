@@ -138,7 +138,7 @@ export function KioskDashboard({
               />
             </div>
             <div
-              className="flex justify-between font-mono text-caption tracking-[0.12em]"
+              className="flex justify-between text-caption tracking-[0.12em]"
               style={{ color: 'var(--kiosk-dim)' }}
             >
               <span>
@@ -163,7 +163,7 @@ export function KioskDashboard({
 
       {/* Bottom status strip */}
       <div
-        className="flex gap-5 border-t px-7 py-2 font-mono text-caption tracking-[0.14em]"
+        className="flex gap-5 border-t px-7 py-2 text-caption tracking-[0.14em]"
         style={{ borderColor: 'var(--kiosk-rule)', color: 'var(--kiosk-dim)' }}
       >
         <span>KK-LRMS</span>

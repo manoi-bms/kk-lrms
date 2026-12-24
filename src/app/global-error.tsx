@@ -1,5 +1,9 @@
 // T098: Global error boundary for uncaught errors
+// Replaces the root layout, so it brings its own styles and fonts.
 'use client';
+
+import { fontVariables } from '@/config/fonts';
+import './globals.css';
 
 export default function GlobalError({
   error,
@@ -9,7 +13,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   return (
-    <html lang="th">
+    <html lang="th" className={fontVariables}>
       <body className="flex min-h-screen items-center justify-center bg-surface-page">
         <div className="text-center space-y-4 p-8">
           <h2 className="text-title font-bold text-danger-text">เกิดข้อผิดพลาดร้ายแรง</h2>

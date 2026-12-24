@@ -203,11 +203,11 @@ export function BmsConfigTab() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="truncate text-body font-medium text-ink">{h.name}</span>
-                    <span className="shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-caption tabular-nums text-ink-muted">
+                    <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-caption tabular-nums text-ink-muted">
                       {h.level}
                     </span>
                   </div>
-                  <div className="mt-0.5 font-mono text-caption tabular-nums text-ink-muted">{h.hcode}</div>
+                  <div className="mt-0.5 text-caption tabular-nums text-ink-muted">{h.hcode}</div>
                 </div>
                 <button
                   onClick={() => handleEdit(h)}
@@ -235,7 +235,7 @@ export function BmsConfigTab() {
                 </StatusPill>
                 <span className="text-caption text-ink-muted">{formatLastSync(h.lastSyncAt)}</span>
                 {h.bmsConfig?.databaseType && (
-                  <span className="inline-flex items-center gap-1 font-mono text-caption text-ink-muted">
+                  <span className="inline-flex items-center gap-1 text-caption text-ink-muted">
                     <Database aria-hidden="true" className="h-3.5 w-3.5" />
                     {h.bmsConfig.databaseType}
                   </span>

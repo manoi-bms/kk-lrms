@@ -335,7 +335,7 @@ function DialogInner({
                   <Building2 aria-hidden="true" className="h-4 w-4" />
                   ข้อมูลการทำงานของโรงพยาบาล
                 </span>
-                <span className="rounded border border-border bg-surface-muted px-2 py-0.5 font-mono text-caption text-ink-muted">
+                <span className="rounded border border-border bg-surface-muted px-2 py-0.5 text-caption text-ink-muted">
                   hcode {hospital.hcode}
                 </span>
               </div>
@@ -593,7 +593,7 @@ function GeneralSection({
               value={lat}
               onChange={(e) => setLat(e.target.value)}
               placeholder="16.4419"
-              className="h-11 font-mono text-body"
+              className="h-11 text-body"
             />
           </Field>
           <Field label="ลองจิจูด">
@@ -601,7 +601,7 @@ function GeneralSection({
               value={lon}
               onChange={(e) => setLon(e.target.value)}
               placeholder="102.8358"
-              className="h-11 font-mono text-body"
+              className="h-11 text-body"
             />
           </Field>
         </div>
@@ -774,7 +774,7 @@ function ConsultDoctorsSection({ hospital }: { hospital: AdminHospital }) {
               value={form.cid}
               onChange={(e) => setField('cid', e.target.value.replace(/\D/g, '').slice(0, 13))}
               placeholder="1234567890123"
-              className="h-11 font-mono text-body"
+              className="h-11 text-body"
               inputMode="numeric"
               maxLength={13}
             />
@@ -805,7 +805,7 @@ function ConsultDoctorsSection({ hospital }: { hospital: AdminHospital }) {
                 value={form.phoneNumber}
                 onChange={(e) => setField('phoneNumber', e.target.value)}
                 placeholder="08x-xxx-xxxx"
-                className="h-11 pl-8 font-mono text-body"
+                className="h-11 pl-8 text-body"
               />
             </div>
           </Field>
@@ -854,10 +854,10 @@ function ConsultDoctorsSection({ hospital }: { hospital: AdminHospital }) {
               key={doctor.id}
               className="grid min-w-[720px] grid-cols-[130px_minmax(180px,1fr)_minmax(120px,160px)_minmax(120px,150px)_110px] items-center gap-2 border-b border-border px-3 py-2 text-body last:border-b-0"
             >
-              <code className="font-mono text-caption text-ink-muted">{doctor.cid}</code>
+              <span className="text-caption tabular-nums text-ink-muted">{doctor.cid}</span>
               <div className="truncate font-medium text-ink">{doctor.name}</div>
               <div className="truncate text-ink-muted">{doctor.position ?? '—'}</div>
-              <div className="truncate font-mono text-caption text-ink-muted">{doctor.phoneNumber ?? '—'}</div>
+              <div className="truncate text-caption text-ink-muted">{doctor.phoneNumber ?? '—'}</div>
               <div className="flex justify-end gap-1">
                 <button
                   type="button"
@@ -1432,7 +1432,7 @@ function DangerZoneSection({
               <div key={row.key} className="border-b border-border px-3 py-2.5 sm:border-r">
                 <div className="text-label text-ink-muted">
                   {row.label}
-                  <span className="ml-1 font-mono text-caption text-ink-muted">{row.key}</span>
+                  <span className="ml-1 text-caption text-ink-muted">{row.key}</span>
                 </div>
                 <div className={cn('mt-0.5 text-body font-semibold tabular-nums', count > 0 ? 'text-ink' : 'text-ink-muted')}>
                   {countsLoading ? '—' : count.toLocaleString('th-TH')}
@@ -1466,7 +1466,7 @@ function DangerZoneSection({
             value={confirmInput}
             onChange={(e) => setConfirmInput(e.target.value)}
             placeholder={hospital.hcode}
-            className="h-11 bg-surface-card font-mono"
+            className="h-11 bg-surface-card"
             autoComplete="off"
             disabled={busy}
           />
@@ -1727,23 +1727,23 @@ function SyncLogSection({ hospital }: { hospital: AdminHospital }) {
                                   aria-hidden="true"
                                   className={cn('mt-1.5 h-2 w-2 rounded-full', TONE_CLASSES[stepTone].dot)}
                                 />
-                                <span className="mt-0.5 break-words font-mono text-caption text-ink-muted">{step.name}</span>
+                                <span className="mt-0.5 break-words text-caption text-ink-muted">{step.name}</span>
                                 <div>
                                   <div className={cn('text-label', warnOrError ? TONE_CLASSES[stepTone].text : 'text-ink')}>
                                     {step.message}
                                   </div>
                                   {step.detail && (
-                                    <div className="mt-0.5 break-words font-mono text-caption text-ink-muted">{step.detail}</div>
+                                    <div className="mt-0.5 break-words text-caption text-ink-muted">{step.detail}</div>
                                   )}
                                   {step.counts && Object.keys(step.counts).length > 0 && (
-                                    <div className="mt-0.5 font-mono text-caption text-ink-muted">
+                                    <div className="mt-0.5 text-caption text-ink-muted">
                                       {Object.entries(step.counts)
                                         .map(([k, v]) => `${k}=${v}`)
                                         .join(' · ')}
                                     </div>
                                   )}
                                 </div>
-                                <span className="mt-0.5 text-right font-mono text-caption tabular-nums text-ink-muted">
+                                <span className="mt-0.5 text-right text-caption tabular-nums text-ink-muted">
                                   {formatTimeShort(step.at)}
                                 </span>
                               </li>

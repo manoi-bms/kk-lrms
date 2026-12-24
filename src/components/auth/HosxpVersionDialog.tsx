@@ -59,7 +59,7 @@ export function HosxpVersionDialog({
                   {rejection.hospitalName || '—'}
                 </div>
                 {rejection.hospitalCode && (
-                  <div className="mt-0.5 font-mono text-caption text-ink-muted">
+                  <div className="mt-0.5 text-caption text-ink-muted">
                     รหัส {rejection.hospitalCode}
                   </div>
                 )}
@@ -69,13 +69,13 @@ export function HosxpVersionDialog({
             <div className="grid grid-cols-2 gap-2">
               <div className="rounded-lg border border-danger/40 bg-danger-tint px-3 py-2.5">
                 <div className="text-label font-semibold text-danger-text">เวอร์ชันปัจจุบัน</div>
-                <div className="mt-0.5 font-mono text-body font-semibold text-danger-text">
+                <div className="mt-0.5 text-body font-semibold text-danger-text">
                   {rejection.currentVersion ?? '—'}
                 </div>
               </div>
               <div className="rounded-lg border border-ok/40 bg-ok-tint px-3 py-2.5">
                 <div className="text-label font-semibold text-ok-text">ต้องการอย่างน้อย</div>
-                <div className="mt-0.5 font-mono text-body font-semibold text-ok-text">
+                <div className="mt-0.5 text-body font-semibold text-ok-text">
                   {rejection.minVersion}
                 </div>
               </div>
@@ -83,7 +83,7 @@ export function HosxpVersionDialog({
 
             <div className="rounded-lg border border-warn/40 bg-warn-tint px-3 py-2.5 text-label leading-relaxed text-warn-text">
               กรุณาติดต่อผู้ดูแลระบบ HOSxP ของโรงพยาบาลเพื่ออัปเดต HOSxP เป็นเวอร์ชัน{' '}
-              <span className="font-mono font-semibold">{rejection.minVersion}</span> ขึ้นไป
+              <span className="font-semibold">{rejection.minVersion}</span> ขึ้นไป
               จากนั้นจึงเข้าใช้งาน KK-LRMS อีกครั้ง
             </div>
           </div>

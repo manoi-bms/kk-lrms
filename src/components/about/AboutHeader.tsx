@@ -13,7 +13,7 @@ export function AboutHeader() {
         <div className="flex items-center gap-2.5">
           <BrandMark />
           <div>
-            <p className="font-heading text-body-lg font-semibold text-ink">KK-LRMS</p>
+            <p className="text-body-lg font-semibold text-ink">KK-LRMS</p>
             <p className="hidden text-caption text-ink-muted sm:block">
               Khon Kaen Labor Room Monitoring System
             </p>

@@ -67,7 +67,7 @@ export function KioskHeader({
       >
         {/* Left — LR monogram + title */}
         <div
-          className="flex h-[42px] w-[42px] items-center justify-center border font-mono text-sm font-bold"
+          className="flex h-[42px] w-[42px] items-center justify-center border text-sm font-bold"
           style={{ borderColor: 'var(--kiosk-ink)', color: 'var(--kiosk-ink)' }}
         >
           LR
@@ -83,7 +83,7 @@ export function KioskHeader({
             </span>
           </div>
           <div
-            className="mt-0.5 font-mono text-[13px] tracking-[0.18em]"
+            className="mt-0.5 text-[13px] tracking-[0.18em]"
             style={{ color: 'var(--kiosk-dim)' }}
           >
             PROVINCIAL LABOR-ROOM NETWORK · KHON KAEN · WAR-ROOM DISPLAY
@@ -94,11 +94,11 @@ export function KioskHeader({
 
         {/* Center — date + clock */}
         <div className="text-center">
-          <div className="font-mono text-sm tracking-normal" style={{ color: 'var(--kiosk-dim)' }}>
+          <div className="text-sm tracking-normal" style={{ color: 'var(--kiosk-dim)' }}>
             {dateStr}
           </div>
           <div
-            className="font-mono text-[44px] font-semibold leading-none tabular-nums"
+            className="text-[44px] font-semibold leading-none tabular-nums"
             style={{ color: 'var(--kiosk-ink)', letterSpacing: '-0.02em' }}
           >
             {clock}
@@ -109,7 +109,7 @@ export function KioskHeader({
 
         {/* Right — status */}
         <div
-          className="text-right font-mono text-sm tracking-[0.1em]"
+          className="text-right text-sm tracking-[0.1em]"
           style={{ color: 'var(--kiosk-dim)' }}
         >
           <div className="flex items-center justify-end gap-2">

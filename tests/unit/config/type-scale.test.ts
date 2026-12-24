@@ -30,15 +30,6 @@ describe('Thai type scale', () => {
     for (const t of Object.values(TYPE_SCALE)) expect(t.px).toBeGreaterThanOrEqual(MIN_TEXT_PX);
   });
 
-  it('headings and large numbers use Anuphan, running text stays Sarabun', () => {
-    expect(css).toContain('--font-heading: var(--font-anuphan), var(--font-sarabun);');
-    expect(css).toContain('--font-sans: var(--font-sarabun);');
-    const rule = css.match(/([^{}]*)\{\s*font-family: var\(--font-heading\);/)?.[1] ?? '';
-    for (const sel of ['h1', 'h2', 'h3', '.text-page', '.text-title', '.text-kpi', '.text-kpi-sm']) {
-      expect(rule.split(',').map((x) => x.trim().split('\n').pop()!.trim())).toContain(sel);
-    }
-  });
-
   it('body defaults to text-body; the 18px rem root is preserved', () => {
     expect(css).toMatch(/body\s*\{\s*@apply bg-background text-foreground text-body;/);
     expect(css).toMatch(/html\s*\{\s*font-size: 18px;/);

@@ -134,8 +134,8 @@
   --color-status-offline: var(--status-offline);
   --color-status-unknown: var(--status-unknown);
   --font-sans: var(--font-sarabun);
-  --font-heading: var(--font-anuphan), var(--font-sarabun);
-  --font-mono: var(--font-jetbrains-mono);
+  /* JetBrains Mono has no Thai letters. */
+  --font-mono: var(--font-jetbrains-mono), var(--font-sarabun);
   --color-accent-navy: var(--accent-navy);
   --color-accent-navy-strong: var(--accent-navy-strong);
   --color-accent-navy-soft: var(--accent-navy-soft);
@@ -278,15 +278,6 @@
   html {
     font-size: 18px;
     @apply font-sans;
-  }
-  h1,
-  h2,
-  h3,
-  .text-page,
-  .text-title,
-  .text-kpi,
-  .text-kpi-sm {
-    font-family: var(--font-heading);
   }
 }
 
@@ -461,8 +452,11 @@
   border: 1px solid rgba(107, 167, 229, 0.3);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
   padding: 6px 8px;
-  font-family:
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans);
+}
+/* leaflet.css sets Helvetica on the whole map; `body` outranks it. */
+body .leaflet-container {
+  font-family: var(--font-sans);
 }
 .leaflet-tooltip.kk-map-tooltip::before {
   border-top-color: #0b1b2e;

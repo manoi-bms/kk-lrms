@@ -88,14 +88,11 @@ export function OnlineUsersBadge() {
             border: '1px solid rgba(107,167,229,0.3)',
             boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
             padding: '8px 10px',
-            fontFamily:
-              'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
           }}
         >
           <div
             className="mb-1.5 flex items-baseline justify-between"
             style={{
-              fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
               fontSize: MIN_TEXT_PX,
               color: 'rgba(230,236,245,0.7)',
             }}
@@ -126,8 +123,6 @@ export function OnlineUsersBadge() {
                     style={{
                       color: 'rgba(230,236,245,0.65)',
                       marginLeft: 6,
-                      fontFamily:
-                        'ui-monospace, Menlo, Consolas, monospace',
                       fontSize: MIN_TEXT_PX,
                     }}
                   >
@@ -145,7 +140,6 @@ export function OnlineUsersBadge() {
                 </span>
                 <span
                   style={{
-                    fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
                     fontSize: MIN_TEXT_PX,
                     color: 'rgba(230,236,245,0.6)',
                     flexShrink: 0,
@@ -164,7 +158,6 @@ export function OnlineUsersBadge() {
                 borderColor: 'rgba(255,255,255,0.18)',
                 fontSize: MIN_TEXT_PX,
                 color: 'rgba(230,236,245,0.6)',
-                fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
               }}
             >
               และอีก {overflow} คน — ดูที่หน้าผู้ดูแลระบบ แท็บผู้ใช้ออนไลน์

@@ -21,7 +21,7 @@ Requested by the owner on 2026-12-24: the October look still felt poor; redesign
 ## Look
 
 - Colour: page `#F2F6FA`, ink `#14283D`, navy `#1B3A6B`, soft blue `#E4EDF8`. Risk and status colours are unchanged.
-- Type: Anuphan for headings and large numbers, Sarabun for everything else. The 13 px floor stays.
+- Type: Google Sarabun for everything, titles and large numbers included (owner, 2026-12-25; replaces Anuphan). JetBrains Mono only for real code: API keys, samples, server addresses. The 13 px floor stays.
 - Corners: 9 px controls, 16 px panels. Pills only for status.
 - Menu: 92 px rail with an icon and a label on wide screens; bottom tabs on phones and tablets.
 

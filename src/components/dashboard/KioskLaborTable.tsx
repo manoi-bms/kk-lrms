@@ -41,7 +41,7 @@ function KioskRiskChip({ riskLevel }: { riskLevel: string }) {
     <span
       data-risk={riskLevel}
       className={cn(
-        'inline-block border px-1.5 py-0.5 text-center font-mono text-caption font-semibold tracking-[0.04em]',
+        'inline-block border px-1.5 py-0.5 text-center text-caption font-semibold tracking-[0.04em]',
         riskLevel === 'HIGH' && 'shadow-[0_0_8px_var(--kiosk-high)]',
       )}
       style={{ color, borderColor: color, background: 'transparent' }}
@@ -65,7 +65,7 @@ function LaborStageCell({ deliveredAt }: { deliveredAt: string | null }) {
   return (
     <div style={{ fontSize: 13, lineHeight: 1.25 }}>
       <span
-        className="inline-block border px-1.5 py-0.5 font-mono tracking-[0.04em] whitespace-nowrap"
+        className="inline-block border px-1.5 py-0.5 tracking-[0.04em] whitespace-nowrap"
         style={{
           color: delivered ? 'var(--kiosk-dim)' : 'var(--kiosk-ink)',
           borderColor: 'var(--kiosk-rule)',
@@ -75,7 +75,7 @@ function LaborStageCell({ deliveredAt }: { deliveredAt: string | null }) {
         {delivered ? 'คลอดแล้ว' : 'รอคลอด'}
       </span>
       {delivered && (
-        <div className="font-mono" style={{ color: 'var(--kiosk-dim)', fontSize: MIN_TEXT_PX }}>
+        <div style={{ color: 'var(--kiosk-dim)', fontSize: MIN_TEXT_PX }}>
           {admitTime(deliveredAt)}
         </div>
       )}
@@ -181,7 +181,7 @@ export function KioskLaborTable({
 
       <div className="overflow-x-auto">
         <div
-          className="grid gap-2 border-t border-b px-2 py-2 font-mono text-caption tracking-[0.1em]"
+          className="grid gap-2 border-t border-b px-2 py-2 text-caption tracking-[0.1em]"
           style={{ gridTemplateColumns: GRID_COLS, color: dim, borderColor: rule }}
         >
           {COLUMNS.map((c) => (
@@ -192,7 +192,7 @@ export function KioskLaborTable({
         {isLoading ? (
           Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} />)
         ) : shown.length === 0 ? (
-          <div className="border-b px-2 py-8 text-center font-mono text-caption" style={{ color: dim, borderColor: rule }}>
+          <div className="border-b px-2 py-8 text-center text-caption" style={{ color: dim, borderColor: rule }}>
             <div>ไม่มีผู้คลอดเสี่ยงสูงในห้องคลอดขณะนี้</div>
             {ancFallback && (ancFallback.hr3 > 0 || ancFallback.dueSoon > 0) && (
               <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
@@ -243,13 +243,13 @@ export function KioskLaborTable({
                 <div>
                   <KioskRiskChip riskLevel={p.riskLevel} />
                 </div>
-                <div className="font-mono" style={{ color: ink, fontSize: 14 }}>
+                <div style={{ color: ink, fontSize: 14 }}>
                   <div className="font-semibold">{p.an}</div>
                   <div className="font-normal" style={{ color: dim, fontSize: 11 }}>
                     HN {p.hn}
                   </div>
                 </div>
-                <div className="font-mono tabular-nums" style={{ color: ink, fontSize: 18 }}>
+                <div className="tabular-nums" style={{ color: ink, fontSize: 18 }}>
                   {p.gaWeeks != null ? (
                     <>
                       {p.gaWeeks}
@@ -260,7 +260,7 @@ export function KioskLaborTable({
                   )}
                 </div>
                 <div
-                  className="font-mono font-semibold tabular-nums"
+                  className="font-semibold tabular-nums"
                   style={{
                     color: cpdColor,
                     fontSize: 20,
@@ -272,7 +272,7 @@ export function KioskLaborTable({
                 <div className="truncate" style={{ color: ink, fontSize: 14 }}>
                   {p.hospital}
                 </div>
-                <div className="font-mono" style={{ color: ink, fontSize: 14 }}>
+                <div style={{ color: ink, fontSize: 14 }}>
                   {admitTime(p.admitDate)}
                   {elapsed && <div style={{ color: dim, fontSize: 11, fontWeight: 400 }}>{elapsed}</div>}
                 </div>

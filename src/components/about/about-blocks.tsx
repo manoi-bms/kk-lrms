@@ -117,7 +117,7 @@ export function CodeBlock({ title, children }: { title?: string; children: strin
   return (
     <div className="overflow-hidden rounded-xl border border-border">
       {title && (
-        <div className="flex items-center gap-2 bg-brand-strong px-4 py-2 font-mono text-caption text-brand-soft">
+        <div className="flex items-center gap-2 bg-brand-strong px-4 py-2 text-caption text-brand-soft">
           <FileJson aria-hidden="true" className="h-4 w-4" />
           {title}
         </div>

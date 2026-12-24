@@ -22,7 +22,7 @@ export function AccessDeniedNotice({ info }: { info: AccessDeniedInfo }) {
         <dt>โรงพยาบาล:</dt>
         <dd className="font-semibold">{info.hospitalName || '—'}</dd>
         <dt>รหัสโรงพยาบาล:</dt>
-        <dd className="font-mono font-semibold">{info.hospitalCode || '—'}</dd>
+        <dd className="font-semibold">{info.hospitalCode || '—'}</dd>
       </dl>
       <p className="mt-2 border-t border-danger/40 pt-2 text-label">
         {deactivated

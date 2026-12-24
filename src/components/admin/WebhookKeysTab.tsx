@@ -327,7 +327,7 @@ export function WebhookKeysTab() {
               cell: (k) => (
                 <div className="min-w-0">
                   <div className="truncate text-body font-medium text-ink">{k.hospitalName}</div>
-                  <div className="font-mono text-caption tabular-nums text-ink-muted">{k.hcode}</div>
+                  <div className="text-caption tabular-nums text-ink-muted">{k.hcode}</div>
                 </div>
               ),
             },

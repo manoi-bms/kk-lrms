@@ -57,7 +57,6 @@ export function KioskMapTooltip({
         lineHeight: 1.35,
         minWidth: 220,
         maxWidth: 280,
-        fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
       }}
     >
       {/* Title block */}
@@ -70,12 +69,11 @@ export function KioskMapTooltip({
             border: `1px solid ${ruleColor}`,
             padding: '0 4px',
             marginRight: 6,
-            fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
           }}
         >
           {level}
         </span>
-        <span style={{ fontFamily: 'ui-monospace, Menlo, Consolas, monospace' }}>{hcode}</span>
+        <span>{hcode}</span>
       </div>
 
       {/* Status row */}
@@ -128,7 +126,6 @@ export function KioskMapTooltip({
               fontSize: 9,
               color: muted,
               letterSpacing: '0.12em',
-              fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
             }}
           >
             LABOR FLOOR
@@ -140,7 +137,6 @@ export function KioskMapTooltip({
           <div
             style={{
               fontSize: 10,
-              fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
               marginTop: 2,
             }}
           >
@@ -157,7 +153,6 @@ export function KioskMapTooltip({
               fontSize: 9,
               color: muted,
               letterSpacing: '0.12em',
-              fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
             }}
           >
             ANC REGISTRY
@@ -170,7 +165,6 @@ export function KioskMapTooltip({
             <div
               style={{
                 fontSize: 10,
-                fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
                 marginTop: 2,
                 color: highInk,
                 fontWeight: 700,
@@ -195,7 +189,6 @@ export function KioskMapTooltip({
           alignItems: 'baseline',
           fontSize: 10,
           color: muted,
-          fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
         }}
       >
         <span>SYNC · {lastSyncRel}</span>
@@ -208,7 +201,6 @@ export function KioskMapTooltip({
           marginTop: 4,
           fontSize: 9,
           color: muted,
-          fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
           letterSpacing: '0.08em',
         }}
       >

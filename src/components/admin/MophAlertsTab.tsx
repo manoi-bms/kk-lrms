@@ -290,7 +290,7 @@ export function MophAlertsTab() {
                 key: 'cid',
                 header: 'CID',
                 cell: (m) => (
-                  <code className="tabular-nums text-label text-ink-muted">{maskCid(m.cid)}</code>
+                  <span className="tabular-nums text-label text-ink-muted">{maskCid(m.cid)}</span>
                 ),
               },
               {
