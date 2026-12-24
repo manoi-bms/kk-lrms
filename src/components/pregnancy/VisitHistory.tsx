@@ -34,6 +34,10 @@ function Findings({ visit }: { visit: AncVisitEntry }) {
             </FlagChip>
           ))}
         </div>
+      ) : visit.recordedElsewhere ? (
+        <span className="text-label font-normal text-ink-muted">
+          ตรวจที่สถานพยาบาลอื่น HOSxP มีเฉพาะวันที่
+        </span>
       ) : visitGaps(visit).length > 0 ? (
         <span className="text-label font-normal text-ink-muted">ไม่ได้บันทึกครบ</span>
       ) : (

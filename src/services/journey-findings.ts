@@ -118,9 +118,10 @@ export function careGiven(v: AncVisitEntry): string[] {
   );
 }
 
-/** Checks no visit has a record of: said once, not on every row. */
+/** Checks no visit has a record of: said once, not on every row. HOSxP never
+ *  holds what was checked at another facility, so those visits say nothing. */
 export function gapsInEveryVisit(visits: readonly AncVisitEntry[]): string[] {
-  const [first, ...rest] = visits.map(visitGaps);
+  const [first, ...rest] = visits.filter((v) => !v.recordedElsewhere).map(visitGaps);
   return (first ?? []).filter((gap) => rest.every((gaps) => gaps.includes(gap)));
 }
 

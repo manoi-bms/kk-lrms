@@ -16,6 +16,11 @@ export const cachedAncVisitsTable: TableDefinition = {
       nullable: true,
       references: { table: 'hospitals', column: 'id' },
     },
+    // A visit made at another facility that hospital_id's HOSxP only noted
+    // (person_anc_other_precare): a date and a place, no measurements.
+    { name: 'recorded_elsewhere', type: 'boolean', nullable: true },
+    { name: 'elsewhere_hcode', type: 'string', maxLength: 9, nullable: true },
+    { name: 'elsewhere_name', type: 'string', maxLength: 200, nullable: true },
     { name: 'visit_date', type: 'datetime' },
     { name: 'visit_number', type: 'integer' },
     { name: 'ga_weeks', type: 'integer', nullable: true },

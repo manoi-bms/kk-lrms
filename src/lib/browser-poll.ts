@@ -32,9 +32,10 @@ import {
   OVST_FIRST_VISIT_FOR_CIDS,
 } from '@/config/hosxp-queries';
 import { isStaleAdmission } from '@/config/hospital-network';
-import { normalizeHosxpDate } from '@/lib/hosxp-date';
+import { normalizeHosxpDate, parseHosxpEventDate } from '@/lib/hosxp-date';
 import { ANC_LAB_ORDER_SQL_LIKE_TERMS, ANC_THALASSEMIA_FIELDS } from '@/config/anc-lab-canon';
 import { isClassifiableLabOrderName, type AncLabPayloadRow } from '@/services/anc-lab-classifier';
+import type { AncOutsideVisit } from '@/services/anc-outside-visits';
 import type { ConnectionConfig, SqlApiResponse } from '@/types/bms-browser';
 
 // ─── Webhook payload shapes (mirror src/services/webhook.ts) ────────────────
@@ -139,6 +140,8 @@ interface BrowserAncPatient {
   vdrlResult?: string | null;
   hivResult?: string | null;
   visits?: BrowserAncVisit[];
+  /** Absent on cycles that did not read them; the server then keeps its own. */
+  outsideVisits?: AncOutsideVisit[];
   /** Absent on cycles with no lab pull; the server then changes no lab data. */
   labResults?: AncLabPayloadRow[];
 }
@@ -172,6 +175,8 @@ export interface BrowserPushBody {
     activeCids?: string[];
     /** A lab query hit its row limit, so labs in this push may be partial. */
     labsTruncated?: boolean;
+    /** False when this HOSxP could not list visits made at other facilities. */
+    outsideVisitsRead?: boolean;
   };
   partograph?: { observations: BrowserPartographObservation[] };
   /** Nurse-note vital signs and delivery records of the women in this push. */
@@ -211,6 +216,8 @@ export interface BrowserPollResult {
     orderQuery: AncLabOrderQueryStatus;
     ancQueryFailed: boolean;
   };
+  /** On the same cycles: whether visits at other facilities could be read. */
+  ancOutsideVisits?: { read: boolean };
   /** Vital signs of admitted women; absent when neither source answered. */
   vitals?: { read: number; complete: boolean };
   /** Delivery rows read since the server-issued newborn cutoff. */
@@ -366,6 +373,53 @@ export const ancVisitsSql = (): string => `
     LEFT JOIN anc_baby_lead     bl ON bl.anc_baby_lead_id     = sc.anc_baby_lead_id
    WHERE s.person_anc_id IN (SELECT pa.person_anc_id FROM person_anc pa WHERE ${ancActiveWhere()})
    ORDER BY s.person_anc_id, s.anc_service_number`;
+
+// ─── ANC visits made at other facilities ────────────────────────────────────
+
+export const ANC_OUTSIDE_VISIT_ROW_LIMIT = 5_000;
+
+export const ancOutsideVisitsSql = (): string => `
+  SELECT o.person_anc_id, o.precare_date, o.precare_no, o.precare_hospcode,
+         hc.name AS precare_hospname
+    FROM person_anc_other_precare o
+    LEFT JOIN hospcode hc ON hc.hospcode = o.precare_hospcode
+   WHERE o.person_anc_id IN (SELECT pa.person_anc_id FROM person_anc pa WHERE ${ancActiveWhere()})
+     AND o.precare_date IS NOT NULL
+   ORDER BY o.precare_date DESC
+   LIMIT ${ANC_OUTSIDE_VISIT_ROW_LIMIT}`;
+
+/**
+ * Visits by person_anc_id, or null when the full list could not be read (no
+ * such table on this build, or cut short by the limit). Null and "none" must
+ * stay apart: the server replaces what it holds with the list it is sent.
+ */
+export async function pullAncOutsideVisits(
+  run: LabQueryRunner,
+): Promise<Map<string, AncOutsideVisit[]> | null> {
+  let rows: Record<string, unknown>[];
+  try {
+    rows = await run(ancOutsideVisitsSql());
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    return null;
+  }
+  if (rows.length >= ANC_OUTSIDE_VISIT_ROW_LIMIT) return null;
+
+  const byAncId = new Map<string, AncOutsideVisit[]>();
+  for (const row of rows) {
+    const ancId = strOrNull(row.person_anc_id);
+    const date = parseHosxpEventDate(strOrNull(row.precare_date));
+    if (!ancId || !date) continue;
+    const visit: AncOutsideVisit = {
+      date,
+      visitNumber: intOrNull(row.precare_no),
+      hcode: strOrNull(row.precare_hospcode),
+      hospitalName: strOrNull(row.precare_hospname),
+    };
+    byAncId.set(ancId, [...(byAncId.get(ancId) ?? []), visit]);
+  }
+  return byAncId;
+}
 
 // ─── ANC laboratory pull ────────────────────────────────────────────────────
 //
@@ -736,6 +790,7 @@ export function mapAncBundle(
   visits: Record<string, unknown>[],
   classifying: Record<string, unknown>[],
   labsByAncId?: Map<string, AncLabPayloadRow[]>,
+  outsideByAncId?: Map<string, AncOutsideVisit[]>,
 ): BrowserAncPatient[] {
   // Index visits + classifying by person_anc_id.
   const visitsByAnc = new Map<string, Record<string, unknown>[]>();
@@ -815,6 +870,7 @@ export function mapAncBundle(
     patient.vdrlResult = pickLatest(m.blood_vdrl1_result, m.blood_vdrl2_result);
     patient.hivResult = pickLatest(m.blood_hiv1_result, m.blood_hiv2_result);
     if (visitRows.length > 0) patient.visits = visitRows;
+    if (outsideByAncId) patient.outsideVisits = outsideByAncId.get(ancId) ?? [];
     const labRows = labsByAncId?.get(ancId);
     if (labRows && labRows.length > 0) patient.labResults = labRows;
     out.push(patient);
@@ -1251,8 +1307,14 @@ export async function runBrowserPoll(opts: RunOptions): Promise<BrowserPollResul
     // Pulled after the authenticity probe so an anonymised copy of HOSxP never
     // has its labs read. Best-effort: a failure never blocks the main push.
     let ancLabBundle: AncLabBundle | null = null;
+    let outsideVisits: Map<string, AncOutsideVisit[]> | null = null;
     const pullLabs = ancMasters.length > 0 && shouldPullAncLabs(Date.now(), lastAncLabPullAt);
     if (pullLabs) {
+      // As slow to change as the labs, so read at the same pace.
+      outsideVisits = await pullAncOutsideVisits((sql) =>
+        runQuery<Record<string, unknown>>(sql, opts),
+      );
+      result.ancOutsideVisits = { read: outsideVisits !== null };
       try {
         ancLabBundle = await pullAncLabBundle((sql) =>
           runQuery<Record<string, unknown>>(sql, opts),
@@ -1267,7 +1329,13 @@ export async function runBrowserPoll(opts: RunOptions): Promise<BrowserPollResul
         if (err instanceof DOMException && err.name === 'AbortError') throw err;
       }
     }
-    const ancPatients = mapAncBundle(ancMasters, ancVisits, ancClasses, ancLabBundle?.byAncId);
+    const ancPatients = mapAncBundle(
+      ancMasters,
+      ancVisits,
+      ancClasses,
+      ancLabBundle?.byAncId,
+      outsideVisits ?? undefined,
+    );
 
     result.labor.mapped = laborPatients.length;
     result.partograph.mapped = partographs.length;
@@ -1485,6 +1553,7 @@ export async function runBrowserPoll(opts: RunOptions): Promise<BrowserPollResul
         patients: ancPatients,
         ...(ancActive !== undefined ? { activeCids: ancActive } : {}),
         ...(ancLabBundle?.truncated ? { labsTruncated: true } : {}),
+        ...(result.ancOutsideVisits ? { outsideVisitsRead: result.ancOutsideVisits.read } : {}),
       };
     }
     if (newbornsSection) body.newborns = newbornsSection;

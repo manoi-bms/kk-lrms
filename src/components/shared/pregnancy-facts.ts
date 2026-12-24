@@ -6,6 +6,7 @@ import { GA_TERM_LABEL_TH, GA_TERM_TONE, classifyGaTerm } from '@/config/obstetr
 import { bangkokDaysUntil } from '@/lib/bangkok-time';
 import { formatThaiDate } from '@/lib/utils';
 import { formatGa } from '@/services/patient-findings';
+import type { AncVisitEntry } from '@/types/api';
 
 /** "Preterm" describes a birth, so an ongoing pregnancy is only marked from term on. */
 export function gestationFact(
@@ -52,5 +53,20 @@ export function lastVisitFact(
     value: formatThaiDate(lastAncDate),
     tone: late ? 'warn' : undefined,
     note: days <= 0 ? 'วันนี้' : `${late ? 'ห่างนัด' : 'ผ่านมา'} ${days} วัน`,
+  };
+}
+
+/** Every visit HOSxP knows of, saying how many were at another facility. */
+export function visitCountFact(
+  total: number,
+  visits: readonly Pick<AncVisitEntry, 'recordedElsewhere'>[],
+  note?: string,
+): Fact {
+  const elsewhere = visits.filter((v) => v.recordedElsewhere).length;
+  return {
+    label: 'ฝากครรภ์แล้ว',
+    value: total,
+    unit: 'ครั้ง',
+    note: elsewhere > 0 ? `รวมที่อื่น ${elsewhere} ครั้ง` : note,
   };
 }

@@ -18,7 +18,7 @@ import {
 import { ReferralStatus } from '@/types/domain';
 import { encrypt } from '@/lib/encryption';
 import { toIsoDate } from '@/lib/dates';
-import { isPlausibleEventDate, normalizeHosxpDate } from '@/lib/hosxp-date';
+import { parseHosxpEventDate } from '@/lib/hosxp-date';
 import {
   classifyAncLab,
   type AncLabClassification,
@@ -90,31 +90,6 @@ export function sanitizeAncLabRows(value: unknown): {
   const valid = value.filter(isValidRow);
   const rows = valid.slice(0, ANC_LAB_MAX_ROWS_PER_PATIENT);
   return { rows, skipped: value.length - rows.length };
-}
-
-const RESULT_DATE =
-  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-](?:0\d|1[0-4]):[0-5]\d)?)?$/;
-
-/**
- * Strict because Date.parse accepts strings Postgres rejects ("1", "March 7",
- * "2026-02-31"), and a future date would outrank every real result. A row with
- * a bad date is kept, undated, rather than lost.
- */
-function parseResultDate(value: string | null | undefined): string | null {
-  const match = RESULT_DATE.exec(normalizeHosxpDate(value) ?? '');
-  if (!match) return null;
-  const [, y, m, d, hh, mi, ss = '00', zone = ''] = match;
-  const calendar = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
-  if (
-    calendar.getUTCFullYear() !== Number(y) ||
-    calendar.getUTCMonth() !== Number(m) - 1 ||
-    calendar.getUTCDate() !== Number(d)
-  ) {
-    return null;
-  }
-  if (hh !== undefined && (Number(hh) > 23 || Number(mi) > 59 || Number(ss) > 59)) return null;
-  const iso = hh === undefined ? `${y}-${m}-${d}` : `${y}-${m}-${d}T${hh}:${mi}:${ss}${zone}`;
-  return isPlausibleEventDate(iso) ? iso : null;
 }
 
 function parseGaWeeks(value: unknown): number | null {
@@ -204,7 +179,7 @@ export async function upsertJourneyLabResults(
     if (classification.concealed) stats.concealed++;
 
     const sourceKey = `${row.source}:${row.sourceId}`;
-    const resultDate = parseResultDate(row.resultDate);
+    const resultDate = parseHosxpEventDate(row.resultDate);
     const gaWeeks = parseGaWeeks(row.gaWeeks);
     const outcome = plaintextOutcome(classification);
     const hash = contentHash(encryptionKey, [

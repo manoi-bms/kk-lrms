@@ -691,6 +691,9 @@ export interface AncVisitEntry {
    *  predate per-visit hospital tracking and weren't backfillable. */
   hospitalName: string | null;
   hcode: string | null;
+  /** Made at another facility and only noted in HOSxP: a date and a place, no
+   *  measurements. hospitalName and hcode are then that facility's. */
+  recordedElsewhere?: boolean;
   gaWeeks: number | null;
   fundalHeightCm: number | null;
   weightKg: number | null;

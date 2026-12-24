@@ -44,6 +44,11 @@ import {
   type AncLabIngestStats,
   type VisitLabValues,
 } from '@/services/anc-lab-ingest';
+import {
+  readOutsideVisits,
+  replaceOutsideVisits,
+  type AncOutsideVisit,
+} from '@/services/anc-outside-visits';
 import { isMaternalScreenIngestEnabled, isMaternalScreenEventsEnabled } from '@/lib/feature-flags';
 import { normalizeProteinuriaGrade } from '@/services/maternal-screening';
 import {
@@ -297,6 +302,9 @@ export interface WebhookAncPatient {
   amphurCode?: string; // อำเภอ 2-digit
   tambonCode?: string; // ตำบล 2-digit
   visits?: WebhookAncVisit[];
+  /** Visits made at another facility, as this hospital recorded them. An empty
+   *  list means there are none; leave it out when they were not read. */
+  outsideVisits?: AncOutsideVisit[];
   /** Raw HOSxP lab rows. Older clients omit this; absence changes no lab data. */
   labResults?: AncLabPayloadRow[];
   // WHO 2016 journey-level data (L2).
@@ -379,6 +387,8 @@ export interface WebhookAncResult {
    * below.
    */
   visitConflicts: number;
+  /** Visits made at another facility that were stored by this push. */
+  outsideVisits: number;
   /**
    * Count of sender string fields DROPPED (stored as null) because they
    * exceeded their column width even after the widen-anc-result-columns
@@ -1776,6 +1786,7 @@ export async function processAncWebhook(
   let deleted = 0;
   let downgradesBlocked = 0;
   let visitConflicts = 0;
+  let outsideVisitsStored = 0;
   let fieldOverflows = 0;
 
   // Defense-in-depth against "value too long for type character varying(N)":
@@ -2163,31 +2174,46 @@ export async function processAncWebhook(
     // a DB aggregate over ALL surviving rows (all hospitals). The whole
     // replace + roll-up is ONE transaction so a mid-loop failure can never
     // leave a partial delete (prior rows are restored on rollback).
-    if (patient.visits && patient.visits.length > 0) {
-      const incomingVisits = patient.visits;
+    const incomingVisits = patient.visits ?? [];
+    const outsideVisits = readOutsideVisits(patient.outsideVisits);
+    if (incomingVisits.length > 0 || outsideVisits) {
       await db.transaction(async (tx) => {
         // Scope strictly to the authenticated pushing hospital. Rows with
         // hospital_id IS NULL (legacy, normally backfilled at startup from
         // journey.current_hospital_id) are NEVER deleted by this path —
         // they are treated as another hospital's rows for conflict purposes.
-        await tx.execute(`DELETE FROM cached_anc_visits WHERE journey_id = ? AND hospital_id = ?`, [
-          journeyId,
-          hospitalId,
-        ]);
+        // Visits it noted from other facilities are replaced separately, below.
+        if (incomingVisits.length > 0) {
+          await tx.execute(
+            `DELETE FROM cached_anc_visits
+              WHERE journey_id = ? AND hospital_id = ? AND recorded_elsewhere IS NOT TRUE`,
+            [journeyId, hospitalId],
+          );
+        }
 
         // Surviving rows = other hospitals' rows + NULL-hospital rows. Map
         // their calendar day → owning hospital so an incoming same-day visit
         // is rejected (conflict), not overwritten. Concurrent-writer race
         // beyond this in-transaction pre-check is accepted residual risk for
         // containment — there is one pusher per hospital.
-        const survivors = await tx.query<{ visit_date: string | Date; hospital_id: string | null }>(
-          `SELECT visit_date, hospital_id FROM cached_anc_visits WHERE journey_id = ?`,
+        const survivors = await tx.query<{
+          id: string;
+          visit_date: string | Date;
+          hospital_id: string | null;
+          recorded_elsewhere: boolean | null;
+        }>(
+          `SELECT id, visit_date, hospital_id, recorded_elsewhere
+             FROM cached_anc_visits WHERE journey_id = ?`,
           [journeyId],
         );
         const claimedByOther = new Map<string, string | null>();
+        // A note that she was seen elsewhere gives way to the visit itself.
+        const notedDays = new Map<string, string>();
         for (const row of survivors) {
           const key = toIsoDate(row.visit_date);
-          if (key) claimedByOther.set(key, row.hospital_id);
+          if (!key) continue;
+          if (row.recorded_elsewhere) notedDays.set(key, row.id);
+          else claimedByOther.set(key, row.hospital_id);
         }
 
         const visitNow = new Date().toISOString();
@@ -2210,6 +2236,8 @@ export async function processAncWebhook(
           // duplicate never aborts (and rolls back) the whole transaction.
           if (day && insertedDays.has(day)) continue;
           if (day) insertedDays.add(day);
+          const noted = day ? notedDays.get(day) : undefined;
+          if (noted) await tx.execute(`DELETE FROM cached_anc_visits WHERE id = ?`, [noted]);
           const visitLabs = day ? journeyVisitLabs?.get(day) : undefined;
           await tx.execute(
             `INSERT INTO cached_anc_visits
@@ -2269,6 +2297,15 @@ export async function processAncWebhook(
               visitNow,
               visitNow,
             ],
+          );
+        }
+
+        if (outsideVisits) {
+          outsideVisitsStored += await replaceOutsideVisits(
+            tx,
+            journeyId,
+            hospitalId,
+            outsideVisits,
           );
         }
 
@@ -2486,6 +2523,7 @@ export async function processAncWebhook(
     deleted,
     downgradesBlocked,
     visitConflicts,
+    outsideVisits: outsideVisitsStored,
     fieldOverflows,
     labs: labStats,
   };

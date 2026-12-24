@@ -12,7 +12,7 @@ import { KeyLabFacts } from '@/components/shared/KeyLabFacts';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { RiskRuleList } from '@/components/shared/RiskRuleList';
 import { ScaleTrack } from '@/components/shared/ScaleTrack';
-import { dueFact, lastVisitFact } from '@/components/shared/pregnancy-facts';
+import { dueFact, lastVisitFact, visitCountFact } from '@/components/shared/pregnancy-facts';
 import { HOSPITAL_CONSOLE } from '@/config/hospital-network';
 import { maskName } from '@/lib/pii-mask';
 import { formatThaiDate } from '@/lib/utils';
@@ -79,7 +79,7 @@ export function PregnancySummary({ journeyId }: { journeyId: string }) {
           facts={[
             { label: 'อายุครรภ์', value: j.gaWeeks, unit: 'สัปดาห์' },
             dueFact(j.edc, HOSPITAL_CONSOLE.ancDueWithinDays),
-            { label: 'ฝากครรภ์', value: j.ancVisitCount, unit: 'ครั้ง' },
+            visitCountFact(j.ancVisitCount, visits),
             lastVisitFact(j.lastAncDate, isAncVisitOverdue(j.lastAncDate)),
           ]}
           className="mb-4"

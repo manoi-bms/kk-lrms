@@ -109,4 +109,24 @@ describe('POST /api/sync/browser-push — ANC ingestion anomaly counters (WHO co
     expect(body.anc.visitConflicts).toBe(0);
     expect(warnSpy).not.toHaveBeenCalledWith('anc_ingest_anomalies', expect.anything());
   });
+
+  it.each([
+    [true, undefined],
+    [false, expect.stringContaining('person_anc_other_precare')],
+  ])('logs whether visits at other facilities could be read: %s', async (read, detail) => {
+    const outsideVisits = [{ date: '2026-03-05', visitNumber: 1, hcode: '04001' }];
+    const res = await POST(
+      jsonRequest({
+        anc: {
+          patients: [{ ...patient('1007000100034', 'LOW'), ...(read ? { outsideVisits } : {}) }],
+          outsideVisitsRead: read,
+        },
+      }) as never,
+    );
+    expect((await res.json()).anc.outsideVisits).toBe(read ? 1 : 0);
+    const run = await getLatestSyncRun(await hospitalId());
+    const step = run!.steps.find((s) => s.name === 'persist_anc' && s.status === 'success');
+    expect(step!.counts).toMatchObject({ outsideVisits: read ? 1 : 0 });
+    expect(step!.detail).toEqual(detail);
+  });
 });

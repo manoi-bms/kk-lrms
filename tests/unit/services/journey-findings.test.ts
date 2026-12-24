@@ -143,6 +143,12 @@ describe('gapsInEveryVisit', () => {
       ]),
     ).toEqual(['การดิ้น']);
   });
+
+  it('leaves out visits at another facility: HOSxP never holds what was checked there', () => {
+    const elsewhere = visit({ recordedElsewhere: true, bpSystolic: null, bpDiastolic: null });
+    expect(gapsInEveryVisit([visit({ hbGDl: null }), elsewhere])).toEqual(['Hb']);
+    expect(gapsInEveryVisit([elsewhere])).toEqual([]);
+  });
 });
 
 describe('careGiven', () => {

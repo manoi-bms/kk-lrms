@@ -250,6 +250,37 @@ describe('JourneyDetailPage — never says more than the record does', () => {
   });
 });
 
+describe('JourneyDetailPage — visits made at another facility', () => {
+  const elsewhere = {
+    ...visitAllNull,
+    visitDate: new Date(Date.now() - 200 * 24 * HOURS).toISOString(),
+    visitNumber: 0,
+    gaWeeks: 8,
+    hospitalName: 'รพ.สต.ทดสอบ',
+    hcode: '04001',
+    recordedElsewhere: true,
+  };
+
+  it('lists the visit with its place, and does not call it incomplete', async () => {
+    await renderJourneyWith([visitBpAbnormalPartial, elsewhere]);
+    const row = within(await visitTable()).getByText('รพ.สต.ทดสอบ').closest('tr')!;
+    expect(row).toHaveTextContent('ตรวจที่สถานพยาบาลอื่น HOSxP มีเฉพาะวันที่');
+    expect(row).not.toHaveTextContent('ไม่ได้บันทึกครบ');
+    expect(row).not.toHaveTextContent('ไม่พบความผิดปกติ');
+  });
+
+  it('says how many of the total were elsewhere, and takes her first visit from there', async () => {
+    await renderPageWithFixture({ ...pregnant, ancVisits: [visitBpAbnormalPartial, elsewhere] });
+    const facts = within(await screen.findByRole('region', { name: 'ค่าสำคัญของครรภ์นี้' }));
+    expect(facts.getByText('ฝากครรภ์แล้ว').closest('[data-tone]')).toHaveTextContent(
+      'รวมที่อื่น 1 ครั้ง',
+    );
+    const first = facts.getByText('ฝากครรภ์ครั้งแรก').closest('[data-tone]')!;
+    expect(first).toHaveTextContent('8');
+    expect(first).not.toHaveTextContent('ช้ากว่าเกณฑ์');
+  });
+});
+
 describe('JourneyDetailPage — unknown-state observation severities (WHO containment T1)', () => {
   it('never calls a visit with missing checks normal, and says it is incomplete', async () => {
     await renderPageWithVisits();

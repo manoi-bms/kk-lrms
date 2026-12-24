@@ -31,6 +31,31 @@ export function isPlausibleEventDate(
   return ms <= now.getTime() + 86_400_000;
 }
 
+const EVENT_DATE =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-](?:0\d|1[0-4]):[0-5]\d)?)?$/;
+
+/**
+ * A HOSxP event date in the form Postgres accepts, or null. Strict because
+ * Date.parse accepts strings Postgres rejects ("1", "March 7", "2026-02-31"),
+ * and a date in the future would outrank every real one.
+ */
+export function parseHosxpEventDate(value: string | null | undefined): string | null {
+  const match = EVENT_DATE.exec(normalizeHosxpDate(value) ?? '');
+  if (!match) return null;
+  const [, y, m, d, hh, mi, ss = '00', zone = ''] = match;
+  const calendar = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+  if (
+    calendar.getUTCFullYear() !== Number(y) ||
+    calendar.getUTCMonth() !== Number(m) - 1 ||
+    calendar.getUTCDate() !== Number(d)
+  ) {
+    return null;
+  }
+  if (hh !== undefined && (Number(hh) > 23 || Number(mi) > 59 || Number(ss) > 59)) return null;
+  const iso = hh === undefined ? `${y}-${m}-${d}` : `${y}-${m}-${d}T${hh}:${mi}:${ss}${zone}`;
+  return isPlausibleEventDate(iso) ? iso : null;
+}
+
 /** HOSxP date-times carry no zone and are always Thai clock time. Stored bare in
  *  a UTC database they land 7 hours late, so name the zone before writing. A
  *  value that already names one, or is only a date, is returned unchanged. */

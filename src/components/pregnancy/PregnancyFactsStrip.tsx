@@ -1,7 +1,12 @@
 // The five figures a pregnancy is followed by, in one row under her name. Once
 // she has delivered they are history, so nothing here is coloured or counted.
 import { FactGrid, type Fact } from '@/components/shared/FactGrid';
-import { dueFact, gestationFact, lastVisitFact } from '@/components/shared/pregnancy-facts';
+import {
+  dueFact,
+  gestationFact,
+  lastVisitFact,
+  visitCountFact,
+} from '@/components/shared/pregnancy-facts';
 import { WHO_CONTACT_WEEKS, isLateFirstContact } from '@/services/anc-clinical';
 import type { AncVisitEntry, JourneyDetailResponse } from '@/types/api';
 
@@ -33,12 +38,7 @@ export function PregnancyFactsStrip({
     j.gaWeeks === null ? { ...gestation, note: 'ไม่ทราบอายุครรภ์' } : gestation,
     dueFact(j.edc),
     lastVisitFact(j.lastAncDate),
-    {
-      label: 'ฝากครรภ์แล้ว',
-      value: j.ancVisitCount,
-      unit: 'ครั้ง',
-      note: `เกณฑ์ ${WHO_CONTACT_WEEKS.length} ครั้ง`,
-    },
+    visitCountFact(j.ancVisitCount, visits, `เกณฑ์ ${WHO_CONTACT_WEEKS.length} ครั้ง`),
     firstVisitFact(visits),
   ];
   return (

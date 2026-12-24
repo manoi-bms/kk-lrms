@@ -73,7 +73,11 @@ interface BrowserPushBody {
   /** `activeCids`: every CID HOSxP's active-ANC query returned this cycle
    *  (before the name probe), omitted when the pull may be truncated. Typed
    *  `unknown` — validated by reconcileAncActiveCids before use. */
-  anc?: Omit<WebhookAncPayload, 'hospitalCode' | 'type'> & { activeCids?: unknown };
+  anc?: Omit<WebhookAncPayload, 'hospitalCode' | 'type'> & {
+    activeCids?: unknown;
+    /** False when this HOSxP could not list visits at other facilities. */
+    outsideVisitsRead?: unknown;
+  };
   partograph?: Omit<WebhookPartographPayload, 'hospitalCode' | 'type'>;
   /** Nurse-note vital signs and delivery records; see parseLaborVitals. */
   vitals?: unknown;
@@ -174,6 +178,7 @@ export async function POST(request: NextRequest) {
         processed: number;
         downgradesBlocked: number;
         visitConflicts: number;
+        outsideVisits: number;
         fieldOverflows: number;
         labs: AncLabIngestStats;
       };
@@ -382,6 +387,7 @@ export async function POST(request: NextRequest) {
           processed: r.patientsProcessed,
           downgradesBlocked: r.downgradesBlocked,
           visitConflicts: r.visitConflicts,
+          outsideVisits: r.outsideVisits,
           fieldOverflows: r.fieldOverflows,
           labs: r.labs,
         };
@@ -389,10 +395,14 @@ export async function POST(request: NextRequest) {
           name: 'persist_anc',
           status: 'success',
           message: `Upserted ${r.patientsProcessed} ANC pregnancies.`,
+          ...(body.anc?.outsideVisitsRead === false
+            ? { detail: 'HOSxP could not list visits at other facilities (person_anc_other_precare).' }
+            : {}),
           counts: {
             processed: r.patientsProcessed,
             downgradesBlocked: r.downgradesBlocked,
             visitConflicts: r.visitConflicts,
+            outsideVisits: r.outsideVisits,
             fieldOverflows: r.fieldOverflows,
             labsUpserted: r.labs.upserted,
             labsUnchanged: r.labs.unchanged,

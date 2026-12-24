@@ -714,9 +714,14 @@ export async function getJourneyDetail(
   // (referred patients attend ANC across hospitals). Secondary sort by
   // visit_number stabilises ties on visit_date.
   const visitRows = await db.query<Record<string, unknown>>(
-    `SELECT cv.*, vh.name AS visit_hospital_name, vh.hcode AS visit_hcode
+    `SELECT cv.*,
+            CASE WHEN cv.recorded_elsewhere IS TRUE
+                 THEN COALESCE(cv.elsewhere_name, eh.name) ELSE vh.name END AS visit_hospital_name,
+            CASE WHEN cv.recorded_elsewhere IS TRUE
+                 THEN cv.elsewhere_hcode ELSE vh.hcode END AS visit_hcode
        FROM cached_anc_visits cv
        LEFT JOIN hospitals vh ON vh.id = cv.hospital_id
+       LEFT JOIN hospitals eh ON eh.hcode = cv.elsewhere_hcode
       WHERE cv.journey_id = ?
       ORDER BY cv.visit_date, cv.visit_number`,
     [journeyId],
@@ -726,6 +731,7 @@ export async function getJourneyDetail(
     visitNumber: v.visit_number as number,
     hospitalName: (v.visit_hospital_name as string | null) ?? null,
     hcode: (v.visit_hcode as string | null) ?? null,
+    recordedElsewhere: v.recorded_elsewhere === true,
     gaWeeks: v.ga_weeks as number | null,
     fundalHeightCm: v.fundal_height_cm as number | null,
     weightKg: v.weight_kg as number | null,
