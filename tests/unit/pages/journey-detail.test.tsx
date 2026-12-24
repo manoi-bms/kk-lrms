@@ -211,7 +211,13 @@ describe('JourneyDetailPage — redesign', () => {
   });
 });
 
-describe('JourneyDetailPage — how the baby lies', () => {
+describe('JourneyDetailPage — never says more than the record does', () => {
+  it('never claims the labs are fine just because no risk rule fired', async () => {
+    await renderJourneyWith([]);
+    expect(await screen.findByTestId('sync-stamp')).toBeInTheDocument();
+    expect(screen.queryByText('ไม่พบค่าผิดปกติ')).toBeNull();
+  });
+
   const visit = (over: object, n: number) => ({ ...visitAllNull, visitNumber: n, ...over });
 
   it('never calls a breech, transverse or footling baby head-down', async () => {
