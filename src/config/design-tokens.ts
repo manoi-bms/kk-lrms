@@ -1,19 +1,19 @@
 // src/config/design-tokens.ts
-// Direction C ("Warm Public Health") design tokens — the single source of
-// truth. src/app/globals.css mirrors these as CSS custom properties and
+// Design tokens, the single source of truth
+// (docs/superpowers/specs/2026-12-24-ui-redesign-v2-design.md). src/app/globals.css mirrors these as CSS custom properties and
 // tests/unit/config/design-tokens.test.ts fails if the two drift. TS is the
 // source because PNG renderers, Leaflet and Recharts cannot read CSS vars.
 export const COLOR = {
-  surfacePage: '#FBF8F3',
+  surfacePage: '#F2F6FA',
   surfaceCard: '#FFFFFF',
-  surfaceMuted: '#F3EFE6',
-  border: '#E8E1D2',
-  ink: '#22223B',
-  inkMuted: '#5C5C7A',
-  inkSubtle: '#6B6B85',
-  brand: '#2E3A87',
-  brandStrong: '#232D6B',
-  brandSoft: '#E4E6F4',
+  surfaceMuted: '#E8EFF6',
+  border: '#D9E3EC',
+  ink: '#14283D',
+  inkMuted: '#4F6478',
+  inkSubtle: '#5A6F83',
+  brand: '#1B3A6B',
+  brandStrong: '#122A50',
+  brandSoft: '#E4EDF8',
   riskHigh: '#C0392B',
   riskHighText: '#A1271B',
   riskHighTint: '#FDECEA',
@@ -70,7 +70,7 @@ export function contrastRatio(fg: string, bg: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** Sarabun type scale in px (the html root is 18px, so rem would mislead).
+/** Type scale in px (the html root is 18px, so rem would mislead).
  *  Thai stacks vowels/tone marks above and below the line — line-heights are
  *  deliberately generous. */
 export interface TypeScaleEntry {
@@ -86,10 +86,10 @@ export const TYPE_SCALE = {
   label: { px: 14, lineHeight: 1.5, weight: 500 },
   body: { px: 15, lineHeight: 1.65 },
   'body-lg': { px: 17, lineHeight: 1.6, weight: 500 },
-  title: { px: 22, lineHeight: 1.35, weight: 600 },
-  page: { px: 26, lineHeight: 1.3, weight: 700 },
-  'kpi-sm': { px: 26, lineHeight: 1.15, weight: 700 },
-  kpi: { px: 34, lineHeight: 1.15, weight: 700 },
+  title: { px: 20, lineHeight: 1.35, weight: 600 },
+  page: { px: 30, lineHeight: 1.25, weight: 600 },
+  'kpi-sm': { px: 26, lineHeight: 1.15, weight: 600 },
+  kpi: { px: 34, lineHeight: 1.15, weight: 600 },
 } as const satisfies Record<string, TypeScaleEntry>;
 
 export type TypeToken = keyof typeof TYPE_SCALE;

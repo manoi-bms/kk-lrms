@@ -136,6 +136,24 @@ export function combinedWorkload(labor: { total: number }, anc: { total: number 
   return labor.total + anc.total * ANC_WORKLOAD_WEIGHT;
 }
 
+interface LaborLoad {
+  counts: { low: number; medium: number; high: number; total: number };
+  ancCounts: { total: number };
+}
+
+function laborSeverity({ counts }: LaborLoad): number {
+  return counts.high * 100 + counts.medium * 10 + counts.low;
+}
+
+/** Ascending by women in labour, high risk weighing most; ties go to the
+ *  busier hospital so the order still means something on a quiet day. */
+export function compareByLaborSeverity(a: LaborLoad, b: LaborLoad): number {
+  return (
+    laborSeverity(a) - laborSeverity(b) ||
+    combinedWorkload(a.counts, a.ancCounts) - combinedWorkload(b.counts, b.ancCounts)
+  );
+}
+
 // ─── Hospital console (/hospitals/[hcode]) ──────────────────────────────────
 // Values the console hard-coded before UI sub-project 4, named so copy can
 // quote them. NOTE: ancOverdueAfterDays (14) differs from the province

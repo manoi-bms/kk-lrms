@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import type { ReactNode } from 'react';
-import { Ambulance, BedDouble, CloudOff, Inbox, type LucideIcon } from 'lucide-react';
+import { Ambulance, BedDouble, CircleCheck, CloudOff, Inbox, type LucideIcon } from 'lucide-react';
 import { ILLUSTRATION_SRC, illustrationsEnabled, type IllustrationName } from '@/config/illustrations';
 import { cn } from '@/lib/utils';
 
@@ -9,6 +9,7 @@ const ICON: Record<IllustrationName, LucideIcon> = {
   referral: Ambulance,
   stale: CloudOff,
   generic: Inbox,
+  calm: CircleCheck,
 };
 
 export interface EmptyStateProps {
@@ -34,16 +35,16 @@ export function EmptyState({
       role="status"
       className={cn(
         'flex flex-col items-center gap-2 rounded-2xl px-6 py-8 text-center',
-        tone === 'warn' ? 'border border-warn/40 bg-warn-tint' : 'bg-surface-card shadow-soft',
+        tone === 'warn' && 'border border-warn/40 bg-warn-tint',
         className,
       )}
     >
       {illustrationsEnabled() ? (
-        <Image src={ILLUSTRATION_SRC[illustration]} alt="" width={260} height={195} className="h-auto w-[min(260px,62%)]" />
+        <Image src={ILLUSTRATION_SRC[illustration]} alt="" width={260} height={195} className="h-auto w-[min(220px,56%)]" />
       ) : (
         <Icon aria-hidden="true" className={cn('h-12 w-12', tone === 'warn' ? 'text-warn-text' : 'text-brand')} />
       )}
-      <h3 className={cn('text-title', tone === 'warn' ? 'text-warn-text' : 'text-brand')}>{title}</h3>
+      <h3 className={cn('text-title', tone === 'warn' ? 'text-warn-text' : 'text-ink')}>{title}</h3>
       {description && <div className="max-w-prose text-body text-ink-muted">{description}</div>}
       {action && <div className="mt-2">{action}</div>}
     </div>

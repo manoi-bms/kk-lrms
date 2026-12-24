@@ -9,7 +9,11 @@ import { SYNC_FRESHNESS_POLL } from '@/config/hospital-network';
 import { cn } from '@/lib/utils';
 
 const BAR =
-  'flex min-h-9 flex-wrap items-center gap-x-5 gap-y-1 border-b border-border bg-surface-muted px-5 py-1.5 text-label text-ink-muted';
+  'flex min-h-8 flex-wrap items-center gap-x-4 gap-y-0.5 text-label text-ink-muted';
+
+// Extra detail, dropped where the strip shares a line with the header (xl) and
+// on phones. Nothing is lost: the pill says how many hospitals are missing.
+const DETAIL = 'hidden items-center gap-2 md:inline-flex xl:hidden 2xl:inline-flex';
 
 function Dot({ tone }: { tone: 'ok' | 'warn' | 'danger' }) {
   const cls = { ok: 'bg-ok', warn: 'bg-warn', danger: 'bg-danger' }[tone];
@@ -40,7 +44,8 @@ function HighRisk({
       href={href}
       className="ml-auto rounded-full bg-danger px-3 py-0.5 font-semibold text-white"
     >
-      CPD เสี่ยงสูง {count} ราย{suffix}
+      CPD เสี่ยงสูง {count} ราย{' '}
+      {suffix && <span className="hidden sm:inline">{suffix.trimStart()}</span>}
     </Link>
   );
 }
@@ -120,28 +125,28 @@ export function StatusStrip({ variant }: { variant: 'provincial' | 'hospital' })
   const missing = p.reporting - p.fresh;
   return (
     <div className={BAR}>
-      <span className="inline-flex items-center gap-2">
+      <Link href="/hospitals" className="inline-flex items-center gap-2 hover:underline">
         <Dot tone="ok" />
         ข้อมูลสด{' '}
         <b className="tabular-nums text-ink">
           {p.fresh}/{p.reporting}
         </b>{' '}
         รพ.
-      </span>
+      </Link>
       {p.stale > 0 && (
-        <Link href="/hospitals" className="inline-flex items-center gap-2 hover:underline">
+        <Link href="/hospitals" className={cn(DETAIL, 'hover:underline')}>
           <Dot tone="warn" />
           ไม่ซิงค์เกิน 1 ชม. <b className="tabular-nums text-ink">{p.stale}</b> รพ.
         </Link>
       )}
       {p.never > 0 && (
-        <span className="inline-flex items-center gap-2">
+        <span className={DETAIL}>
           <Dot tone="danger" />
           ยังไม่เคยซิงค์ <b className="tabular-nums text-ink">{p.never}</b> รพ.
         </span>
       )}
       {clock && (
-        <span>
+        <span className={DETAIL}>
           อัปเดตล่าสุด <b className="tabular-nums text-ink">{clock}</b>
         </span>
       )}

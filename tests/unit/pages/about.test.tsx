@@ -11,7 +11,7 @@ describe('About page', () => {
   it('has one h1; the header art is decorative', () => {
     const { container } = render(<AboutPage />);
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    const art = container.querySelector('img[src*="about-header"]');
+    const art = container.querySelector('img[src*="scene-team"]');
     expect(art).not.toBeNull();
     expect(art).toHaveAttribute('alt', '');
     expect(art!.closest('[aria-hidden="true"]')).not.toBeNull();

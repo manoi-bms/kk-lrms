@@ -38,6 +38,15 @@ describe('StatusStrip', () => {
     expect(screen.getByText(/ยังไม่เคยซิงค์/)).toHaveTextContent('ยังไม่เคยซิงค์ 1 รพ.');
   });
 
+  it('fits one line where space is short: the pill already says how many hospitals are missing', () => {
+    swrState.data = summary;
+    render(<StatusStrip variant="provincial" />);
+    for (const el of [screen.getByRole('link', { name: /ไม่ซิงค์เกิน/ }), screen.getByText(/ยังไม่เคยซิงค์/), screen.getByText(/อัปเดตล่าสุด/)]) {
+      expect(el).toHaveClass('hidden', 'md:inline-flex', 'xl:hidden', '2xl:inline-flex');
+    }
+    expect(screen.getByRole('link', { name: /ข้อมูลสด/ })).toHaveAttribute('href', '/hospitals');
+  });
+
   it('hospital: own freshness badge + ward high-risk link', () => {
     swrState.data = summary;
     render(<StatusStrip variant="hospital" />);

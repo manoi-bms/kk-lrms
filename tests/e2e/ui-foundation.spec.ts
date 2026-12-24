@@ -79,7 +79,7 @@ test.describe('UI foundation', () => {
         log.push(`${route} @${w}: freshness ${res ? res.status() : 'no request'}`);
         await expect(page.locator('header.sticky')).toBeVisible();
         if (w >= 1024) await expect(page.locator('aside').first()).toBeVisible();
-        else await expect(page.getByRole('button', { name: 'เปิดเมนู' })).toBeVisible();
+        else await expect(page.locator('[data-phone-tabs]')).toBeVisible();
         const tiny = await page.evaluate(
           () =>
             [...document.querySelectorAll('body *')]

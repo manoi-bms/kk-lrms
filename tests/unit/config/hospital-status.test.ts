@@ -100,13 +100,8 @@ describe('kiosk copy is frozen verbatim', () => {
       ['OFFLINE', 'ติดต่อไม่ได้'],
       ['UNKNOWN', 'ยังไม่ sync'],
     ]);
-    expect(MAP_LEGEND.light.heading).toBe('สถานะการเชื่อมต่อ');
-    expect(MAP_LEGEND.light.items.map((i) => i.label)).toEqual([
-      'ออนไลน์',
-      'ระงับการซิงค์',
-      'ออฟไลน์',
-      'ยังไม่เคยซิงค์ / ไม่ทราบ',
-    ]);
-    expect(MAP_LEGEND.light.items.map((i) => i.tone)).toEqual(MAP_LEGEND.kiosk.items.map((i) => i.tone));
+    // The light map colours its pins by risk, so its legend explains risk.
+    expect(MAP_LEGEND.light.items.map((i) => i.tone)).toEqual(['danger', 'warn', 'ok', 'neutral']);
+    expect(MAP_LEGEND.light.items[0].label).toBe('มีผู้คลอดเสี่ยงสูง');
   });
 });

@@ -7,17 +7,17 @@
 
 :root {
 
-  /* ── Direction C tokens — mirror of src/config/design-tokens.ts ──
+  /* ── Design tokens — mirror of src/config/design-tokens.ts ──
      (parity-tested in tests/unit/config/design-tokens.test.ts) */
-  --surface-page: #FBF8F3;
+  --surface-page: #F2F6FA;
   --surface-card: #FFFFFF;
-  --surface-muted: #F3EFE6;
-  --ink: #22223B;
-  --ink-muted: #5C5C7A;
-  --ink-subtle: #6B6B85;
-  --brand: #2E3A87;
-  --brand-strong: #232D6B;
-  --brand-soft: #E4E6F4;
+  --surface-muted: #E8EFF6;
+  --ink: #14283D;
+  --ink-muted: #4F6478;
+  --ink-subtle: #5A6F83;
+  --brand: #1B3A6B;
+  --brand-strong: #122A50;
+  --brand-soft: #E4EDF8;
   --risk-high: #C0392B;
   --risk-high-text: #A1271B;
   --risk-high-tint: #FDECEA;
@@ -82,7 +82,7 @@
   --accent: var(--brand-soft);
   --accent-foreground: var(--brand-strong);
   --destructive: var(--risk-high);
-  --border: #E8E1D2;
+  --border: #D9E3EC;
   --input: var(--border);
   --ring: var(--brand);
   --chart-1: oklch(0.809 0.105 251.813);
@@ -90,7 +90,8 @@
   --chart-3: oklch(0.546 0.245 262.881);
   --chart-4: oklch(0.488 0.243 264.376);
   --chart-5: oklch(0.424 0.199 265.638);
-  --radius: 1rem;
+  /* Controls 9px (lg), panels 16px (2xl); the rem root is 18px. */
+  --radius: 0.5rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -112,18 +113,18 @@
   --text-body-lg: 17px;
   --text-body-lg--line-height: 1.6;
   --text-body-lg--font-weight: 500;
-  --text-title: 22px;
+  --text-title: 20px;
   --text-title--line-height: 1.35;
   --text-title--font-weight: 600;
-  --text-page: 26px;
-  --text-page--line-height: 1.3;
-  --text-page--font-weight: 700;
+  --text-page: 30px;
+  --text-page--line-height: 1.25;
+  --text-page--font-weight: 600;
   --text-kpi-sm: 26px;
   --text-kpi-sm--line-height: 1.15;
-  --text-kpi-sm--font-weight: 700;
+  --text-kpi-sm--font-weight: 600;
   --text-kpi: 34px;
   --text-kpi--line-height: 1.15;
-  --text-kpi--font-weight: 700;
+  --text-kpi--font-weight: 600;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-risk-low: var(--risk-low);
@@ -133,6 +134,7 @@
   --color-status-offline: var(--status-offline);
   --color-status-unknown: var(--status-unknown);
   --font-sans: var(--font-sarabun);
+  --font-heading: var(--font-anuphan), var(--font-sarabun);
   --font-mono: var(--font-jetbrains-mono);
   --color-accent-navy: var(--accent-navy);
   --color-accent-navy-strong: var(--accent-navy-strong);
@@ -218,7 +220,7 @@
   --color-danger: var(--danger);
   --color-danger-text: var(--danger-text);
   --color-danger-tint: var(--danger-tint);
-  --shadow-soft: 0 2px 8px rgb(46 58 135 / 0.07);
+  --shadow-soft: 0 1px 2px rgb(20 40 61 / 0.07), 0 6px 20px rgb(20 40 61 / 0.05);
 }
 
 .dark {
@@ -277,6 +279,31 @@
     font-size: 18px;
     @apply font-sans;
   }
+  h1,
+  h2,
+  h3,
+  .text-page,
+  .text-title,
+  .text-kpi,
+  .text-kpi-sm {
+    font-family: var(--font-heading);
+  }
+}
+
+/* Page-top picture dissolving into the page. Phones: words sit under the
+   picture. Wider: words sit on its plain left half. */
+@utility scene-fade {
+  background-image: linear-gradient(0deg, var(--surface-page) 8%, transparent 55%);
+  @media (min-width: 768px) {
+    background-image:
+      linear-gradient(90deg, var(--surface-page) 24%, transparent 62%),
+      linear-gradient(0deg, var(--surface-page) 0, transparent 24%);
+  }
+  @media (min-width: 1280px) {
+    background-image:
+      linear-gradient(90deg, var(--surface-page) 6%, transparent 48%),
+      linear-gradient(0deg, var(--surface-page) 0, transparent 24%);
+  }
 }
 
 /* T106: Row highlight animation when risk counts change */
@@ -327,7 +354,35 @@
   z-index: 0;
 }
 
-/* ─── Hospital pin (Leaflet DivIcon) ─────────────────────────────────── */
+/* ─── Count pin: women in labour per hospital (src/lib/map-pin.ts) ───── */
+.kk-count-pin {
+  display: grid;
+  place-items: center;
+  width: var(--pin-size);
+  height: var(--pin-size);
+  border-radius: 50%;
+  border: 3px solid var(--pin-color);
+  background: var(--surface-card);
+  color: var(--ink);
+  font: 600 14px/1 var(--font-sans), sans-serif;
+  box-shadow: 0 0 0 1.5px var(--surface-card), 0 1px 4px rgb(20 40 61 / 0.35);
+}
+.kk-count-pin--dot {
+  border: 0;
+  background: var(--pin-color);
+}
+.kk-count-pin--high {
+  background: var(--pin-color);
+  color: #ffffff;
+}
+.kk-count-pin--selected {
+  box-shadow: 0 0 0 2px var(--surface-card), 0 0 0 5px var(--brand);
+}
+.kk-count-pin--offline {
+  opacity: 0.55;
+}
+
+/* ─── Kiosk hospital pin (Leaflet DivIcon) ─────────────────────────────────── */
 /* Rendered inside a Leaflet marker's icon slot as a risk-colored "hospital
    sign" — white-bordered rounded square with a medical cross glyph. Size
    and color are supplied via inline CSS custom properties from React. */
@@ -540,9 +595,12 @@ html.kiosk-mode header.sticky {
   display: none !important;
 }
 
-/* Hide mobile hamburger button */
-html.kiosk-mode button[aria-label="เปิดเมนู"] {
+/* Hide the bottom tabs and the space reserved for them */
+html.kiosk-mode [data-phone-tabs] {
   display: none !important;
+}
+html.kiosk-mode [data-app-content] {
+  padding-bottom: 0;
 }
 
 /* Remove max-width constraint and change background */
@@ -597,7 +655,7 @@ html.kiosk-mode .kiosk-wrap table tr:hover td {
   background-color: rgba(255, 255, 255, 0.05);
 }
 
-/* Kiosk mode: HighRiskPatientList table row links */
+/* Kiosk mode: KioskLaborTable table row links */
 html.kiosk-mode .kiosk-wrap a[href*="/patients/"] {
   color: #e2e8f0;
 }

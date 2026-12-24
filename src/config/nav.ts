@@ -48,6 +48,13 @@ export const HOSPITAL_NAV_ITEMS: NavItem[] = [
   { href: '/profile', label: 'โปรไฟล์', icon: UserRound },
 ];
 
+const PHONE_TAB_COUNT = 4;
+
+/** Phones show the first pages as bottom tabs; the rest open from a sheet. */
+export function phoneTabs(items: NavItem[]): { tabs: NavItem[]; rest: NavItem[] } {
+  return { tabs: items.slice(0, PHONE_TAB_COUNT), rest: items.slice(PHONE_TAB_COUNT) };
+}
+
 export function navItemsFor(variant: ShellVariant, role: string | null | undefined): NavItem[] {
   return variant === 'hospital' ? HOSPITAL_NAV_ITEMS : filterNavByRole(NAV_ITEMS, role);
 }

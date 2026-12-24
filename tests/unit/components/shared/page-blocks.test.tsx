@@ -50,10 +50,25 @@ describe('KpiTile', () => {
     expect(value.className).toContain('tabular-nums');
     expect(value.className).toContain('text-kpi');
   });
-  it('high tone is the solid danger tile with white text', () => {
+  it('high tone colours the number, not the whole tile', () => {
     const { container } = render(<KpiTile label="เสี่ยงสูง" count={2} tone="high" />);
-    expect((container.firstChild as HTMLElement).className).toContain('bg-danger');
-    expect((container.firstChild as HTMLElement).className).toContain('text-white');
+    expect(screen.getByText('2')).toHaveClass('text-danger-text');
+    expect((container.firstChild as HTMLElement).className).not.toContain('bg-danger');
+  });
+  it('a zero is never an alarm, whatever the tone', () => {
+    render(<KpiTile label="เสี่ยงสูง" count={0} tone="high" />);
+    expect(screen.getByText('0')).not.toHaveClass('text-danger-text');
+  });
+  it('the grid is one panel; tiles are cells split by hairlines, not separate cards', () => {
+    const { container } = render(
+      <KpiGrid count={2}>
+        <KpiTile label="ก" count={1} />
+        <KpiTile label="ข" count={2} />
+      </KpiGrid>,
+    );
+    const grid = container.firstChild as HTMLElement;
+    expect(grid.className).toContain('bg-surface-card');
+    for (const tile of Array.from(grid.children)) expect(tile.className).not.toContain('shadow');
   });
   it('href makes the whole tile a link named by label and count', () => {
     render(<KpiTile label="เสี่ยงสูง" count={2} href="/?risk=high" />);
@@ -92,10 +107,10 @@ describe('KpiTile — sub-project 2', () => {
     expect(screen.getByText('รอคลอด')).toHaveAttribute('data-kpi-label');
   });
   it('renders a sub line, a test id on the root, and the ok tone', () => {
-    render(<KpiTile label="ส่งต่อ" count={0} tone="ok" sub="ไม่มีส่งต่อค้างเกิน SLA" testId="t" />);
+    render(<KpiTile label="เชื่อมต่อแล้ว" count={5} tone="ok" sub="จาก 27 แห่ง" testId="t" />);
     const root = screen.getByTestId('t');
-    expect(root.className).toContain('bg-ok-tint');
-    expect(within(root).getByText('ไม่มีส่งต่อค้างเกิน SLA')).toBeInTheDocument();
+    expect(within(root).getByText('5')).toHaveClass('text-ok-text');
+    expect(within(root).getByText('จาก 27 แห่ง')).toBeInTheDocument();
   });
 });
 
@@ -147,7 +162,7 @@ describe('KpiTile — toggle mode (sub-project 4)', () => {
     render(<KpiTile label="HR3" count={3} onSelect={() => {}} selected testId="t" />);
     expect(screen.getByRole('button', { name: 'HR3 3' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('t')).toHaveAttribute('data-selected', 'true');
-    expect(screen.getByTestId('t').className).toContain('ring-2');
+    expect(screen.getByTestId('t').className).toContain('bg-brand-soft');
   });
 
   it('null / undefined count renders an em dash, not 0', () => {

@@ -1,9 +1,9 @@
 """Regenerate the KK-LRMS illustration set from manifest.json.
 
 Usage: python3 scripts/illustrations/generate.py [--only file.webp]
-Writes public/illustrations/<file> (webp, max 900px, quality stepped down to
-fit <=150 KB) and records the seed actually used back into the manifest so
-reruns are reproducible.
+Writes public/illustrations/<file> (webp, longest side `max_px` or 900, quality
+stepped down to fit <=150 KB) and records the seed actually used back into the
+manifest so reruns are reproducible.
 """
 import base64, io, json, pathlib, sys, urllib.request
 from PIL import Image
@@ -13,10 +13,13 @@ MANIFEST = ROOT / "scripts/illustrations/manifest.json"
 OUT = ROOT / "public/illustrations"
 API = "https://text2image-flux2.bmscloud.in.th/v1/generate"
 MAX_BYTES = 150 * 1024
+DEFAULT_MAX_PX = 900
 
 
 def generate(style: str, item: dict) -> tuple[bytes, int]:
-    body = {"prompt": f"{item['prompt']} {style}", "aspect": item["aspect"],
+    size = ({"aspect": item["aspect"]} if "aspect" in item
+            else {"width": item["width"], "height": item["height"]})
+    body = {"prompt": f"{item['prompt']} {style}", **size,
             "num_inference_steps": 40, "transparent": item["transparent"]}
     if item.get("seed"):
         body["seed"] = item["seed"]
@@ -43,11 +46,11 @@ def trim_transparent(im: Image.Image, pad_ratio: float = 0.06) -> Image.Image:
                     min(box[2] + pad, im.width), min(box[3] + pad, im.height)))
 
 
-def to_webp(png: bytes, transparent: bool = False) -> bytes:
+def to_webp(png: bytes, transparent: bool = False, max_px: int = DEFAULT_MAX_PX) -> bytes:
     im = Image.open(io.BytesIO(png))
     if transparent:
         im = trim_transparent(im)
-    im.thumbnail((900, 900))
+    im.thumbnail((max_px, max_px))
     for q in (82, 74, 66, 58, 50):
         buf = io.BytesIO()
         im.save(buf, "WEBP", quality=q)
@@ -65,7 +68,7 @@ def main() -> None:
             continue
         print(f"[illustrations] generating {item['file']} (seed {item.get('seed') or 'new'}) ...", flush=True)
         png, seed = generate(manifest["style"], item)
-        data = to_webp(png, item["transparent"])
+        data = to_webp(png, item["transparent"], item.get("max_px", DEFAULT_MAX_PX))
         (OUT / item["file"]).write_bytes(data)
         item["seed"] = seed
         print(f"[illustrations] {item['file']}: {len(data)//1024} KB, seed {seed}", flush=True)

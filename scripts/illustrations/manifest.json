@@ -1,49 +1,132 @@
 {
   "model": "Qwen-Image-2.1 via https://text2image-flux2.bmscloud.in.th/v1/generate (num_inference_steps 40)",
-  "license": "Qwen Research License — production use requires sign-off (see spec §7)",
-  "style": "Flat vector editorial illustration, soft rounded shapes, limited palette of deep indigo #2e3a87, warm terracotta #c0392b accents, sage green #3f8f4f, soft sky blue and cream, subtle paper grain, generous negative space, friendly and professional Thai public-health style, no text, no letters, no logos, no red cross symbol, use a small green cross if a medical symbol is needed",
+  "license": "Qwen Research License — signed off by the owner on 2026-10-11",
+  "style": "Layered cut-paper collage illustration with soft shadows between paper layers, limited colours: deep indigo blue, pale sky blue, white, leaf green, small touches of coral, crisp clean shapes, contemporary, calm and dignified. No text, no letters, no numbers, no logos, no watermark, no red cross symbol.",
   "items": [
+    {
+      "file": "scene-province.webp",
+      "width": 1792,
+      "height": 704,
+      "max_px": 1600,
+      "transparent": false,
+      "seed": 7700,
+      "prompt": "Wide green rice fields in northeastern Thailand in the morning with several small white community hospitals with terracotta roofs scattered across the landscape, connected by winding country roads, two golden shower trees, distant blue hills. Very wide panoramic composition, all subjects in the right half, left half is plain empty pale sky."
+    },
+    {
+      "file": "scene-anc.webp",
+      "width": 1792,
+      "height": 704,
+      "max_px": 1600,
+      "transparent": false,
+      "seed": 7711,
+      "prompt": "A Thai midwife in a pale blue uniform sitting beside a smiling pregnant Thai woman in a handwoven indigo ikat skirt and white blouse, gently listening to her belly with a small handheld fetal doppler, bright antenatal clinic with potted plants and a window. Both women shown small from the waist up with a wide margin of empty wall above their heads, heads fully inside the frame. Very wide panoramic composition, all subjects in the right half, left half is plain empty pale wall."
+    },
+    {
+      "file": "scene-ward.webp",
+      "width": 1792,
+      "height": 704,
+      "max_px": 1600,
+      "transparent": false,
+      "seed": 7701,
+      "prompt": "A quiet, bright hospital labour room in Thailand: a neatly made delivery bed with pale blue linen, a small bedside monitor with a blank screen, an indigo curtain, a window with soft morning light and leaves outside, no people. Very wide panoramic composition, all subjects in the right half, left half is plain empty pale wall."
+    },
+    {
+      "file": "scene-referral.webp",
+      "width": 1792,
+      "height": 704,
+      "max_px": 1600,
+      "transparent": false,
+      "seed": 7712,
+      "prompt": "A white ambulance with a plain green stripe driving on a quiet country road through green rice fields in northeastern Thailand at dawn, a low white hospital with a terracotta roof and a golden shower tree at the end of the road. Very wide panoramic composition, all subjects in the right half, left half is plain empty pale sky."
+    },
+    {
+      "file": "scene-newborn.webp",
+      "width": 1792,
+      "height": 704,
+      "max_px": 1600,
+      "transparent": false,
+      "seed": 7714,
+      "prompt": "A newborn baby sleeping flat on the back on a firm flat mattress in a clear hospital bassinet, no pillow and no loose blankets, snugly wrapped in an indigo ikat cloth up to the chest, face clearly uncovered, small paper leaves and stars on the wall above. Very wide panoramic composition, all subjects in the right half, left half is plain empty pale wall."
+    },
+    {
+      "file": "scene-hospital.webp",
+      "width": 1792,
+      "height": 704,
+      "max_px": 1600,
+      "transparent": false,
+      "seed": 7715,
+      "prompt": "A welcoming two-storey Thai community hospital with white walls, a terracotta roof and a covered entrance, a small garden with frangipani trees, a bicycle and a bench in front, soft morning light. Very wide panoramic composition, all subjects in the right half, left half is plain empty pale sky."
+    },
+    {
+      "file": "scene-desk.webp",
+      "width": 1792,
+      "height": 704,
+      "max_px": 1600,
+      "transparent": false,
+      "seed": 7726,
+      "prompt": "A tidy nurse station desk by a window with green hills outside: a stethoscope lying flat, a small potted plant, a neat stack of three closed blank folders and a white mug, no people, no computer. Very wide panoramic composition, all subjects in the right half, left half is plain empty pale wall."
+    },
+    {
+      "file": "scene-team.webp",
+      "width": 1792,
+      "height": 704,
+      "max_px": 1600,
+      "transparent": false,
+      "seed": 7717,
+      "prompt": "Four friendly Thai health workers standing together outdoors in front of a small hospital: two midwives in pale blue uniforms, a doctor in a white coat and an ambulance driver in a green shirt, shown small and full height with heads fully inside the frame. Very wide panoramic composition, all subjects in the right half, left half is plain empty pale sky."
+    },
+    {
+      "file": "login-hero.webp",
+      "width": 1088,
+      "height": 1344,
+      "max_px": 1344,
+      "transparent": false,
+      "seed": 7721,
+      "prompt": "A Thai mother in a pale blue hospital gown holding her sleeping newborn wrapped in an indigo ikat cloth, and a Thai midwife in a crisp white nurse uniform with a plain collar standing close beside her with a gentle smile, hospital window behind them with rice fields and a golden shower tree. Portrait composition, all three people centred and fully inside the frame with empty space above their heads."
+    },
+    {
+      "file": "patient-placeholder.webp",
+      "width": 768,
+      "height": 768,
+      "max_px": 256,
+      "transparent": false,
+      "seed": 7703,
+      "prompt": "Simple head and shoulders portrait of a faceless Thai woman with black hair in a low bun wearing a pale blue hospital gown, plain flat sky blue background, centred, minimal, icon-like, no facial features."
+    },
     {
       "file": "empty-ward.webp",
       "aspect": "4:3",
       "transparent": true,
-      "seed": 62304410640514919,
-      "prompt": "A calm Thai nurse standing BESIDE (not behind) an empty, neatly made hospital delivery bed, full body visible, bed in front-left and nurse to the right with clear space between them."
+      "seed": 7731,
+      "prompt": "A single neatly made hospital delivery bed with pale blue linen beside a small bedside table with a vase of green leaves, whole bed visible, no people, isolated subject."
     },
     {
       "file": "empty-referral.webp",
       "aspect": "4:3",
       "transparent": true,
-      "seed": 314070409494873979,
-      "prompt": "Centered compact composition with generous empty margin on all four sides: a small white ambulance with a green cross on a short gentle curved road between two small friendly hospital buildings marked with small green crosses, all three objects fully visible inside the frame and close together, a dotted route line, quiet and calm."
+      "seed": 7732,
+      "prompt": "A small white ambulance with a plain green stripe parked beside a golden shower tree, whole vehicle visible, calm, isolated subject."
+    },
+    {
+      "file": "all-calm.webp",
+      "aspect": "4:3",
+      "transparent": true,
+      "seed": 7733,
+      "prompt": "A Thai midwife in a pale blue uniform standing relaxed with a gentle smile, holding a closed blank folder against her side, a few large green leaves behind her, shown from the knees up, isolated subject."
     },
     {
       "file": "state-stale.webp",
       "aspect": "4:3",
       "transparent": true,
-      "seed": 3482118292227061430,
-      "prompt": "A small simple hospital building with a large wall clock beside it and a gently disconnected cable plug, conveying data waiting to sync, calm not alarming."
+      "seed": 7744,
+      "prompt": "A small plain two-storey white office building with a terracotta roof, blank unmarked walls with only simple square windows and a door, under a pale cloud, a gently unplugged indigo cable curling in front of it, calm not alarming, isolated subject. No signs, no emblems, no crosses anywhere on the building."
     },
     {
       "file": "generic.webp",
       "aspect": "4:3",
       "transparent": true,
-      "seed": 5604033170171490886,
-      "prompt": "A tidy empty clipboard and a folded blanket on a soft rounded table, calm, nothing to do yet."
-    },
-    {
-      "file": "login-hero.webp",
-      "aspect": "3:2",
-      "transparent": false,
-      "seed": 6991217676267424919,
-      "prompt": "A Thai mother in a hospital gown cradling her newborn, a smiling Thai midwife nurse beside her checking a tablet, soft morning light through a window, cream background."
-    },
-    {
-      "file": "about-header.webp",
-      "aspect": "16:9",
-      "transparent": false,
-      "seed": 4050450674422409174,
-      "prompt": "Abstract decorative pattern of soft rounded shapes connected by thin indigo lines and small hospital icons with green crosses, clearly not a real map, cream background."
+      "seed": 7735,
+      "prompt": "An empty clipboard with blank white paper, a pencil and a small sprig of green leaves, calm, nothing to do yet, isolated subject."
     }
   ]
 }

@@ -136,6 +136,15 @@ describe('ListPageLayout', () => {
     expect(screen.getByText(/ข้อมูลหน้านี้ ณ/)).toBeInTheDocument();
     expect((container.firstChild as HTMLElement).className).toContain('@container');
   });
+  it('with a scene: the picture and the urgent line sit in the one h1 block', () => {
+    const { container } = render(
+      <ListPageLayout scene="referral" title="มีการส่งต่อ 12 ราย" attention="3 รายรอรับเกินเวลา" updatedAt={null}>
+        x
+      </ListPageLayout>,
+    );
+    expect(container.querySelector('img[src*="scene-referral"]')).toHaveAttribute('alt', '');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('มีการส่งต่อ 12 ราย 3 รายรอรับเกินเวลา');
+  });
   it('omits the freshness badge before the first success (never "ยังไม่เคยซิงค์")', () => {
     render(<ListPageLayout title="การส่งต่อ" updatedAt={null}>x</ListPageLayout>);
     expect(screen.queryByText(/ข้อมูลหน้านี้ ณ/)).toBeNull();

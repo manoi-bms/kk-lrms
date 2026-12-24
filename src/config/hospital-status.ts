@@ -118,22 +118,20 @@ export const CONNECTION_LABEL_TH: Record<ConnectionStatus, string> = {
 export interface MapLegendItem {
   tone: HospitalStatusTone;
   label: string;
-  sub: string;
+  /** Kiosk only: the light legend's labels stand alone. */
+  sub?: string;
 }
 
 export const MAP_LEGEND: Record<'light' | 'kiosk', { heading: string; ariaLabel: string; items: MapLegendItem[] }> = {
   light: {
-    heading: 'สถานะการเชื่อมต่อ',
-    ariaLabel: 'คำอธิบายสีจุดสถานะบนแผนที่',
+    // Pin colours, in the order riskColor() (ProvinceMapLeaflet) picks them.
+    heading: 'ตัวเลขคือผู้คลอดในห้องคลอด',
+    ariaLabel: 'คำอธิบายสีบนแผนที่',
     items: [
-      { tone: 'ok', label: HOSPITAL_LINK_STATUS.online.labelTh, sub: 'ซิงค์ปกติ' },
-      { tone: 'warn', label: HOSPITAL_LINK_STATUS.blocked.labelTh, sub: 'ระบบระงับไว้' },
-      { tone: 'danger', label: HOSPITAL_LINK_STATUS.offline.labelTh, sub: 'ติดต่อตู้ BMS ไม่ได้' },
-      {
-        tone: 'neutral',
-        label: `${HOSPITAL_LINK_STATUS.noSync.labelTh} / ${HOSPITAL_LINK_STATUS.unknown.labelTh}`,
-        sub: 'ยังไม่มีข้อมูล',
-      },
+      { tone: 'danger', label: 'มีผู้คลอดเสี่ยงสูง' },
+      { tone: 'warn', label: 'เสี่ยงปานกลาง หรือมีครรภ์ HR3' },
+      { tone: 'ok', label: 'ไม่มีกลุ่มเสี่ยง' },
+      { tone: 'neutral', label: 'ยังไม่มีข้อมูล' },
     ],
   },
   kiosk: {

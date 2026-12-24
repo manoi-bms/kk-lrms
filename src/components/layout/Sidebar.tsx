@@ -1,22 +1,20 @@
 'use client';
 import Link from 'next/link';
-import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import type { NavItem } from '@/config/nav';
 import { BrandMark } from '@/components/shared/BrandMark';
+import { BuildBadge } from '@/components/shared/BuildBadge';
 import { cn } from '@/lib/utils';
 
 export interface SidebarProps {
   items: NavItem[];
   isActive: (href: string) => boolean;
-  collapsed: boolean;
-  onToggle: () => void;
   homeHref: string;
-  /** Drawer mode (<1024px): closes on navigation. */
-  onNavigate?: () => void;
   className?: string;
 }
 
-export function Sidebar({ items, isActive, collapsed, onToggle, homeHref, onNavigate, className }: SidebarProps) {
+/** The menu on wide screens: a narrow rail where every icon carries its name.
+ *  Phones and tablets use PhoneTabs instead. */
+export function Sidebar({ items, isActive, homeHref, className }: SidebarProps) {
   const main = items.filter((i) => !i.adminOnly);
   const pinned = items.filter((i) => i.adminOnly);
   const renderItem = ({ href, label, icon: Icon }: NavItem) => {
@@ -25,44 +23,33 @@ export function Sidebar({ items, isActive, collapsed, onToggle, homeHref, onNavi
       <Link
         key={href}
         href={href}
-        onClick={onNavigate}
         aria-current={active ? 'page' : undefined}
-        title={collapsed ? label : undefined}
         className={cn(
-          'flex items-center gap-3 rounded-xl px-3 py-2 text-body font-medium transition-colors',
-          active ? 'bg-surface-page text-brand' : 'text-brand-soft hover:bg-white/10 hover:text-white',
+          'flex flex-col items-center gap-1 rounded-xl py-2.5 text-center text-caption font-medium transition-colors',
+          active ? 'bg-white text-brand-strong' : 'text-brand-soft hover:bg-white/10 hover:text-white',
         )}
       >
-        <Icon className="h-5 w-5 shrink-0" />
-        <span className={cn(collapsed && 'sr-only')}>{label}</span>
+        <Icon className="h-6 w-6 shrink-0" />
+        <span>{label}</span>
       </Link>
     );
   };
   return (
     <aside
       className={cn(
-        'flex h-full flex-col gap-1 bg-brand px-2.5 py-4 text-white transition-[width] duration-200',
-        collapsed ? 'w-[64px]' : 'w-[232px]',
+        'flex h-full w-[100px] shrink-0 flex-col gap-1 overflow-y-auto bg-brand-strong px-2 py-4 text-white print:hidden',
         className,
       )}
     >
-      <Link href={homeHref} className="mb-4 flex items-center gap-2.5 px-2" aria-label="KK-LRMS หน้าแรก">
-        <BrandMark tone="onBrand" size="sm" />
-        <span className={cn('text-body-lg font-bold', collapsed && 'sr-only')}>KK-LRMS</span>
+      <Link href={homeHref} className="mb-4 flex justify-center" aria-label="KK-LRMS หน้าแรก">
+        <BrandMark tone="onBrand" />
       </Link>
       <nav aria-label="เมนูหลัก" className="flex flex-1 flex-col gap-1">
         {main.map(renderItem)}
         <div className="flex-1" />
         {pinned.map(renderItem)}
       </nav>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-label={collapsed ? 'ขยายเมนู' : 'ย่อเมนู'}
-        className="mt-2 hidden items-center justify-center rounded-xl py-2 text-brand-soft hover:bg-white/10 lg:flex"
-      >
-        {collapsed ? <ChevronsRight className="h-5 w-5" /> : <ChevronsLeft className="h-5 w-5" />}
-      </button>
+      <BuildBadge className="mt-2 text-center text-brand-soft" />
     </aside>
   );
 }

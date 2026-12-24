@@ -24,6 +24,10 @@ describe('EmptyState', () => {
     expect(img.getAttribute('src')).toContain('state-stale.webp');
     expect(img).toHaveAttribute('alt', '');
   });
+  it('is not a card of its own, so it never makes a card inside a card', () => {
+    render(<EmptyState illustration="calm" title="ไม่มีผู้คลอดเสี่ยงสูง" />);
+    expect(screen.getByRole('status').className).not.toMatch(/shadow|bg-surface-card/);
+  });
   it('warn tone + description + action render', () => {
     render(
       <EmptyState

@@ -1,6 +1,5 @@
-// Responsive KPI tile grid: as many columns as fit at the minimum width, so a
-// tile never shrinks until Thai labels break one word per line (2026-10-11
-// visual review at 1024px with the 232px sidebar). Widths assume the 18px
+// One panel of figures split by hairlines: as many columns as fit at the
+// minimum width, so Thai labels never break one word per line. Widths assume the 18px
 // root: a 150px tile leaves ~114px for a text-kpi number with px-4 padding.
 //
 // Pass `count` (the number of tiles, 2-8) and the columns are balanced
@@ -19,15 +18,29 @@ const MIN = {
 export function KpiGrid({
   min = 'sm',
   count,
+  flat = false,
   className,
   children,
 }: {
   min?: keyof typeof MIN;
   /** Number of tiles; enables balanced rows for 2-8 tiles. */
   count?: number;
+  /** Inside a SectionCard: no panel of its own, just hairlines to the card's edges. */
+  flat?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   const balanced = count != null ? (BALANCED_COLUMNS[min] as Record<number, string>)[count] : undefined;
-  return <div className={cn('grid gap-3', balanced ?? MIN[min], className)}>{children}</div>;
+  return (
+    <div
+      className={cn(
+        'grid overflow-hidden',
+        flat ? '-mx-5 -mb-5 border-t border-border' : 'rounded-2xl bg-surface-card shadow-soft',
+        balanced ?? MIN[min],
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
 }

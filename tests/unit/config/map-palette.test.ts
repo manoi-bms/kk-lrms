@@ -6,8 +6,8 @@ describe('map palette', () => {
   it('light palette derives every colour from the tokens', () => {
     expect(mapPalette('light')).toEqual({
       boundaryStroke: COLOR.brand,
-      boundaryFill: 'rgba(46, 58, 135, 0.06)',
-      amphoeStroke: 'rgba(46, 58, 135, 0.18)',
+      boundaryFill: 'rgba(27, 58, 107, 0.06)',
+      amphoeStroke: 'rgba(27, 58, 107, 0.18)',
       high: COLOR.riskHigh,
       med: COLOR.riskMedium,
       low: COLOR.riskLow,

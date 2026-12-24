@@ -12,7 +12,7 @@ export function PageHeader({ title, subtitle, actions, freshness }: PageHeaderPr
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 pb-4">
       <div className="min-w-0">
-        <h1 className="text-page text-brand">{title}</h1>
+        <h1 className="text-page text-ink">{title}</h1>
         {subtitle && <p className="text-body text-ink-muted">{subtitle}</p>}
         {freshness && (
           <FreshnessBadge className="mt-1" lastSyncAt={freshness.lastSyncAt} syncStatus={freshness.syncStatus} label={freshness.label} />

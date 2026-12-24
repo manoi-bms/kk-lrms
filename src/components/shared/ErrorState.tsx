@@ -63,7 +63,7 @@ export function ErrorState({
           <button
             type="button"
             onClick={onRetry}
-            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-sm border border-border bg-white px-2 py-0.5 text-ink-muted transition-colors hover:bg-brand-soft"
+            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-lg border border-border bg-white px-3 py-1 font-medium text-brand transition-colors hover:bg-brand-soft"
           >
             <RefreshCw className="h-3 w-3" />
             ลองใหม่
@@ -86,9 +86,9 @@ export function ErrorState({
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-white px-3 py-1.5 text-caption text-ink-muted transition-colors hover:bg-brand-soft"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-label text-white transition-colors hover:bg-brand-strong"
         >
-          <RefreshCw className="h-3 w-3" />
+          <RefreshCw className="h-4 w-4" />
           ลองใหม่
         </button>
       )}

@@ -10,5 +10,5 @@ recorded there; `python3 scripts/illustrations/generate.py` reproduces them.
   (build-time) to fall back to icons.
 - Transparent items are trimmed to their subject (+6% padding) by
   `generate.py`, so they fill the EmptyState card.
-- No red-cross emblem (legally protected) — green cross or none.
-- `about-header.webp` is abstract; never present it as Khon Kaen geography.
+- No red-cross emblem anywhere (legally protected). Look at every new picture
+  before committing it: the model adds one unprompted.

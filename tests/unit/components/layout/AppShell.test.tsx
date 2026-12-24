@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
 
 const crumbsMock = vi.hoisted(() => ({ value: [{ label: 'ห้องคลอด' }] as { label: string; href?: string }[] }));
 
@@ -45,11 +46,26 @@ describe('AppShell', () => {
     expect(within(nav).getByRole('link', { name: /ห้องคลอด/ })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('collapse button toggles the rail and keeps accessible names', async () => {
-    render(<AppShell variant="hospital">page</AppShell>);
-    await userEvent.click(screen.getByRole('button', { name: 'ย่อเมนู' }));
-    expect(screen.getByRole('button', { name: 'ขยายเมนู' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /โปรไฟล์/ })).toBeInTheDocument();
+  it('every rail item shows its name: no icon-only state to decode', () => {
+    render(<AppShell variant="provincial">page</AppShell>);
+    const nav = screen.getByRole('navigation', { name: 'เมนูหลัก' });
+    for (const label of ['แดชบอร์ด', 'ฝากครรภ์', 'โรงพยาบาล', 'ส่งต่อ', 'ห้องคลอด']) {
+      expect(within(nav).getByText(label)).not.toHaveClass('sr-only');
+    }
+    expect(screen.queryByRole('button', { name: 'ย่อเมนู' })).toBeNull();
+  });
+
+  it('phone tabs: four pages plus a sheet that holds the rest', async () => {
+    render(<AppShell variant="provincial">page</AppShell>);
+    const tabs = screen.getByRole('navigation', { name: 'เมนูด้านล่าง' });
+    expect(within(tabs).getAllByRole('link')).toHaveLength(4);
+    await userEvent.click(within(tabs).getByRole('button', { name: 'เพิ่มเติม' }));
+    const sheet = screen.getByRole('dialog', { name: 'เมนูเพิ่มเติม' });
+    expect(within(sheet).getByRole('link', { name: 'ห้องคลอด' })).toHaveAttribute(
+      'href',
+      '/hospital-maternity-ward',
+    );
+    expect(within(sheet).getByRole('button', { name: 'ออกจากระบบ' })).toBeInTheDocument();
   });
 
   it('header shows breadcrumb, user identity and a logout button', () => {
@@ -59,9 +75,11 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'ออกจากระบบ' })).toBeInTheDocument();
   });
 
-  it('mobile drawer button exists with the kiosk-hidden label', () => {
+  it('kiosk contract: the phone tabs carry the attribute the kiosk stylesheet hides', () => {
     render(<AppShell variant="hospital">page</AppShell>);
-    expect(screen.getByRole('button', { name: 'เปิดเมนู' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'เมนูด้านล่าง' })).toHaveAttribute('data-phone-tabs');
+    const css = readFileSync('src/app/globals.css', 'utf8');
+    expect(css).toMatch(/html\.kiosk-mode \[data-phone-tabs\] \{\s*display: none !important;/);
   });
 
   it('falls back to the active nav label when no page sets breadcrumbs', () => {
@@ -75,11 +93,11 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: 'การตั้งค่าการแจ้งเตือน' })).toHaveAttribute('href', '/profile');
   });
 
-  it('mobile drawer: focus moves in on open, Escape closes it and returns focus to the menu button', async () => {
+  it('sheet: focus moves in on open, Escape closes it and returns focus to the button', async () => {
     render(<AppShell variant="hospital">page</AppShell>);
-    const opener = screen.getByRole('button', { name: 'เปิดเมนู' });
+    const opener = screen.getByRole('button', { name: 'เพิ่มเติม' });
     await userEvent.click(opener);
-    const dialog = screen.getByRole('dialog', { name: 'เมนู' });
+    const dialog = screen.getByRole('dialog', { name: 'เมนูเพิ่มเติม' });
     expect(dialog.contains(document.activeElement)).toBe(true);
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

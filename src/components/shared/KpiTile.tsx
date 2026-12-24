@@ -11,12 +11,17 @@ import { cn } from '@/lib/utils';
 
 export type KpiTone = 'default' | 'high' | 'warn' | 'ok';
 
-const TONE: Record<KpiTone, { box: string; label: string; value: string; sub: string }> = {
-  default: { box: 'bg-surface-card shadow-soft', label: 'text-ink-muted', value: 'text-brand', sub: 'text-ink-muted' },
-  high: { box: 'bg-danger text-white', label: 'text-white', value: 'text-white', sub: 'text-white' },
-  warn: { box: 'bg-warn-tint border border-warn/40', label: 'text-warn-text', value: 'text-warn-text', sub: 'text-warn-text' },
-  ok: { box: 'bg-ok-tint border border-ok/40', label: 'text-ok-text', value: 'text-ok-text', sub: 'text-ok-text' },
+// Only the number carries the tone. A wall of coloured tiles made a calm ward
+// look like an emergency.
+const VALUE_TONE: Record<KpiTone, string> = {
+  default: 'text-ink',
+  high: 'text-danger-text',
+  warn: 'text-warn-text',
+  ok: 'text-ok-text',
 };
+
+const HIT_AREA =
+  'absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand';
 
 type TileAction =
   | { href: string; onSelect?: undefined; selected?: undefined }
@@ -37,17 +42,18 @@ export type KpiTileProps = {
 } & TileAction;
 
 export function KpiTile({ label, count, unit, tone = 'default', href, onSelect, selected, hint, sub, testId, className }: KpiTileProps) {
-  const t = TONE[tone];
   const shown = typeof count === 'number' && Number.isFinite(count) ? count.toLocaleString('en-US') : '—';
+  const valueTone = count ? VALUE_TONE[tone] : 'text-ink-muted';
   return (
     <div
       data-testid={testId}
       data-selected={selected ? 'true' : undefined}
       className={cn(
-        'relative flex min-w-0 flex-col gap-1 rounded-2xl px-4 py-4',
-        t.box,
-        (href || onSelect) && 'transition-transform hover:-translate-y-0.5',
-        selected && 'ring-2 ring-brand ring-offset-2',
+        // Negative margins push the last column and row lines past the grid's
+        // edge, where it clips them (2px: column widths can be fractional).
+        'relative -mr-0.5 -mb-0.5 flex min-w-0 flex-col gap-0.5 border-r border-b border-border px-5 py-4',
+        (href || onSelect) && 'transition-colors hover:bg-brand-soft/60',
+        selected && 'bg-brand-soft shadow-[inset_0_-3px_0_var(--brand)]',
         className,
       )}
     >
@@ -55,7 +61,7 @@ export function KpiTile({ label, count, unit, tone = 'default', href, onSelect, 
         <Link
           href={href}
           aria-label={`${label} ${shown}`}
-          className="absolute inset-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+          className={HIT_AREA}
         />
       )}
       {onSelect && (
@@ -64,20 +70,20 @@ export function KpiTile({ label, count, unit, tone = 'default', href, onSelect, 
           aria-pressed={selected}
           aria-label={`${label} ${shown}`}
           onClick={onSelect}
-          className="absolute inset-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+          className={HIT_AREA}
         />
       )}
       <div className="flex items-start justify-between gap-2">
-        <div data-kpi-label className={cn('min-w-0 text-label', t.label)}>
+        <div data-kpi-label className="min-w-0 text-label text-ink-muted">
           {label}
         </div>
-        {hint && <HintButton label={label} title={hint.title} body={hint.body} className={t.label} />}
+        {hint && <HintButton label={label} title={hint.title} body={hint.body} className="text-ink-muted" />}
       </div>
-      <div data-kpi-value className={cn('whitespace-nowrap text-kpi tabular-nums', t.value)}>
+      <div data-kpi-value className={cn('whitespace-nowrap text-kpi tabular-nums', valueTone)}>
         {shown}
         {unit && shown !== '—' && <span className="ml-1 text-body">{unit}</span>}
       </div>
-      {sub && <div className={cn('text-caption', t.sub)}>{sub}</div>}
+      {sub && <div className="text-caption text-ink-muted">{sub}</div>}
     </div>
   );
 }

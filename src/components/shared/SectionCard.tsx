@@ -41,8 +41,8 @@ export function SectionCard({
     >
       <header className="mb-3 flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-title text-brand">{title}</h2>
-          {description && <p className="text-caption text-ink-muted">{description}</p>}
+          <h2 className="text-title text-ink">{title}</h2>
+          {description && <p className="text-label font-normal text-ink-muted">{description}</p>}
         </div>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </header>

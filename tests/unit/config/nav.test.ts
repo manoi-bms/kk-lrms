@@ -1,6 +1,6 @@
 // tests/unit/config/nav.test.ts
 import { describe, it, expect } from 'vitest';
-import { navItemsFor, NAV_ITEMS, HOSPITAL_NAV_ITEMS } from '@/config/nav';
+import { navItemsFor, phoneTabs, NAV_ITEMS, HOSPITAL_NAV_ITEMS } from '@/config/nav';
 
 describe('navItemsFor', () => {
   it('hospital variant: ward + profile only (previously an empty nav)', () => {
@@ -12,5 +12,19 @@ describe('navItemsFor', () => {
   });
   it('provincial admin sees everything', () => {
     expect(navItemsFor('provincial', 'ADMIN')).toHaveLength(NAV_ITEMS.length);
+  });
+});
+
+describe('phoneTabs', () => {
+  it('keeps four tabs and moves the rest to the sheet, losing nothing', () => {
+    const items = navItemsFor('provincial', 'ADMIN');
+    const { tabs, rest } = phoneTabs(items);
+    expect(tabs).toHaveLength(4);
+    expect([...tabs, ...rest]).toEqual(items);
+  });
+  it('a short menu needs no overflow', () => {
+    const { tabs, rest } = phoneTabs(HOSPITAL_NAV_ITEMS);
+    expect(tabs).toEqual(HOSPITAL_NAV_ITEMS);
+    expect(rest).toEqual([]);
   });
 });
