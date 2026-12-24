@@ -414,6 +414,7 @@ describe('P0-8: ANC Lab parsing, Rh-negative presentation, and Khon Kaen thalass
       mcvFl: null as number | null,
       dcipResult: null as string | null,
       hbEResult: null as string | null,
+      thalassemiaTestsDone: [],
     };
     // MCV alone without DCIP/HbE must still flag thalassemia overdue (misses HbE carriers!)
     expect(overdueInvestigations({ ...base, mcvFl: 82 }).map((r) => r.key)).toContain('thalassemia');

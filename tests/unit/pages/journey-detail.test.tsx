@@ -343,6 +343,27 @@ describe('JourneyDetailPage — assessment-completeness marker (WHO containment 
   });
 });
 
+describe('JourneyDetailPage — thalassemia reminder', () => {
+  const shared = fixture as unknown as Record<string, unknown>;
+  afterEach(() => {
+    delete shared.thalassemiaTestsDone;
+  });
+
+  it('stops asking for the screen once OF and DCIP have results', async () => {
+    shared.thalassemiaTestsDone = ['DCIP', 'OF'];
+    await renderPage();
+    // The GBS reminder proves the list itself rendered.
+    expect(await screen.findByText(/GBS culture/)).toBeInTheDocument();
+    expect(screen.queryByText(/Thalassemia screen/)).toBeNull();
+  });
+
+  it('asks for the screen when no test has a result', async () => {
+    shared.thalassemiaTestsDone = [];
+    await renderPage();
+    expect(await screen.findByText(/Thalassemia screen/)).toBeInTheDocument();
+  });
+});
+
 describe('JourneyDetailPage — sub-project 4 chrome', () => {
   it('no zoom; one h1 with the masked name; Thai back button', async () => {
     await renderPage();

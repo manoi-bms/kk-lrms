@@ -143,6 +143,14 @@ const THAL_RESULT_ID: AncLabResultShape = {
 // Data-quality bounds for plasma glucose, mg/dL; not diagnostic thresholds.
 const GLUCOSE: AncLabResultShape = { kind: 'numeric', min: 10, max: 900 };
 
+/** The woman's own tests that count towards thalassemia screening. */
+export const THALASSEMIA_SCREEN_TESTS = [
+  'OF',
+  'DCIP',
+  'HB_TYPING',
+] as const satisfies readonly AncLabTest[];
+export type ThalassemiaScreenTest = (typeof THALASSEMIA_SCREEN_TESTS)[number];
+
 export const ANC_LAB_TESTS: Record<AncLabTest, AncLabTestDefinition> = {
   HCT: {
     shape: { kind: 'numeric', min: HCT_PCT_PLAUSIBLE_MIN, max: HCT_PCT_PLAUSIBLE_MAX },

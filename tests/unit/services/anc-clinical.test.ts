@@ -16,6 +16,7 @@ import {
   FHR_LOW,
   HB_LOW,
   HB_SEVERE,
+  type OverdueInvestigationInput,
 } from '@/services/anc-clinical';
 
 // These tests pin the clinical rules ported verbatim out of the journey detail
@@ -226,6 +227,7 @@ describe('overdueInvestigations (RTCOG OB 66-029)', () => {
     mcvFl: null as number | null,
     dcipResult: null as string | null,
     hbEResult: null as string | null,
+    thalassemiaTestsDone: [],
   };
 
   it('reports nothing in early pregnancy with no data', () => {
@@ -240,6 +242,29 @@ describe('overdueInvestigations (RTCOG OB 66-029)', () => {
     const result = overdueInvestigations({ ...clear, gaWeeks: 20 });
     expect(result.map((r) => r.key)).toEqual(['thalassemia']);
     expect(result[0]).toMatchObject({ dueBy: '16w', severity: 'warn' });
+  });
+
+  const thalassemiaOverdue = (input: Partial<OverdueInvestigationInput>) =>
+    overdueInvestigations({ ...clear, gaWeeks: 20, ...input }).some((r) => r.key === 'thalassemia');
+
+  // OF + DCIP is the standard Thai screen; many hospitals never record an MCV.
+  it.each([
+    ['OF and DCIP from the lab rows', { thalassemiaTestsDone: ['OF', 'DCIP'] }],
+    ['OF with a DCIP summary', { thalassemiaTestsDone: ['OF'], dcipResult: 'NEG' }],
+    ['MCV with a DCIP lab row', { mcvFl: 82, thalassemiaTestsDone: ['DCIP'] }],
+    ['MCV with Hb typing', { mcvFl: 82, thalassemiaTestsDone: ['HB_TYPING'] }],
+  ] as const)('counts thalassemia screening as done for %s', (_label, input) => {
+    expect(thalassemiaOverdue(input)).toBe(false);
+  });
+
+  it.each([
+    ['OF alone', { thalassemiaTestsDone: ['OF'] }],
+    ['DCIP alone', { thalassemiaTestsDone: ['DCIP'] }],
+    ['MCV with OF, which screen for the same trait', { mcvFl: 82, thalassemiaTestsDone: ['OF'] }],
+    ['OF with a pending DCIP', { thalassemiaTestsDone: ['OF'], dcipResult: 'PENDING' }],
+    ['no lab rows', { thalassemiaTestsDone: [] }],
+  ] as const)('still flags thalassemia screening for %s', (_label, input) => {
+    expect(thalassemiaOverdue(input)).toBe(true);
   });
 
   it('flags every investigation, in order, for a term patient with nothing done', () => {
@@ -263,6 +288,7 @@ describe('overdueInvestigations (RTCOG OB 66-029)', () => {
       mcvFl: 80,
       dcipResult: 'NEG',
       hbEResult: null,
+      thalassemiaTestsDone: [],
     });
     expect(result).toEqual([]);
   });

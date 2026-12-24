@@ -27,6 +27,7 @@ import { STATUS_META, URGENCY_META } from '@/components/referrals/chips';
 import { Sparkline } from '@/components/charts/Sparkline';
 import { LabTile } from '@/components/patient/LabTile';
 import { codedTileStatus, serologyTile } from '@/services/anc-lab-presentation';
+import type { ThalassemiaScreenTest } from '@/config/anc-lab-canon';
 import { ANC_LAB_SEROLOGY_WITHHELD_NOTE } from '@/config/anc-lab-display';
 import { JourneyLabPanel } from '@/components/patient/JourneyLabPanel';
 import {
@@ -225,6 +226,7 @@ interface JourneyDetailResponse {
     laborStatus: string;
     admitDate: string;
   } | null;
+  thalassemiaTestsDone?: ThalassemiaScreenTest[];
 }
 
 // ─── Labels + thresholds ──────────────────────────────────────────────────
@@ -922,6 +924,7 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
       mcvFl: j.mcvFl,
       dcipResult: j.dcipResult,
       hbEResult: j.hbEResult,
+      thalassemiaTestsDone: data.thalassemiaTestsDone,
     });
 
     // Iron contraindication — RTCOG: Hb H / β-thal major / β-thal-HbE should

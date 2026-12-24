@@ -3,6 +3,7 @@
 // the WHO 8-contact schedule, pre-pregnancy BMI, and RTCOG OB 66-029 (2566)
 // investigation-timing checks. Ported verbatim from the detail page; pinned by
 // tests/unit/services/anc-clinical.test.ts.
+import type { ThalassemiaScreenTest } from '@/config/anc-lab-canon';
 
 // ─── Vital-sign severity bands ───────────────────────────────────────────────
 
@@ -159,10 +160,12 @@ export interface OverdueInvestigationInput {
   gbsResult: string | null | undefined;
   /** Whether Tdap was given in any visit this pregnancy. */
   tdapGiven: boolean;
-  // Thalassemia screen is "done" if any of these is present.
+  // Thalassemia screening: see the rule in overdueInvestigations.
   mcvFl: number | null | undefined;
   dcipResult: string | null | undefined;
   hbEResult: string | null | undefined;
+  /** Tests with a result among the lab rows; OF has no summary field above. */
+  thalassemiaTestsDone: readonly ThalassemiaScreenTest[] | null | undefined;
 }
 
 // RTCOG OB 66-029 (2566) — investigation-overdue checks. Each fires when the
@@ -205,11 +208,14 @@ export function overdueInvestigations(input: OverdueInvestigationInput): Overdue
   // Thalassemia screening (RTCOG / Khon Kaen MOPH) — requires BOTH MCV/OF
   // AND DCIP (or HbE/Hb typing), because HbE carriers (~40-50% in Northeast
   // Thailand) frequently have a normal MCV.
+  const thalassemiaTests = input.thalassemiaTestsDone ?? [];
+  const hasMcvOrOf = input.mcvFl != null || thalassemiaTests.includes('OF');
   const hasDcipOrHbE =
     (Boolean(input.dcipResult) && input.dcipResult !== 'PENDING') ||
-    (Boolean(input.hbEResult) && input.hbEResult !== 'PENDING');
-  const thalassemiaDone = input.mcvFl != null && hasDcipOrHbE;
-  if (ga > 16 && !thalassemiaDone) {
+    (Boolean(input.hbEResult) && input.hbEResult !== 'PENDING') ||
+    thalassemiaTests.includes('DCIP') ||
+    thalassemiaTests.includes('HB_TYPING');
+  if (ga > 16 && !(hasMcvOrOf && hasDcipOrHbE)) {
     overdue.push({
       key: 'thalassemia',
       labelTh: 'Thalassemia screen (1st visit)',

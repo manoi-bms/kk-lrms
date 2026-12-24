@@ -487,6 +487,44 @@ describe('journey-list service', () => {
       expect(res!.journey.syncedAt).toBeTruthy();
     });
 
+    it('lists the thalassemia tests that have a readable result', async () => {
+      const id = await insertJourney(db, { name: 'Screened Person', gaWeeks: 20 });
+      const other = await insertJourney(db, { name: 'Someone Else', gaWeeks: 20 });
+      const now = new Date().toISOString();
+      const insertLab = (journeyId: string, test: string, interpretation: string) =>
+        db.execute(
+          `INSERT INTO cached_anc_lab_results
+             (id, journey_id, hospital_id, source, source_key, canonical_test, interpretation,
+              content_hash, synced_at, created_at)
+           VALUES (?, ?, ?, 'anc_lab', ?, ?, ?, 'hash', ?, ?)`,
+          [
+            crypto.randomUUID(),
+            journeyId,
+            HOSP_A,
+            crypto.randomUUID(),
+            test,
+            interpretation,
+            now,
+            now,
+          ],
+        );
+      await insertLab(id, 'OF', 'negative');
+      await insertLab(id, 'OF', 'negative');
+      // A suspicious DCIP is a finished test, though the summary column stays empty.
+      await insertLab(id, 'DCIP', 'abnormal');
+      await insertLab(id, 'HB_TYPING', 'unknown');
+      await insertLab(id, 'HBSAG', 'negative');
+      await insertLab(other, 'HB_TYPING', 'negative');
+
+      const res = await getJourneyDetail(db, id);
+      expect(res!.thalassemiaTestsDone).toEqual(['DCIP', 'OF']);
+    });
+
+    it('lists no thalassemia tests when there are no lab rows', async () => {
+      const id = await insertJourney(db, { name: 'Unscreened', gaWeeks: 20 });
+      expect((await getJourneyDetail(db, id))!.thalassemiaTestsDone).toEqual([]);
+    });
+
     it('ancAssessment is null when there is no cached_anc_risks row at all', async () => {
       const id = await insertJourney(db, { name: 'No Screening', gaWeeks: 30 });
       const res = await getJourneyDetail(db, id);

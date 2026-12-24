@@ -9,6 +9,11 @@ import { toIsoString } from '@/lib/dates';
 import { decryptSafe } from '@/lib/encryption';
 import { CareStage } from '@/types/domain';
 import { ancFreshnessCutoffs, ancRegistryScopeSql, ANC_MAX_GA_WEEKS } from '@/config/anc-freshness';
+import {
+  THALASSEMIA_SCREEN_TESTS,
+  type AncLabInterpretation,
+  type ThalassemiaScreenTest,
+} from '@/config/anc-lab-canon';
 import { ANC_OPS, ancOpsCutoffs } from '@/config/anc-ops';
 import type {
   AncOpsCounts,
@@ -561,6 +566,25 @@ export async function getJourneyReferrals(
   }));
 }
 
+// Excludes unknown, missing and concealed, so an unread result keeps its reminder.
+const READABLE_RESULTS: readonly AncLabInterpretation[] = ['negative', 'positive', 'abnormal'];
+
+async function getThalassemiaTestsDone(
+  db: DatabaseAdapter,
+  journeyId: string,
+): Promise<ThalassemiaScreenTest[]> {
+  const rows = await db.query<{ canonical_test: ThalassemiaScreenTest }>(
+    `SELECT DISTINCT canonical_test
+       FROM cached_anc_lab_results
+      WHERE journey_id = ?
+        AND canonical_test IN (${THALASSEMIA_SCREEN_TESTS.map(() => '?').join(', ')})
+        AND interpretation IN (${READABLE_RESULTS.map(() => '?').join(', ')})
+      ORDER BY canonical_test`,
+    [journeyId, ...THALASSEMIA_SCREEN_TESTS, ...READABLE_RESULTS],
+  );
+  return rows.map((row) => row.canonical_test);
+}
+
 /** Newborn records for one journey — shared by journey + patient details. */
 export async function getJourneyNewborns(
   db: DatabaseAdapter,
@@ -771,5 +795,6 @@ export async function getJourneyDetail(
     referrals,
     newborns,
     laborAdmission,
+    thalassemiaTestsDone: await getThalassemiaTestsDone(db, journeyId),
   };
 }

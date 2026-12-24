@@ -1,5 +1,6 @@
 // T013: API response types per contracts/api-routes.md
 
+import type { ThalassemiaScreenTest } from '@/config/anc-lab-canon';
 import type { RiskLevel, ConnectionStatus, HospitalLevel, LaborStatus } from './domain';
 import type {
   MaternalScreenLocalTier,
@@ -632,6 +633,8 @@ export interface JourneyDetailResponse {
     laborStatus: string;
     admitDate: string;
   } | null;
+  /** Thalassemia tests that have a result in the lab rows. Names only. */
+  thalassemiaTestsDone: ThalassemiaScreenTest[];
 }
 
 /** See {@link JourneyDetailResponse.ancAssessment}. */
