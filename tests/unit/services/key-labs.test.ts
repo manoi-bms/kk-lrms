@@ -1,15 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { keyLabs } from '@/services/anc-lab-presentation';
+import type { DownStatus } from '@/config/down-screening';
 import type { JourneyDetailResponse } from '@/types/api';
 
 type Journey = JourneyDetailResponse['journey'];
-const read = (over: Partial<Journey>, withheld = false) =>
-  Object.fromEntries(keyLabs(over as Journey, withheld).map((l) => [l.label, l]));
+type Screening = NonNullable<JourneyDetailResponse['screening']>;
+
+const NO_TESTS: Screening = {
+  glucose: { status: 'needs_test', reasons: [], gct: null, ogtt: null, riskFactors: [] },
+  down: { status: 'no_result', tests: [] },
+};
+const labsOf = (
+  over: Partial<Journey>,
+  serologyWithheld = false,
+  screening: JourneyDetailResponse['screening'] = NO_TESTS,
+) => keyLabs({ journey: over as Journey, serologyWithheld, screening });
+const read = (...args: Parameters<typeof labsOf>) =>
+  Object.fromEntries(labsOf(...args).map((l) => [l.label, l]));
 
 describe('keyLabs', () => {
   it('is a list of blanks when nothing was sent, never of good results', () => {
     const all = Object.values(read({}));
-    expect(all).toHaveLength(12);
+    expect(all).toHaveLength(13);
     expect(all.every((l) => l.value === null && l.status === 'missing')).toBe(true);
   });
 
@@ -79,12 +91,57 @@ describe('keyLabs', () => {
     expect(
       read({ cervicalScreenType: 'HPV', cervicalScreenResult: 'ABNORMAL' })['คัดกรองมะเร็งปากมดลูก'],
     ).toMatchObject({ value: 'HPV ผิดปกติ', status: 'abnormal' });
+  });
+
+  const glucose = (over: Partial<Screening['glucose']>) =>
+    read({}, false, { ...NO_TESTS, glucose: { ...NO_TESTS.glucose, ...over } });
+  const day = { date: '2026-10-01', week: 26 };
+
+  it('shows the GCT with its number', () => {
+    expect(glucose({ gct: { ...day, value: 152, grade: 'raised' } }).GCT).toMatchObject({
+      value: '152 mg/dL',
+      status: 'abnormal',
+    });
+    expect(glucose({ gct: { ...day, value: 118, grade: 'clear' } }).GCT.status).toBe('normal');
+  });
+
+  it('shows every OGTT sample, and a gap where one is missing', () => {
+    const ogtt = { ...day, raised: [], unlabelled: [] };
     expect(
-      read({ aneuploidyMethod: 'CFDNA', aneuploidyResult: 'LOW_RISK' })['คัดกรองโครโมโซมทารก'],
-    ).toMatchObject({ value: 'cfDNA ความเสี่ยงต่ำ', status: 'normal' });
+      glucose({ ogtt: { ...ogtt, values: { fasting: 96, h1: 190, h2: 150 }, verdict: 'diabetes' } })
+        .OGTT,
+    ).toMatchObject({ value: '96/190/150/–', status: 'abnormal' });
+    expect(
+      glucose({ ogtt: { ...ogtt, values: {}, unlabelled: [170, 98], verdict: 'incomplete' } }).OGTT,
+    ).toMatchObject({ value: '170, 98 ไม่ระบุเวลา', status: 'neutral' });
+  });
+
+  it('still reads an OGTT that came as a word', () => {
     expect(read({ ogttResult: 'ABNORMAL' }).OGTT).toMatchObject({
       value: 'ผิดปกติ',
       status: 'abnormal',
     });
+  });
+
+  const DOWN = 'คัดกรองดาวน์ซินโดรม';
+  const down = (status: DownStatus, name = 'NIPT') =>
+    read({}, false, {
+      ...NO_TESTS,
+      down: { status, tests: [{ name, outcome: 'negative', ...day }] },
+    })[DOWN];
+
+  it('shows the Down syndrome result with its test', () => {
+    expect(down('low_risk')).toMatchObject({ value: 'NIPT เสี่ยงต่ำ', status: 'normal' });
+    expect(down('high_risk')).toMatchObject({ value: 'NIPT เสี่ยงสูง', status: 'abnormal' });
+    expect(down('abnormal', 'ตรวจโครโมโซม').status).toBe('abnormal');
+    expect(down('pending')).toMatchObject({ status: 'neutral' });
+  });
+
+  it('never calls a withheld or unread result missing', () => {
+    expect(read({}, true, { ...NO_TESTS, down: null })[DOWN].status).toBe('concealed');
+    const unread = read({}, false, null);
+    for (const label of ['GCT', 'OGTT', DOWN]) {
+      expect(unread[label]).toMatchObject({ value: 'โหลดผลไม่สำเร็จ', status: 'neutral' });
+    }
   });
 });

@@ -5,14 +5,8 @@ import { NoRecordLine } from '@/components/shared/NoRecordLine';
 import { keyLabs } from '@/services/anc-lab-presentation';
 import type { JourneyDetailResponse } from '@/types/api';
 
-export function KeyLabFacts({
-  journey,
-  serologyWithheld,
-}: {
-  journey: JourneyDetailResponse['journey'];
-  serologyWithheld?: boolean;
-}) {
-  const labs = keyLabs(journey, serologyWithheld);
+export function KeyLabFacts({ data }: { data: JourneyDetailResponse }) {
+  const labs = keyLabs(data);
   const known = labs.filter((l) => l.status !== 'missing');
   const missing = labs.filter((l) => l.status === 'missing').map((l) => l.label);
   return (

@@ -15,13 +15,18 @@ import type { DatabaseAdapter } from '@/db/adapter';
 import { isHospitalAncLabel } from '@/config/anc-classifying-canon';
 import { ANC_SEROLOGY_RISK_KEYS, isRestrictedDiagnosisCode } from '@/config/anc-risk-rules';
 import { listJourneyLabResults, type JourneyLabResult } from '@/services/anc-lab-results';
-import { getJourneyDetail } from '@/services/journey-list';
+import { getJourneyDetail, listJourneys, type JourneyListFilters } from '@/services/journey-list';
 import {
   getReferralDetail,
   listReferrals,
   type ReferralListFilters,
 } from '@/services/referral-list';
-import type { JourneyDetailResponse, ReferralDetail, ReferralListResponse } from '@/types/api';
+import type {
+  JourneyDetailResponse,
+  JourneyListResponse,
+  ReferralDetail,
+  ReferralListResponse,
+} from '@/types/api';
 import { ReferralStatus } from '@/types/domain';
 
 export type JourneyLabTier = 'full' | 'own_results';
@@ -193,7 +198,7 @@ function withholdRules(rules: readonly string[]): string[] {
   return [...new Set(kept)];
 }
 
-/** Removes HIV and syphilis status from a journey detail, except its referrals. */
+/** Removes HIV, syphilis and Down syndrome results from a journey detail, except its referrals. */
 function withholdSerology(detail: JourneyDetailResponse): JourneyDetailResponse {
   return {
     ...detail,
@@ -202,7 +207,10 @@ function withholdSerology(detail: JourneyDetailResponse): JourneyDetailResponse 
       hivResult: null,
       vdrlResult: null,
       pastMedicalHistory: null,
+      aneuploidyMethod: null,
+      aneuploidyResult: null,
     },
+    screening: detail.screening && { ...detail.screening, down: null },
     latestRisk: detail.latestRisk && {
       ...detail.latestRisk,
       triggeredRules: withholdRules(detail.latestRisk.triggeredRules),
@@ -231,6 +239,20 @@ export async function readJourneyDetailForHospital(
     referrals: await withholdRestrictedReferralsForHospital(db, detail.referrals, hospitalCode),
     serologyWithheld: true,
   };
+}
+
+/**
+ * The only way the pregnancy board reads its list. The board is province-wide,
+ * but a list or a count of high-risk Down results would give each one away, so
+ * both hold only the women this hospital has full access to.
+ */
+export async function readJourneyListForHospital(
+  db: DatabaseAdapter,
+  filters: JourneyListFilters,
+  hospitalCode: string | null | undefined,
+  now?: Date,
+): Promise<JourneyListResponse> {
+  return listJourneys(db, filters, now, (ids) => journeysWithFullAccess(db, ids, hospitalCode));
 }
 
 /** The only way the referral board reads its list; the board stays province-wide. */

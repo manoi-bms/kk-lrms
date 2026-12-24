@@ -9,6 +9,7 @@ import {
 } from '@/services/dashboard';
 import { getAncBoardCounts } from '@/services/journey-list';
 import { getReferralOpsCounts } from '@/services/referral-list';
+import { getScreeningOverview, type ScreeningOverview } from '@/services/pregnancy-screening';
 import { getWatchOverview, type WatchOverview } from '@/services/watch-overview';
 import type { DashboardContinuum } from '@/types/api';
 import { requireSession } from '@/lib/session-guard';
@@ -27,6 +28,7 @@ interface DashboardApiPayload {
   continuum: DashboardContinuum;
   /** Null when it could not be worked out; the page then says so. */
   watch: WatchOverview | null;
+  screening: ScreeningOverview | null;
   updatedAt: string;
 }
 
@@ -54,7 +56,16 @@ async function sampleAudit(userKey: string, action: string): Promise<boolean> {
 async function computeDashboardPayload(
   db: Awaited<ReturnType<typeof getDatabase>>,
 ): Promise<DashboardApiPayload> {
-  const [result, stageKPIs, alerts, trends, ancCounts, referralOps, watch] = await Promise.all([
+  const [
+    result,
+    stageKPIs,
+    alerts,
+    trends,
+    ancCounts,
+    referralOps,
+    watch,
+    screening,
+  ] = await Promise.all([
     getProvinceDashboard(db),
     getStageKPIs(db),
     getDashboardAlerts(db),
@@ -63,6 +74,10 @@ async function computeDashboardPayload(
     getReferralOpsCounts(db),
     getWatchOverview(db).catch((error: unknown) => {
       logger.error('watch_overview_failed', { error });
+      return null;
+    }),
+    getScreeningOverview(db).catch((error: unknown) => {
+      logger.error('screening_overview_failed', { error });
       return null;
     }),
   ]);
@@ -74,7 +89,7 @@ async function computeDashboardPayload(
     },
     referrals: { today: referralOps.today, last7d: referralOps.last7d },
   };
-  return { ...result, stageKPIs, alerts, trends, continuum, watch };
+  return { ...result, stageKPIs, alerts, trends, continuum, watch, screening };
 }
 
 export async function GET() {

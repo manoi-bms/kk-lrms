@@ -1,3 +1,5 @@
+import type { DownStatus } from '@/config/down-screening';
+import type { GlucoseStatus } from '@/config/glucose-screening';
 import { describe, expect, it } from 'vitest';
 import {
   careGiven,
@@ -181,6 +183,25 @@ describe('journeyAttention', () => {
       now: NOW,
     });
 
+  it('names high blood sugar and a high-risk Down result', () => {
+    const glucose = { reasons: [], gct: null, ogtt: null, riskFactors: [] };
+    const say = (status: GlucoseStatus, down: DownStatus | null) =>
+      journeyAttention({
+        journey: { careStage: 'PREGNANCY', edc: inDays(60), lastAncDate: inDays(-10) },
+        visits: [visit()],
+        watch: watch({}),
+        screening: { glucose: { ...glucose, status }, down: down && { status: down, tests: [] } },
+        now: NOW,
+      });
+    expect(say('diabetes', 'high_risk')).toEqual({
+      attention: ['น้ำตาลในเลือดสูงขณะตั้งครรภ์', 'ดาวน์ซินโดรม เสี่ยงสูง'],
+      attentionTone: 'warn',
+    });
+    expect(say('needs_ogtt', null).attention).toEqual(['GCT สูง ยังไม่มีผล OGTT']);
+    // Most women have no result yet: the card says so, the header does not nag.
+    expect(say('needs_test', 'no_result').attentionTone).toBe('calm');
+  });
+
   it('leads with a dangerous pressure, in red', () => {
     expect(say({}, watch({ level: 'danger', label: 'ความดันสูงมาก 170/112' }))).toEqual({
       attention: ['ความดันสูงมาก 170/112'],
@@ -242,14 +263,11 @@ describe('historyFindings', () => {
         severeLungDisease: false,
         proteinuria24hMg: 350,
         creatinineMgDl: 0.8,
-        gdmRiskFactors: ['pcos', 'unheard_of'],
       }),
     ).toEqual([
       { label: 'เคยมี PE/DVT', tone: 'danger' },
       { label: 'โปรตีนปัสสาวะ 24 ชม. 350 mg', tone: 'danger' },
       { label: 'Creatinine 0.8 mg/dL', tone: 'neutral' },
-      { label: 'เสี่ยงเบาหวาน: PCOS', tone: 'warn' },
-      { label: 'เสี่ยงเบาหวาน: unheard_of', tone: 'warn' },
     ]);
   });
 

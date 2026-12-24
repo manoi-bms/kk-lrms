@@ -16,6 +16,8 @@ import { NewbornOutcomesCard } from '@/components/patient/detail/NewbornOutcomes
 import { ReferralHistoryCard } from '@/components/patient/detail/ReferralHistoryCard';
 import { CareCard } from '@/components/pregnancy/CareCard';
 import { CareScheduleCard } from '@/components/pregnancy/CareScheduleCard';
+import { DownScreeningCard } from '@/components/pregnancy/DownScreeningCard';
+import { GlucoseScreeningCard } from '@/components/pregnancy/GlucoseScreeningCard';
 import { LaborAdmissionNotice } from '@/components/pregnancy/LaborAdmissionNotice';
 import { PregnancyFactsStrip } from '@/components/pregnancy/PregnancyFactsStrip';
 import { PregnancyHeader } from '@/components/pregnancy/PregnancyHeader';
@@ -78,7 +80,7 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
     );
   }
 
-  const { journey, referrals, newborns, laborAdmission, serologyWithheld } = data;
+  const { journey, referrals, newborns, laborAdmission, serologyWithheld, screening } = data;
   const pregnant = journey.careStage === 'PREGNANCY';
   const delivered = !pregnant && journey.careStage !== 'LABOR';
 
@@ -95,7 +97,7 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
       <PregnancyHeader
         journey={journey}
         assessment={data.ancAssessment}
-        {...journeyAttention({ journey, visits, watch: data.watch })}
+        {...journeyAttention({ journey, visits, watch: data.watch, screening })}
         actions={
           <Button
             variant="outline"
@@ -121,6 +123,13 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
           >
             <PregnancyRiskCard data={data} />
             {pregnant && <MaternalWatchCard watch={data.watch ?? null} />}
+            {/* She still needs a sugar test after the birth, if she had diabetes. */}
+            {(!delivered || screening?.glucose.status === 'diabetes') && (
+              <GlucoseScreeningCard glucose={screening?.glucose ?? null} />
+            )}
+            {pregnant && (
+              <DownScreeningCard down={screening?.down ?? null} withheld={serologyWithheld} />
+            )}
             {!delivered && <CareScheduleCard data={data} visits={visits} />}
             <CareCard journey={journey} visits={visits} />
             {referrals.length > 0 && <ReferralHistoryCard referrals={referrals} />}
@@ -136,7 +145,7 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
                   <span data-testid="serology-withheld-note">{ANC_LAB_SEROLOGY_WITHHELD_NOTE}</span>
                 </InlineNotice>
               )}
-              <KeyLabFacts journey={journey} serologyWithheld={serologyWithheld} />
+              <KeyLabFacts data={data} />
             </SectionCard>
             <JourneyLabPanel journeyId={journeyId} />
             <VaccineScanCard journey={journey} visits={visits} />

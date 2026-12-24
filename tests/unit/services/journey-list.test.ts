@@ -537,32 +537,12 @@ describe('journey-list service', () => {
       expect((await getJourneyDetail(db, id))!.thalassemiaTestsDone).toEqual([]);
     });
 
-    it('says in which week her last sugar test was done', async () => {
+    it('carries her diabetes and Down syndrome screening', async () => {
       const id = await insertJourney(db, { name: 'Sugar', gaWeeks: 32, edc: daysAheadIso(56) });
-      const insertGlucose = (test: string, daysAgo: number, value: number | null) =>
-        db.execute(
-          `INSERT INTO cached_anc_lab_results
-             (id, journey_id, hospital_id, source, source_key, canonical_test, numeric_value,
-              result_date, content_hash, synced_at, created_at)
-           VALUES (?, ?, ?, 'lab_order', ?, ?, ?, ?, 'hash', ?, ?)`,
-          [
-            crypto.randomUUID(),
-            id,
-            HOSP_A,
-            crypto.randomUUID(),
-            test,
-            value,
-            daysAgoIso(daysAgo),
-            daysAgoIso(0),
-            daysAgoIso(0),
-          ],
-        );
-      expect((await getJourneyDetail(db, id))!.lastGlucoseTestWeek).toBeNull();
-      await insertGlucose('GST', 20 * 7, 118);
-      await insertGlucose('OGTT_2H', 5 * 7, 132);
-      // Ordered, but no number came back: that is not a test done.
-      await insertGlucose('OGTT_2H', 7, null);
-      expect((await getJourneyDetail(db, id))!.lastGlucoseTestWeek).toBe(27);
+      expect((await getJourneyDetail(db, id))!.screening).toMatchObject({
+        glucose: { status: 'needs_test' },
+        down: { status: 'no_result' },
+      });
     });
 
     // The board works her week out from the due date; her own page said "unknown".

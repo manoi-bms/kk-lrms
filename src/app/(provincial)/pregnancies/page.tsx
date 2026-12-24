@@ -40,6 +40,7 @@ import {
   LastAncCell,
   PregnancyIdentity,
 } from '@/components/shared/PregnancyCells';
+import { ScreeningChips } from '@/components/shared/ScreeningChips';
 import { watchHint, WatchChips } from '@/components/shared/WatchChips';
 import { SplitBar, SplitLegend } from '@/components/shared/SplitBar';
 import { ancRiskParts } from '@/components/shared/anc-risk-parts';
@@ -59,6 +60,16 @@ import {
   ANC_LAST_VISIT_MAX_AGE_DAYS,
   ANC_MAX_GA_WEEKS,
 } from '@/config/anc-freshness';
+import { DOWN_HIGH_TH, DOWN_SCREEN_WEEKS, DOWN_WINDOW_TH } from '@/config/down-screening';
+import {
+  FASTING_DIABETES_MG_DL,
+  GCT_MG_DL,
+  GLUCOSE_STATUS_TH,
+  GLUCOSE_WINDOW_TH,
+  OGTT_100G_MG_DL,
+  OGTT_SAMPLES,
+  SCREENING_SOURCE_TH,
+} from '@/config/glucose-screening';
 import { LIST_PAGE } from '@/config/list-page';
 import { pregnanciesHeadline } from '@/config/page-headlines';
 import { PIH_BP, WATCH_PROVISIONAL_TH } from '@/config/maternal-watch';
@@ -66,6 +77,7 @@ import type {
   AncOpsCounts,
   JourneyListItem,
   JourneyListResponse,
+  JourneyScreeningCounts,
   JourneyWatchCounts,
 } from '@/types/api';
 
@@ -78,6 +90,7 @@ function JourneyRisk({ journey: j }: { journey: JourneyListItem }) {
     <div className="flex flex-wrap items-center gap-1.5">
       <AncRiskChip level={j.ancRiskLevel} />
       {j.watch && <WatchChips watch={j.watch} />}
+      {j.screening && <ScreeningChips screening={j.screening} />}
     </div>
   );
 }
@@ -118,11 +131,10 @@ function JourneyCard({ journey: j }: { journey: JourneyListItem }) {
         <PregnancyIdentity woman={j} />
         <AncRiskChip level={j.ancRiskLevel} />
       </div>
-      {j.watch && (
-        <div className="mt-2 flex flex-wrap gap-1.5 empty:hidden">
-          <WatchChips watch={j.watch} />
-        </div>
-      )}
+      <div className="mt-2 flex flex-wrap gap-1.5 empty:hidden">
+        {j.watch && <WatchChips watch={j.watch} />}
+        {j.screening && <ScreeningChips screening={j.screening} />}
+      </div>
       <div className="mt-2 flex flex-wrap items-end gap-x-4 gap-y-1 text-label font-normal text-ink-muted">
         {j.gaWeeks != null && <GaCell weeks={j.gaWeeks} />}
         <span>ฝากครรภ์ {j.ancVisitCount} ครั้ง</span>
@@ -275,6 +287,73 @@ const WATCH_COHORTS: CohortDef<JourneyWatchCounts>[] = [
   },
 ];
 
+const SCREENING_COHORTS: CohortDef<JourneyScreeningCounts>[] = [
+  {
+    testId: 'kpi-glucose-high',
+    cohort: 'glucose_high',
+    label: GLUCOSE_STATUS_TH.diabetes,
+    value: (s) => s.glucoseHigh,
+    toneWhenPositive: 'high',
+    hint: {
+      title: GLUCOSE_STATUS_TH.diabetes,
+      body: `โรงพยาบาลบันทึกว่าเป็นเบาหวาน หรือ GCT ตั้งแต่ ${GCT_MG_DL.diabetes} หรือ OGTT ถึงเกณฑ์ ${OGTT_SAMPLES.map((s) => OGTT_100G_MG_DL[s]).join('/')} ตั้งแต่ 2 ค่า หรือน้ำตาลหลังอดอาหารตั้งแต่ ${FASTING_DIABETES_MG_DL} mg/dL`,
+    },
+  },
+  {
+    testId: 'kpi-glucose-ogtt',
+    cohort: 'glucose_ogtt',
+    label: GLUCOSE_STATUS_TH.needs_ogtt,
+    value: (s) => s.glucoseOgtt,
+    toneWhenPositive: 'warn',
+    hint: {
+      title: GLUCOSE_STATUS_TH.needs_ogtt,
+      body: `GCT ครั้งล่าสุดตั้งแต่ ${GCT_MG_DL.raised} mg/dL และยังไม่มีผล OGTT ที่ครบชุดหลังจากนั้น`,
+    },
+  },
+  {
+    testId: 'kpi-glucose-review',
+    cohort: 'glucose_review',
+    label: GLUCOSE_STATUS_TH.needs_review,
+    value: (s) => s.glucoseReview,
+    toneWhenPositive: 'warn',
+    hint: {
+      title: GLUCOSE_STATUS_TH.needs_review,
+      body: 'OGTT ไม่ครบชุดแต่มีค่าที่ถึงเกณฑ์แล้ว หรือไม่ได้ระบุเวลาที่เจาะ ให้ดูผลเต็มใน HOSxP',
+    },
+  },
+  {
+    testId: 'kpi-glucose-untested',
+    cohort: 'glucose_untested',
+    label: GLUCOSE_STATUS_TH.needs_test,
+    value: (s) => s.glucoseUntested,
+    hint: {
+      title: GLUCOSE_STATUS_TH.needs_test,
+      body: `ถึงช่วง ${GLUCOSE_WINDOW_TH} แล้ว หรือมีปัจจัยเสี่ยงและยังไม่เคยตรวจ อาจตรวจแล้วแต่โรงพยาบาลยังไม่ได้ส่งผล`,
+    },
+  },
+  {
+    testId: 'kpi-down-high',
+    cohort: 'down_high',
+    label: DOWN_HIGH_TH,
+    value: (s) => s.downHigh,
+    toneWhenPositive: 'high',
+    hint: {
+      title: DOWN_HIGH_TH,
+      body: 'นับเฉพาะรายที่ฝากครรภ์กับโรงพยาบาลของท่าน หรือส่งต่อมาที่โรงพยาบาลของท่าน เป็นผลคัดกรอง ต้องตรวจยืนยัน',
+    },
+  },
+  {
+    testId: 'kpi-down-untested',
+    cohort: 'down_untested',
+    label: 'ยังไม่มีผลคัดกรองดาวน์ซินโดรม',
+    value: (s) => s.downUntested,
+    hint: {
+      title: 'ยังไม่มีผลคัดกรองดาวน์ซินโดรม',
+      body: `อายุครรภ์ตั้งแต่ ${DOWN_SCREEN_WEEKS.from} สัปดาห์ (ช่วงตรวจ ${DOWN_WINDOW_TH}) และไม่มีผลในระบบ อาจตรวจแล้วแต่โรงพยาบาลยังไม่ได้ส่งผล`,
+    },
+  },
+];
+
 /** One panel of counts; each count opens its own list, pressed again it closes. */
 function CohortTiles<Counts>({
   defs,
@@ -360,6 +439,7 @@ function PregnanciesBoard() {
   const counts = data?.counts ?? null;
   const opsCounts = data?.opsCounts ?? null;
   const watchCounts = data?.watchCounts ?? null;
+  const screeningCounts = data?.screeningCounts ?? null;
   const hospitalCounts = data?.hospitalCounts ?? [];
   const hasActiveFilters = Boolean(riskFilter || cohortFilter || hospitalFilter || search.query);
 
@@ -429,6 +509,15 @@ function PregnanciesBoard() {
         <CohortTiles
           defs={WATCH_COHORTS}
           counts={watchCounts}
+          selected={cohortFilter}
+          onSelect={toggleCohort}
+        />
+      </SectionCard>
+
+      <SectionCard title="คัดกรองเบาหวานและดาวน์ซินโดรม" description={SCREENING_SOURCE_TH}>
+        <CohortTiles
+          defs={SCREENING_COHORTS}
+          counts={screeningCounts}
           selected={cohortFilter}
           onSelect={toggleCohort}
         />

@@ -10,6 +10,7 @@ import { generateKey } from '@/lib/encryption';
 import { processAncWebhook, type WebhookAncPayload } from '@/services/webhook';
 import { insertAncScreeningIfChanged } from '@/services/anc-screening';
 import type { SseManager } from '@/lib/sse';
+import type { JourneyDetailResponse } from '@/types/api';
 
 let db: DatabaseAdapter;
 let mockSessionUser: Record<string, unknown> | null = null;
@@ -145,6 +146,22 @@ describe('GET /api/journeys/[journeyId] — HIV and syphilis visibility', () => 
     expect(body.serologyWithheld).toBe(false);
     expect(body.latestRisk?.triggeredRules).toEqual([...SEROLOGY_RULES, ...OTHER_RULES]);
   }
+
+  it('keeps a Down syndrome result from an unrelated hospital, and says it is kept', async () => {
+    await db.execute(
+      `UPDATE maternal_journeys SET aneuploidy_method = 'CFDNA', aneuploidy_result = 'HIGH_RISK'`,
+    );
+    signInAt(REGISTERING.hcode);
+    const own = (await (await call(journeyId)).json()) as JourneyDetailResponse;
+    expect(own.screening?.down?.status).toBe('high_risk');
+    signInAt(UNRELATED.hcode);
+    const text = await (await call(journeyId)).text();
+    const other = JSON.parse(text) as JourneyDetailResponse;
+    expect(other.screening?.down).toBeNull();
+    expect(other.screening?.glucose.status).toBeTruthy();
+    expect(other.serologyWithheld).toBe(true);
+    expect(text).not.toMatch(/HIGH_RISK|high_risk/);
+  });
 
   // A hospital can call its HIV item anything, so its own wording is not shown.
   it('shows an unrelated hospital that a local risk item exists, not what it says', async () => {

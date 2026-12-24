@@ -23,6 +23,8 @@ import {
   ANC_LAB_STICKY_POSITIVE_TESTS,
   type AncLabTest,
 } from '@/config/anc-lab-canon';
+import { DOWN_STATUS_TH, type DownStatus } from '@/config/down-screening';
+import { OGTT_SAMPLES } from '@/config/glucose-screening';
 import { interpretStoredResult, testNamedBy } from '@/services/anc-lab-classifier';
 import type { JourneyLabResult } from '@/services/anc-lab-results';
 import type { JourneyDetailResponse } from '@/types/api';
@@ -139,19 +141,67 @@ const THALASSEMIA_TYPE_TH: Record<string, string> = {
   TRAIT: 'พาหะ',
   NORMAL: 'ปกติ',
 };
-const ANEUPLOIDY_METHOD: Record<string, string> = {
-  SERUM_T1: 'เลือดไตรมาส 1',
-  QUAD_T2: 'Quad test',
-  CFDNA: 'cfDNA',
-};
-const ANEUPLOIDY_RESULT_TH: Record<string, string> = {
-  LOW_RISK: 'ความเสี่ยงต่ำ',
-  HIGH_RISK: 'ความเสี่ยงสูง',
-};
 const CERVICAL_METHOD: Record<string, string> = { PAP: 'Pap smear', HPV: 'HPV' };
 
+type Screening = JourneyDetailResponse['screening'];
+
+/** The screening was not read, which is not the same as having no result. */
+const unread = (label: string): KeyLab => ({ label, value: 'โหลดผลไม่สำเร็จ', status: 'neutral' });
+
+function gctLab(screening: Screening): KeyLab {
+  if (!screening) return unread('GCT');
+  const { gct } = screening.glucose;
+  if (!gct) return { label: 'GCT', value: null, status: 'missing' };
+  return {
+    label: 'GCT',
+    value: `${gct.value} mg/dL`,
+    status: gct.grade === 'clear' ? 'normal' : 'abnormal',
+  };
+}
+
+const OGTT_TILE = { diabetes: 'abnormal', clear: 'normal', incomplete: 'neutral' } as const;
+
+/** Fasting, 1, 2 and 3 hours, e.g. "96/190/150/–". */
+function ogttLab(screening: Screening): KeyLab {
+  const ogtt = screening?.glucose.ogtt;
+  if (!ogtt) return unread('OGTT');
+  const timed = OGTT_SAMPLES.some((s) => ogtt.values[s] !== undefined);
+  return {
+    label: 'OGTT',
+    value: timed
+      ? OGTT_SAMPLES.map((s) => ogtt.values[s] ?? '–').join('/')
+      : `${ogtt.unlabelled.join(', ')} ไม่ระบุเวลา`,
+    status: OGTT_TILE[ogtt.verdict],
+  };
+}
+
+const DOWN_TILE: Record<DownStatus, KeyLab['status']> = {
+  abnormal: 'abnormal',
+  high_risk: 'abnormal',
+  unclear: 'neutral',
+  pending: 'neutral',
+  no_result: 'missing',
+  not_due: 'missing',
+  low_risk: 'normal',
+  normal: 'normal',
+};
+
+function downLab(screening: Screening, withheld: boolean | undefined): KeyLab {
+  const label = 'คัดกรองดาวน์ซินโดรม';
+  if (withheld) return { label, value: ANC_LAB_SEROLOGY_WITHHELD_LABEL, status: 'concealed' };
+  const down = screening?.down;
+  if (!down) return unread(label);
+  const status = DOWN_TILE[down.status];
+  const value = [down.tests[0]?.name, DOWN_STATUS_TH[down.status]].filter(Boolean).join(' ');
+  return { label, value: status === 'missing' ? null : value, status };
+}
+
 /** The tests every pregnancy should have, in the order they are asked about. */
-export function keyLabs(j: Journey, withheld?: boolean): KeyLab[] {
+export function keyLabs({
+  journey: j,
+  serologyWithheld: withheld,
+  screening,
+}: Pick<JourneyDetailResponse, 'journey' | 'serologyWithheld' | 'screening'>): KeyLab[] {
   const coded = (
     label: string,
     value: string | null | undefined,
@@ -167,14 +217,8 @@ export function keyLabs(j: Journey, withheld?: boolean): KeyLab[] {
     return { label, value: labCodeWord(tile.value) ?? tile.statusLabel, status: tile.status };
   };
   /** A result with the method it came from, e.g. "HPV ผิดปกติ". */
-  const byMethod = (
-    lab: KeyLab,
-    method: string | undefined,
-    words: Record<string, string> = {},
-  ): KeyLab =>
-    lab.value === null
-      ? lab
-      : { ...lab, value: [method, words[lab.value] ?? lab.value].filter(Boolean).join(' ') };
+  const byMethod = (lab: KeyLab, method: string | undefined): KeyLab =>
+    lab.value === null ? lab : { ...lab, value: [method, lab.value].filter(Boolean).join(' ') };
 
   const blood = [j.bloodGroup, j.rhFactor && (RH_SIGN[j.rhFactor] ?? j.rhFactor)].filter(Boolean);
   const type = j.thalassemiaType;
@@ -192,7 +236,10 @@ export function keyLabs(j: Journey, withheld?: boolean): KeyLab[] {
     coded('HBsAg', j.hbsagResult),
     serology('VDRL', j.vdrlResult, 'VDRL_RPR'),
     serology('HIV', j.hivResult, 'HIV'),
-    coded('OGTT', j.ogttResult, 'NORMAL', 'ABNORMAL'),
+    gctLab(screening),
+    screening && !screening.glucose.ogtt
+      ? coded('OGTT', j.ogttResult, 'NORMAL', 'ABNORMAL')
+      : ogttLab(screening),
     {
       label: 'MCV',
       value: j.mcvFl == null ? null : `${j.mcvFl} fL`,
@@ -210,11 +257,7 @@ export function keyLabs(j: Journey, withheld?: boolean): KeyLab[] {
       coded('คัดกรองมะเร็งปากมดลูก', j.cervicalScreenResult, 'NORMAL', 'ABNORMAL'),
       CERVICAL_METHOD[j.cervicalScreenType ?? ''],
     ),
-    byMethod(
-      coded('คัดกรองโครโมโซมทารก', j.aneuploidyResult, 'LOW_RISK', 'HIGH_RISK'),
-      ANEUPLOIDY_METHOD[j.aneuploidyMethod ?? ''],
-      ANEUPLOIDY_RESULT_TH,
-    ),
+    downLab(screening, withheld),
   ];
 }
 

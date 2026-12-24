@@ -79,14 +79,14 @@ export function CareScheduleCard({
   const waiting = overdueInvestigations({
     gaWeeks: j.gaWeeks,
     anatomyScanDate: j.anatomyScanDate,
-    ogttResult: j.ogttResult,
     gbsResult: j.gbsResult,
     tdapGiven: !vaccineFacts(visits).missing.includes('Tdap'),
     mcvFl: j.mcvFl,
     dcipResult: j.dcipResult,
     hbEResult: j.hbEResult,
     thalassemiaTestsDone: data.thalassemiaTestsDone,
-    lastGlucoseTestWeek: data.lastGlucoseTestWeek,
+    glucoseStatus: data.screening?.glucose.status,
+    downStatus: data.screening?.down?.status,
   });
   return (
     <SectionCard title="นัดและการตรวจ">
@@ -103,10 +103,7 @@ export function CareScheduleCard({
             <h3 className="text-body font-semibold text-warn-text">ถึงกำหนดแล้ว แต่ยังไม่มีผลในระบบ</h3>
             <ul className="mt-1 flex flex-col gap-1 text-body text-ink">
               {waiting.map((w) => (
-                <li key={w.key}>
-                  {w.labelTh}
-                  {w.note && <span className="block text-caption text-ink-muted">{w.note}</span>}
-                </li>
+                <li key={w.key}>{w.labelTh}</li>
               ))}
             </ul>
             <p className="mt-2 text-caption text-ink-muted">

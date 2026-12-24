@@ -9,6 +9,12 @@ export const GCT_MG_DL = { raised: 140, diabetes: 200 } as const;
 
 export const OGTT_SAMPLES = ['fasting', 'h1', 'h2', 'h3'] as const;
 export type OgttSample = (typeof OGTT_SAMPLES)[number];
+export const OGTT_SAMPLE_TH: Record<OgttSample, string> = {
+  fasting: 'ก่อนดื่ม',
+  h1: '1 ชม.',
+  h2: '2 ชม.',
+  h3: '3 ชม.',
+};
 
 /** Carpenter & Coustan, 100 g: diabetes from two samples at or above. */
 export const OGTT_100G_MG_DL: Record<OgttSample, number> = { fasting: 95, h1: 180, h2: 155, h3: 140 };
@@ -68,6 +74,9 @@ export const GLUCOSE_STATUS_TH: Record<GlucoseStatus, string> = {
   clear: 'ผลน้ำตาลไม่ถึงเกณฑ์เบาหวาน',
 };
 
+/** Statuses somebody has to act on for this woman. */
+export const GLUCOSE_ACT_ON: readonly GlucoseStatus[] = ['diabetes', 'needs_ogtt', 'needs_review'];
+
 export const GLUCOSE_STATUS_TONE: Record<GlucoseStatus, StatusTone> = {
   diabetes: 'danger',
   needs_ogtt: 'warn',
@@ -77,3 +86,7 @@ export const GLUCOSE_STATUS_TONE: Record<GlucoseStatus, StatusTone> = {
   not_due: 'neutral',
   clear: 'neutral',
 };
+
+export const SCREENING_SOURCE_TH = 'เกณฑ์คู่มือฝากครรภ์ กรมอนามัย 2565 รอสูติแพทย์ยืนยัน';
+export const SCREENING_UNREAD_TH =
+  'โหลดผลคัดกรองไม่สำเร็จ ให้ดูผลในรายการผลแล็บหรือใน HOSxP ระบบจะลองใหม่ให้เองในรอบถัดไป';

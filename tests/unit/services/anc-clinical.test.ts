@@ -1,3 +1,5 @@
+import type { DownStatus } from '@/config/down-screening';
+import type { GlucoseStatus } from '@/config/glucose-screening';
 import { describe, it, expect } from 'vitest';
 import {
   sevBp,
@@ -233,14 +235,14 @@ describe('overdueInvestigations (RTCOG OB 66-029)', () => {
   const clear = {
     gaWeeks: null as number | null,
     anatomyScanDate: null as string | null,
-    ogttResult: null as string | null,
     gbsResult: null as string | null,
     tdapGiven: false,
     mcvFl: null as number | null,
     dcipResult: null as string | null,
     hbEResult: null as string | null,
     thalassemiaTestsDone: [],
-    lastGlucoseTestWeek: null as number | null,
+    glucoseStatus: null as GlucoseStatus | null,
+    downStatus: null as DownStatus | null,
   };
 
   it('reports nothing in early pregnancy with no data', () => {
@@ -281,10 +283,16 @@ describe('overdueInvestigations (RTCOG OB 66-029)', () => {
   });
 
   it('flags every investigation, in order, for a term patient with nothing done', () => {
-    const result = overdueInvestigations({ ...clear, gaWeeks: 38 });
+    const result = overdueInvestigations({
+      ...clear,
+      gaWeeks: 38,
+      glucoseStatus: 'needs_test',
+      downStatus: 'no_result',
+    });
     expect(result.map((r) => r.key)).toEqual([
+      'down',
       'anatomy_scan',
-      'ogtt',
+      'glucose',
       'gbs',
       'tdap',
       'thalassemia',
@@ -295,39 +303,39 @@ describe('overdueInvestigations (RTCOG OB 66-029)', () => {
     const result = overdueInvestigations({
       gaWeeks: 38,
       anatomyScanDate: '2026-02-01',
-      ogttResult: 'NORMAL',
       gbsResult: 'NEG',
       tdapGiven: true,
       mcvFl: 80,
       dcipResult: 'NEG',
       hbEResult: null,
       thalassemiaTestsDone: [],
-      lastGlucoseTestWeek: null,
+      glucoseStatus: 'clear',
+      downStatus: 'low_risk',
     });
     expect(result).toEqual([]);
   });
 
-  it('treats a PENDING OGTT/GBS as still overdue', () => {
-    const ogtt = overdueInvestigations({ ...clear, gaWeeks: 31, ogttResult: 'PENDING' });
-    expect(ogtt.map((r) => r.key)).toContain('ogtt');
+  it('treats a PENDING GBS as still overdue', () => {
     const gbs = overdueInvestigations({ ...clear, gaWeeks: 37, gbsResult: 'PENDING' });
     expect(gbs.map((r) => r.key)).toContain('gbs');
   });
 
-  // The summary column is never filled by HOSxP; the result is in the lab rows.
-  it('counts a sugar test from the lab rows, if it was done inside the window', () => {
-    const at = (lastGlucoseTestWeek: number | null) =>
-      overdueInvestigations({ ...clear, gaWeeks: 32, lastGlucoseTestWeek }).find(
-        (r) => r.key === 'ogtt',
-      );
-    expect(at(26)).toBeUndefined();
-    expect(at(24)).toBeUndefined();
-    // An early test does not replace the one at 24-28 weeks, but it is mentioned.
-    expect(at(11)?.note).toBe('ตรวจน้ำตาลครั้งล่าสุดเมื่อ 11 สัปดาห์');
-    expect(at(null)?.note).toBeUndefined();
+  it('asks for a sugar test and a Down test only when their own rules say one is due', () => {
+    const keys = (over: Partial<OverdueInvestigationInput>) =>
+      overdueInvestigations({ ...clear, ...over }).map((r) => r.key);
+    expect(keys({ gaWeeks: 29, glucoseStatus: 'needs_test' })).toContain('glucose');
+    // Still inside the 24-28 week window: due, not overdue.
+    expect(keys({ gaWeeks: 28, glucoseStatus: 'needs_test' })).not.toContain('glucose');
+    expect(keys({ gaWeeks: 29, glucoseStatus: 'diabetes' })).not.toContain('glucose');
+    expect(keys({ gaWeeks: 19, downStatus: 'no_result' })).toContain('down');
+    expect(keys({ gaWeeks: 18, downStatus: 'no_result' })).not.toContain('down');
+    expect(keys({ gaWeeks: 19, downStatus: 'pending' })).not.toContain('down');
+    // Withheld from this viewer, or not loaded: nothing is known, so nothing is claimed.
+    expect(keys({ gaWeeks: 38 })).not.toContain('down');
+    expect(keys({ gaWeeks: 38 })).not.toContain('glucose');
   });
 
-  it('respects the GA boundaries (anatomy >22, ogtt >30, gbs/tdap thresholds)', () => {
+  it('respects the GA boundaries (anatomy >22, gbs/tdap thresholds)', () => {
     expect(overdueInvestigations({ ...clear, gaWeeks: 22 }).map((r) => r.key)).not.toContain(
       'anatomy_scan',
     );

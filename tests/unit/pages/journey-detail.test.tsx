@@ -2,7 +2,7 @@
 // behind it have their own tests (journey-findings, anc-clinical, key-labs).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { ANC_LAB_SEROLOGY_WITHHELD_NOTE } from '@/config/anc-lab-display';
-import { render, screen, within, act } from '@testing-library/react';
+import { cleanup, render, screen, within, act } from '@testing-library/react';
 import { Suspense } from 'react';
 import { SWRConfig } from 'swr';
 import JourneyDetailPage from '@/app/(provincial)/pregnancies/[journeyId]/page';
@@ -91,6 +91,16 @@ const fixture = {
     admitDate: new Date(Date.now() - 6 * HOURS).toISOString(),
   },
   watch: null as object | null,
+  screening: {
+    glucose: {
+      status: 'needs_test',
+      reasons: ['เลยช่วงตรวจ 24-28 สัปดาห์ แล้ว'],
+      gct: null as object | null,
+      ogtt: null,
+      riskFactors: [] as string[],
+    },
+    down: { status: 'no_result', tests: [] } as object | null,
+  },
 };
 
 /** The same woman before she was admitted. */
@@ -209,12 +219,11 @@ describe('JourneyDetailPage — redesign', () => {
     expect(screen.queryByText('hr1_previous_lbw')).toBeNull();
   });
 
-  it('surfaces the high-risk history panel (PE/DVT, proteinuria, GDM factors)', async () => {
+  it('surfaces the high-risk history panel (PE/DVT, proteinuria)', async () => {
     await renderPage();
     const panel = await screen.findByTestId('high-risk-history');
     expect(within(panel).getByText(/PE\/DVT/)).toBeInTheDocument();
     expect(within(panel).getByText(/350/)).toBeInTheDocument();
-    expect(within(panel).getByText(/obesity/)).toBeInTheDocument();
   });
 });
 
@@ -459,11 +468,49 @@ describe('JourneyDetailPage — tests the hospital may have done but not sent', 
     expect(card).not.toHaveTextContent(/OVERDUE|NOT GIVEN|DUE ≤/);
   });
 
-  it('drops the sugar test once the lab rows hold one from the right weeks', async () => {
-    await renderPageWithFixture({ ...pregnant, lastGlucoseTestWeek: 26 });
-    const card = await screen.findByRole('region', { name: 'นัดและการตรวจ' });
-    expect(card).toHaveTextContent('GBS culture');
-    expect(card).not.toHaveTextContent('OGTT');
+  it('drops the sugar test once there is one from the right weeks', async () => {
+    const card = () => screen.findByRole('region', { name: 'นัดและการตรวจ' });
+    await renderPageWithFixture(pregnant);
+    expect(await card()).toHaveTextContent('GCT หรือ OGTT');
+    expect(await card()).toHaveTextContent('คัดกรองดาวน์ซินโดรม');
+    cleanup();
+    const { glucose, down } = pregnant.screening;
+    await renderPageWithFixture({
+      ...pregnant,
+      screening: { glucose: { ...glucose, status: 'clear' }, down },
+    });
+    expect(await card()).toHaveTextContent('GBS culture');
+    expect(await card()).not.toHaveTextContent('OGTT');
+  });
+
+  it('shows the GCT among the key results, on its own card and in the header', async () => {
+    const { glucose, down } = pregnant.screening;
+    const gct = { value: 152, date: '2026-10-01', week: 26, grade: 'raised' };
+    await renderPageWithFixture({
+      ...pregnant,
+      screening: { glucose: { ...glucose, status: 'needs_ogtt', gct }, down },
+    });
+    const region = (name: string) => screen.findByRole('region', { name });
+    expect(await region('ผลตรวจสำคัญ')).toHaveTextContent('152 mg/dL');
+    expect(await region('คัดกรองเบาหวานขณะตั้งครรภ์')).toHaveTextContent('GCT สูง ยังไม่มีผล OGTT');
+    expect(screen.getAllByText('GCT สูง ยังไม่มีผล OGTT').length).toBeGreaterThan(1);
+    expect(await region('คัดกรองดาวน์ซินโดรม')).toHaveTextContent('ยังไม่มีผลในระบบ');
+  });
+
+  it('after the birth keeps the diabetes card only for a woman who had it', async () => {
+    const { glucose, down } = fixture.screening;
+    const delivered = { ...fixture, journey: { ...fixture.journey, careStage: 'DELIVERED' } };
+    await renderPageWithFixture(delivered);
+    expect(await screen.findByRole('region', { name: 'ผลตรวจสำคัญ' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'คัดกรองเบาหวานขณะตั้งครรภ์' })).toBeNull();
+    cleanup();
+    await renderPageWithFixture({
+      ...delivered,
+      screening: { glucose: { ...glucose, status: 'diabetes' }, down },
+    });
+    expect(
+      await screen.findByRole('region', { name: 'คัดกรองเบาหวานขณะตั้งครรภ์' }),
+    ).toBeInTheDocument();
   });
 
   it('lists vaccines and scans without a record as unknown', async () => {

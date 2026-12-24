@@ -385,9 +385,33 @@ describe('PregnanciesPage — stale data', () => {
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('ความดันสูงอันตราย 2 ราย');
     });
 
+    it('does the same for diabetes and Down syndrome screening', async () => {
+      const data = withWatch();
+      data.journeys[0].screening = { glucose: 'needs_ogtt', downHigh: true };
+      data.screeningCounts = {
+        glucoseHigh: 118,
+        glucoseOgtt: 21,
+        glucoseReview: 9,
+        glucoseUntested: 610,
+        downHigh: 1,
+        downUntested: 1150,
+      };
+      const { fetcher } = renderPage(data);
+      const tile = await screen.findByTestId('kpi-glucose-high');
+      expect(tile).toHaveTextContent('118');
+      expect(screen.getByTestId('kpi-down-untested')).toHaveTextContent('1,150');
+      expect(screen.getAllByText('GCT สูง ยังไม่มีผล OGTT').length).toBeGreaterThan(1);
+      expect(screen.getAllByText('ดาวน์ซินโดรม เสี่ยงสูง').length).toBeGreaterThan(0);
+      fireEvent.click(toggleIn(tile));
+      await waitFor(() =>
+        expect(fetcher.mock.calls.some(([url]) => url.includes('cohort=glucose_high'))).toBe(true),
+      );
+    });
+
     it('shows a dash, not zero, when it could not be worked out', async () => {
       renderPage();
       expect(await screen.findByTestId('kpi-pih-danger')).toHaveTextContent('—');
+      expect(screen.getByTestId('kpi-glucose-high')).toHaveTextContent('—');
     });
   });
 });

@@ -5,6 +5,12 @@
 // tests/unit/services/anc-clinical.test.ts.
 import { normalizeProteinuriaGrade } from '@/services/maternal-screening';
 import type { ThalassemiaScreenTest } from '@/config/anc-lab-canon';
+import { DOWN_SCREEN_WEEKS, DOWN_WINDOW_TH, type DownStatus } from '@/config/down-screening';
+import {
+  GLUCOSE_SCREEN_WEEKS,
+  GLUCOSE_WINDOW_TH,
+  type GlucoseStatus,
+} from '@/config/glucose-screening';
 
 // ─── Vital-sign severity bands ───────────────────────────────────────────────
 
@@ -145,14 +151,11 @@ export interface OverdueInvestigation {
   labelTh: string;
   dueBy: string;
   severity: 'warn' | 'high';
-  /** What is on record instead, in Thai. */
-  note?: string;
 }
 
 export interface OverdueInvestigationInput {
   gaWeeks: number | null;
   anatomyScanDate: string | null | undefined;
-  ogttResult: string | null | undefined;
   gbsResult: string | null | undefined;
   /** Whether Tdap was given in any visit this pregnancy. */
   tdapGiven: boolean;
@@ -162,19 +165,24 @@ export interface OverdueInvestigationInput {
   hbEResult: string | null | undefined;
   /** Tests with a result among the lab rows; OF has no summary field above. */
   thalassemiaTestsDone: readonly ThalassemiaScreenTest[] | null | undefined;
-  /** Week of her last GCT or OGTT with a number, from the lab rows. HOSxP never
-   *  fills `ogttResult`, so without this the reminder never goes away. */
-  lastGlucoseTestWeek: number | null | undefined;
+  /** From her screening; null when it was not read or may not be shown. */
+  glucoseStatus: GlucoseStatus | null | undefined;
+  downStatus: DownStatus | null | undefined;
 }
-
-/** Start of the 24-28 week window: an earlier test has to be repeated. */
-const GLUCOSE_SCREEN_FROM_WEEK = 24;
 
 // RTCOG OB 66-029 (2566) — investigation-overdue checks. Each fires when the
 // clinical window has passed without the corresponding result.
 export function overdueInvestigations(input: OverdueInvestigationInput): OverdueInvestigation[] {
   const ga = input.gaWeeks ?? 0;
   const overdue: OverdueInvestigation[] = [];
+  if (ga > DOWN_SCREEN_WEEKS.to && input.downStatus === 'no_result') {
+    overdue.push({
+      key: 'down',
+      labelTh: `คัดกรองดาวน์ซินโดรม (${DOWN_WINDOW_TH})`,
+      dueBy: `${DOWN_SCREEN_WEEKS.to}w`,
+      severity: 'high',
+    });
+  }
   if (ga > 22 && !input.anatomyScanDate) {
     overdue.push({
       key: 'anatomy_scan',
@@ -183,17 +191,12 @@ export function overdueInvestigations(input: OverdueInvestigationInput): Overdue
       severity: 'warn',
     });
   }
-  const glucoseWeek = input.lastGlucoseTestWeek ?? null;
-  const glucoseDone =
-    (input.ogttResult != null && input.ogttResult !== 'PENDING') ||
-    (glucoseWeek !== null && glucoseWeek >= GLUCOSE_SCREEN_FROM_WEEK);
-  if (ga > 30 && !glucoseDone) {
+  if (ga > GLUCOSE_SCREEN_WEEKS.to && input.glucoseStatus === 'needs_test') {
     overdue.push({
-      key: 'ogtt',
-      labelTh: 'OGTT (24-28 สัปดาห์)',
-      dueBy: '28w',
+      key: 'glucose',
+      labelTh: `GCT หรือ OGTT (${GLUCOSE_WINDOW_TH})`,
+      dueBy: `${GLUCOSE_SCREEN_WEEKS.to}w`,
       severity: 'high',
-      ...(glucoseWeek === null ? {} : { note: `ตรวจน้ำตาลครั้งล่าสุดเมื่อ ${glucoseWeek} สัปดาห์` }),
     });
   }
   if (ga >= 37 && (!input.gbsResult || input.gbsResult === 'PENDING')) {

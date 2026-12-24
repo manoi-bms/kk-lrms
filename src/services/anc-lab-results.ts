@@ -99,11 +99,31 @@ function outcomeOf(row: LabResultRow, raw: string | null, failed: boolean) {
   };
   const test = row.canonical_test;
   if (!test || !ANC_LAB_TESTS[test].sensitive) return stored;
+  return sensitiveOutcome(test, row.concealed, raw, failed);
+}
+
+function sensitiveOutcome(
+  test: AncLabTest,
+  concealed: boolean,
+  raw: string | null,
+  failed: boolean,
+) {
   const none = { numericValue: null, normalizedValue: null };
-  if (row.concealed) return { ...none, interpretation: 'concealed' as const };
+  if (concealed) return { ...none, interpretation: 'concealed' as const };
   if (failed) return { ...none, interpretation: 'unknown' as const };
   if (raw === null) return { ...none, interpretation: 'missing' as const };
   return interpretStoredResult(test, raw);
+}
+
+/** What a sensitive test found, from its stored ciphertext. */
+export function readSensitiveResult(
+  test: AncLabTest,
+  concealed: boolean,
+  ciphertext: string | null,
+  key: string,
+): AncLabInterpretation {
+  const { value, failed } = decryptRaw(ciphertext, key);
+  return sensitiveOutcome(test, concealed, value, failed).interpretation ?? 'unknown';
 }
 
 /** Every lab for a pregnancy across hospitals, newest first, undated last. */

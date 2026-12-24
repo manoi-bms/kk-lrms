@@ -87,6 +87,22 @@ describe('AncSummaryCard', () => {
       '/pregnancies/j-1',
     );
   });
+
+  it('says what is known about diabetes, and nothing when it could not be read', () => {
+    const glucose = { reasons: ['OGTT ถึงเกณฑ์ 2 ค่า'], status: 'diabetes' as const };
+    const { rerender } = render(
+      <AncSummaryCard journey={{ ...journey, glucose }} now={Date.now()} />,
+    );
+    const fact = () => screen.queryByText('คัดกรองเบาหวาน')?.closest('[data-fact]');
+    expect(fact()).toHaveTextContent('น้ำตาลในเลือดสูงขณะตั้งครรภ์');
+    expect(fact()).toHaveTextContent('OGTT ถึงเกณฑ์ 2 ค่า');
+    expect(fact()).toHaveAttribute('data-tone', 'danger');
+    const unknown = { reasons: [], status: 'unknown' as const };
+    rerender(<AncSummaryCard journey={{ ...journey, glucose: unknown }} now={Date.now()} />);
+    expect(fact()).toHaveTextContent('ไม่มีผลตรวจน้ำตาลในระบบ');
+    rerender(<AncSummaryCard journey={{ ...journey, glucose: null }} now={Date.now()} />);
+    expect(fact()).toBeUndefined();
+  });
 });
 
 describe('NewbornOutcomesCard', () => {

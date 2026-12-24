@@ -1,5 +1,8 @@
 // T013: API response types per contracts/api-routes.md
 
+import type { GlucoseStatus } from '@/config/glucose-screening';
+import type { DownScreening } from '@/services/down-screening';
+import type { GlucoseScreening } from '@/services/glucose-screening';
 import type { MaternalWatch } from '@/services/maternal-watch';
 import type { LatestReadings } from '@/services/vital-readings';
 import type { AncWatch } from '@/services/watch-overview';
@@ -203,6 +206,8 @@ export interface PatientDetailResponse {
     referrals: ReferralListItem[];
     /** Birth outcomes once delivered (from the newborn sync). */
     newborns: NewbornEntry[];
+    /** Diabetes in this pregnancy; null when it could not be read. */
+    glucose?: Pick<GlucoseScreening, 'status' | 'reasons'> | null;
   } | null;
 }
 
@@ -531,9 +536,26 @@ export interface JourneyListItem {
   registeredAt: string;
   /** PIH and PPH risk at her last visit; only on the pregnancy board. */
   watch?: AncWatch;
+  screening?: { glucose: GlucoseStatus; downHigh: boolean };
 }
 
 /** Women in the registry by blood pressure and bleeding risk. */
+/** Women on the board by diabetes and Down syndrome screening. */
+export interface JourneyScreeningCounts {
+  /** Diabetes recorded, or a result that reaches the limit. */
+  glucoseHigh: number;
+  /** Raised GCT with no OGTT since. */
+  glucoseOgtt: number;
+  /** A raised value in an incomplete OGTT, or one of unknown hour. */
+  glucoseReview: number;
+  /** Due for a sugar test, with no result in the system. */
+  glucoseUntested: number;
+  /** Only women whose results this viewer's hospital may read. */
+  downHigh: number;
+  /** Week 11 onwards with no result in the system. */
+  downUntested: number;
+}
+
 export interface JourneyWatchCounts {
   /** Severe pressure at the last visit, or high with protein in the urine. */
   pihDanger: number;
@@ -591,6 +613,7 @@ export interface JourneyListResponse {
   /** Present on GET /api/journeys when stage=PREGNANCY; see AncOpsCounts. */
   opsCounts?: AncOpsCounts;
   watchCounts?: JourneyWatchCounts;
+  screeningCounts?: JourneyScreeningCounts;
   /** Hospitals in the gated set with counts — feeds the hospital filter. */
   hospitalCounts?: JourneyHospitalFacet[];
 }
@@ -672,8 +695,11 @@ export interface JourneyDetailResponse {
   } | null;
   /** Thalassemia tests that have a result in the lab rows. Names only. */
   thalassemiaTestsDone: ThalassemiaScreenTest[];
-  /** Week of her last GCT or OGTT that has a number in the lab rows. */
-  lastGlucoseTestWeek: number | null;
+  /**
+   * Diabetes and Down syndrome screening; null when it could not be read.
+   * `down` is null when serologyWithheld: the viewer may not see that result.
+   */
+  screening?: { glucose: GlucoseScreening; down: DownScreening | null } | null;
   /** PIH and PPH risk while pregnant; null afterwards, or when it failed. */
   watch?: Pick<MaternalWatch, 'pih' | 'pph'> | null;
 }

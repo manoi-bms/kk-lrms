@@ -115,7 +115,7 @@ export function PregnancySummary({ journeyId }: { journeyId: string }) {
       )}
 
       <SummaryPart title="ผลตรวจล่าสุด">
-        <KeyLabFacts journey={j} serologyWithheld={data.serologyWithheld} />
+        <KeyLabFacts data={data} />
       </SummaryPart>
     </SummaryPane>
   );

@@ -181,9 +181,11 @@ describe('risk factors for diabetes', () => {
     expect(factors({ recordedFactors: ['first_degree_dm'] })).toEqual(['ญาติสายตรงเป็นเบาหวาน']);
   });
 
-  it("reads a hospital's own risk item about diabetes in its own words", () => {
+  it("counts a hospital's own risk item about diabetes, without repeating its wording", () => {
     const own = 'เสี่ยงเบาหวานขณะตั้งครรภ์ (GDM) ตรวจ GCT ตั้งแต่ฝากครรภ์ครั้งแรก';
-    expect(factors({ ancLabels: [own, 'รายการเสี่ยงรหัส 20', 'BMI เกิน 30'] })).toEqual([own]);
+    expect(factors({ ancLabels: [own, 'รายการเสี่ยงรหัส 20', 'BMI เกิน 30'] })).toEqual([
+      'โรงพยาบาลระบุรายการเสี่ยงเรื่องเบาหวาน',
+    ]);
     // Recorded risk is not recorded diabetes.
     expect(judge({ ancLabels: [own] }).status).toBe('needs_test');
   });

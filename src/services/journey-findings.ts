@@ -2,7 +2,8 @@
 // visit left out, and the one line under her name. Pure and client-safe. The
 // cut-offs are in anc-clinical.ts, the PIH and PPH rules in maternal-watch.ts.
 import { classifyAncFollowup, classifyEdcDue } from '@/config/anc-ops';
-import { GDM_RECORDED_FACTOR_TH } from '@/config/glucose-screening';
+import { DOWN_HIGH_TH } from '@/config/down-screening';
+import { GLUCOSE_ACT_ON, GLUCOSE_STATUS_TH } from '@/config/glucose-screening';
 import type { AttentionTone } from '@/config/page-headlines';
 import type { StatusTone } from '@/config/status-tone';
 import { plausibleHbGDl, plausibleHctPct } from '@/config/lab-plausibility';
@@ -17,6 +18,7 @@ import {
   sevHb,
   sevUrineProtein,
 } from '@/services/anc-clinical';
+import { isDownHigh } from '@/services/down-screening';
 import type { AncVisitEntry, JourneyDetailResponse } from '@/types/api';
 
 type Journey = JourneyDetailResponse['journey'];
@@ -138,12 +140,14 @@ export function journeyAttention({
   journey: j,
   visits,
   watch,
+  screening,
   now = new Date(),
 }: {
   journey: Pick<Journey, 'careStage' | 'edc' | 'lastAncDate'>;
   /** From readVisits. */
   visits: readonly AncVisitEntry[];
   watch: JourneyDetailResponse['watch'];
+  screening?: JourneyDetailResponse['screening'];
   now?: Date;
 }): JourneyAttention {
   // After the birth these are history; the labour and newborn pages take over.
@@ -159,7 +163,7 @@ export function journeyAttention({
   const alarms = words('danger', 'danger');
   if (alarms.length > 0) return { attention: alarms, attentionTone: 'urgent' };
 
-  const late = [...words('warn', 'warn')];
+  const late = [...words('warn', 'warn'), ...screeningWords(screening)];
   if (j.edc && classifyEdcDue(j.edc, now) === 'overdue') {
     late.push(`เลยกำหนดคลอด ${-bangkokDaysUntil(j.edc, now)} วัน`);
   }
@@ -170,6 +174,15 @@ export function journeyAttention({
   }
   if (late.length > 0) return { attention: late, attentionTone: 'warn' };
   return { attention: [lastPressure(last)], attentionTone: 'calm' };
+}
+
+/** Results only. Most women have none yet, and her own cards say so. */
+function screeningWords(screening: JourneyDetailResponse['screening']): string[] {
+  const glucose = screening?.glucose.status;
+  return [
+    ...(glucose && GLUCOSE_ACT_ON.includes(glucose) ? [GLUCOSE_STATUS_TH[glucose]] : []),
+    ...(screening?.down && isDownHigh(screening.down) ? [DOWN_HIGH_TH] : []),
+  ];
 }
 
 /** A fact, not a verdict: one ordinary pressure does not say that all is well. */
@@ -213,10 +226,6 @@ export function historyFindings(j: Journey): Finding[] {
       (v) => v > CREATININE_HIGH_MG_DL,
       `Creatinine ${j.creatinineMgDl} mg/dL`,
     ),
-    ...(j.gdmRiskFactors ?? []).map((g): Finding => ({
-      label: `เสี่ยงเบาหวาน: ${GDM_RECORDED_FACTOR_TH[g] ?? g}`,
-      tone: 'warn',
-    })),
   ];
 }
 

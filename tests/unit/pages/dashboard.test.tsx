@@ -50,6 +50,7 @@ function baseDash(over: Partial<ProvinceDashboard> = {}): ProvinceDashboard {
     trends: makeTrends(),
     continuum: makeContinuum(),
     watch: null,
+    screening: null,
     updatedAt: new Date().toISOString(),
     isLoading: false,
     error: undefined,
@@ -119,6 +120,7 @@ describe('Provincial dashboard page', () => {
     render(<DashboardPage />);
     for (const name of [
       'เฝ้าระวังมารดา',
+      'คัดกรองเบาหวานและดาวน์ซินโดรม',
       'ผู้คลอดในห้องคลอด',
       'งานค้าง',
       'ฝากครรภ์และการส่งต่อ',

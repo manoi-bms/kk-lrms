@@ -15,7 +15,9 @@ import {
 } from '@/config/maternal-watch';
 import { VITAL_PLAUSIBLE } from '@/config/vital-plausibility';
 import { toIsoString } from '@/lib/dates';
+import { parseStringList } from '@/lib/json-column';
 import { logger } from '@/lib/logger';
+import { sharedLoad } from '@/lib/shared-load';
 import {
   countWatch,
   evaluateWatch,
@@ -91,8 +93,7 @@ async function loadHistories(
 }
 
 function rulesOf(h: PregnancyHistory | undefined): string[] {
-  const raw = typeof h?.rules === 'string' ? (JSON.parse(h.rules) as unknown) : h?.rules;
-  return Array.isArray(raw) ? raw.filter((r): r is string => typeof r === 'string') : [];
+  return parseStringList(h?.rules);
 }
 
 /** True when a recorded blood count is low; false when it is fine or absent. */
@@ -283,26 +284,7 @@ export async function loadAncWatch(
   return new Map(histories.map((h) => [h.id, { ...ancWatchOf(h), hospitalId: h.hospitalId }]));
 }
 
-const ANC_WATCH_TTL_MS = 30_000;
-let recent: { until: number; watch: Promise<RegistryWatch> } | null = null;
-
-/**
- * loadAncWatch shared by every request for 30 seconds: it reads the whole
- * registry, and the pregnancy board polls it from every open tab. Tests skip
- * the memo, because their database is emptied between cases.
- */
-export function getAncWatch(db: DatabaseAdapter, now: Date = new Date()): Promise<RegistryWatch> {
-  if (process.env.NODE_ENV === 'test') return loadAncWatch(db, now);
-  if (!recent || recent.until < Date.now()) {
-    const watch = loadAncWatch(db, now);
-    recent = { until: Date.now() + ANC_WATCH_TTL_MS, watch };
-    // A failure must not be served for 30 seconds.
-    watch.catch(() => {
-      recent = null;
-    });
-  }
-  return recent.watch;
-}
+export const getAncWatch = sharedLoad(30_000, loadAncWatch);
 
 function ancWatchOf(h: PregnancyHistory): AncWatch {
   const at = toIsoString(h.lastBpAt);

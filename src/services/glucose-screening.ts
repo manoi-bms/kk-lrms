@@ -175,7 +175,10 @@ function riskFactorsOf(input: GlucoseInput): string[] {
     ...input.ancLabels.flatMap((l) => RISK_BY_LABEL.get(l) ?? []),
     ...input.recordedFactors.map((f) => GDM_RECORDED_FACTOR_TH[f] ?? f),
     ...(hasGlucosuria(input.urineSugar) ? ['พบน้ำตาลในปัสสาวะ'] : []),
-    ...input.ancLabels.filter((l) => isHospitalAncLabel(l) && /เบาหวาน|\bgdm\b/i.test(l)),
+    // Said, not quoted: a hospital's own wording is only for those who may read it.
+    ...(input.ancLabels.some((l) => isHospitalAncLabel(l) && /เบาหวาน|\bgdm\b/i.test(l))
+      ? ['โรงพยาบาลระบุรายการเสี่ยงเรื่องเบาหวาน']
+      : []),
   ];
   return [...new Set(found)];
 }

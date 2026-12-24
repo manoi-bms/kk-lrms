@@ -65,6 +65,7 @@ export function useProvinceDashboard() {
     trends: dash.trends,
     continuum,
     watch: dash.watch,
+    screening: dash.screening,
     updatedAt: dash.updatedAt,
     isLoading: dash.isLoading,
     error: dash.error,

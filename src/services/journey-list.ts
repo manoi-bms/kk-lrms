@@ -5,20 +5,23 @@
 // service → NextResponse). All SQL is parameterised and every user-facing name
 // is passed through decryptSafe at the response boundary.
 import { logger } from '@/lib/logger';
-import { getAncWatch, type AncWatch, type RegistryWatch } from '@/services/watch-overview';
+import { isDownHigh } from '@/services/down-screening';
+import { getRegistryScreening, tryJourneyScreening } from '@/services/pregnancy-screening';
+import { getAncWatch, type AncWatch } from '@/services/watch-overview';
 import type { DatabaseAdapter } from '@/db/adapter';
 import { toIsoString } from '@/lib/dates';
 import { decryptSafe } from '@/lib/encryption';
+import { effectiveGaWeeks } from '@/lib/gestational-age';
+import { parseJson } from '@/lib/json-column';
 import { CareStage } from '@/types/domain';
 import { ancFreshnessCutoffs, ancRegistryScopeSql, ANC_MAX_GA_WEEKS } from '@/config/anc-freshness';
 import {
-  GLUCOSE_SCREEN_TESTS,
   THALASSEMIA_SCREEN_TESTS,
   type AncLabInterpretation,
   type ThalassemiaScreenTest,
 } from '@/config/anc-lab-canon';
 import { ANC_OPS, ancOpsCutoffs } from '@/config/anc-ops';
-import { plausibleVital } from '@/config/vital-plausibility';
+import type { GlucoseStatus } from '@/config/glucose-screening';
 import type {
   AncOpsCounts,
   JourneyHospitalFacet,
@@ -30,6 +33,7 @@ import type {
   AncRiskEntry,
   AncAssessmentCompleteness,
   ReferralListItem,
+  JourneyScreeningCounts,
   JourneyWatchCounts,
   NewbornEntry,
 } from '@/types/api';
@@ -44,7 +48,8 @@ export type JourneyCohort =
   | 'low_visits'
   | 'near_term'
   | 'ltfu'
-  | keyof typeof WATCH_COHORTS;
+  | keyof typeof WATCH_COHORTS
+  | keyof typeof SCREENING_COHORTS;
 
 /** Cohorts worked out by maternal-watch.ts rather than by SQL. */
 const WATCH_COHORTS = {
@@ -53,6 +58,65 @@ const WATCH_COHORTS = {
   pih_risk: (w: AncWatch) => w.pih.level === 'risk',
   pph_risk: (w: AncWatch) => w.pph.level === 'risk' || w.pph.level === 'risk_high',
 } as const;
+
+/** What the board may say about her screening to this viewer. */
+interface BoardScreening {
+  hospitalId: string;
+  glucose: GlucoseStatus;
+  downUntested: boolean;
+  /** Only ever true for a viewer who may read the result itself. */
+  downHigh: boolean;
+}
+
+/** Cohorts worked out by pregnancy-screening.ts. */
+const SCREENING_COHORTS = {
+  glucose_high: (s: BoardScreening) => s.glucose === 'diabetes',
+  glucose_ogtt: (s: BoardScreening) => s.glucose === 'needs_ogtt',
+  glucose_review: (s: BoardScreening) => s.glucose === 'needs_review',
+  glucose_untested: (s: BoardScreening) => s.glucose === 'needs_test',
+  down_high: (s: BoardScreening) => s.downHigh,
+  down_untested: (s: BoardScreening) => s.downUntested,
+} as const;
+
+/** Of these women, the ones whose restricted results the viewer may read. */
+export type ReadableJourneys = (journeyIds: string[]) => Promise<Set<string>>;
+const NOBODY: ReadableJourneys = async () => new Set();
+
+async function boardScreening(
+  db: DatabaseAdapter,
+  readable: ReadableJourneys,
+  now: Date,
+): Promise<Map<string, BoardScreening>> {
+  const women = await getRegistryScreening(db, now);
+  const high = [...women].filter(([, w]) => isDownHigh(w.down)).map(([id]) => id);
+  const shown = high.length > 0 ? await readable(high) : new Set<string>();
+  return new Map(
+    [...women].map(([id, w]) => [
+      id,
+      {
+        hospitalId: w.hospitalId,
+        glucose: w.glucose.status,
+        downUntested: w.down.status === 'no_result',
+        downHigh: shown.has(id),
+      },
+    ]),
+  );
+}
+
+type Cohorts<W> = Readonly<Record<string, (woman: W) => boolean>>;
+
+const isCohortOf = <W>(cohorts: Cohorts<W>, cohort: string | undefined): cohort is string =>
+  cohort !== undefined && Object.hasOwn(cohorts, cohort);
+
+/** The women in one of `cohorts`; undefined when another kind was asked for. */
+function womenIn<W>(
+  women: Map<string, W> | null,
+  cohorts: Cohorts<W>,
+  cohort: string | undefined,
+): string[] | undefined {
+  if (!women || !isCohortOf(cohorts, cohort)) return undefined;
+  return [...women].filter(([, w]) => cohorts[cohort](w)).map(([id]) => id);
+}
 
 export type JourneySort = 'due' | 'ga' | 'last_anc' | 'newest';
 
@@ -86,7 +150,7 @@ function buildJourneyWhere(
   baseParams: unknown[],
   filters: Pick<JourneyListFilters, 'stage' | 'riskLevel' | 'hospitalId' | 'cohort'>,
   now: Date,
-  /** The women in a WATCH_COHORTS cohort, when one is asked for. */
+  /** The women in a watch or screening cohort, when one is asked for. */
   only?: string[],
 ): WhereClause {
   let clause = base;
@@ -186,26 +250,6 @@ const DATA_SELECT = `SELECT mj.*, h.name as hospital_name, h.hcode
 const COUNT_SELECT = `SELECT COUNT(*) as total
   FROM maternal_journeys mj JOIN hospitals h ON h.id = mj.hospital_id`;
 
-const GESTATION_DAYS = 280;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** Live GA: prefer the synced ga_weeks; otherwise derive from EDC (40 weeks
- *  minus time-to-EDC). Keeps GA current between syncs and fills the ~14% of
- *  registry rows where HOSxP sends EDC but no GA. Returns null outside a
- *  plausible 0–44 week window. */
-export function effectiveGaWeeks(
-  gaWeeks: number | null,
-  edc: string | null,
-  now: Date = new Date(),
-): number | null {
-  const recorded = plausibleVital('gaWeeks', gaWeeks);
-  if (recorded !== null) return recorded;
-  if (!edc) return null;
-  const gaDays = GESTATION_DAYS - Math.round((new Date(edc).getTime() - now.getTime()) / DAY_MS);
-  const weeks = Math.floor(gaDays / 7);
-  return weeks >= 0 && weeks <= 44 ? weeks : null;
-}
-
 function mapJourneyListItem(r: Record<string, unknown>, decryptedName?: string): JourneyListItem {
   return {
     id: r.id as string,
@@ -301,26 +345,34 @@ export async function listJourneys(
   db: DatabaseAdapter,
   filters: JourneyListFilters,
   now: Date = new Date(),
+  readable: ReadableJourneys = NOBODY,
 ): Promise<JourneyListResponse> {
   const { page, perPage } = normalizePaging(filters);
   const q = filters.q?.trim();
 
   const base = '1=1';
   const baseParams: unknown[] = [];
-  const byWatch = filters.cohort !== undefined && Object.hasOwn(WATCH_COHORTS, filters.cohort);
-  const watch =
+  const { cohort } = filters;
+  // The register must still open when one of these cannot be worked out. A list
+  // asked for by its result has nothing true to show, so that one fails.
+  const orNull = <T>(event: string, load: () => Promise<T>, needed: boolean) =>
     filters.stage === CareStage.PREGNANCY
-      ? await getAncWatch(db, now).catch((error: unknown) => {
-          // The register must still open. A list asked for by watch level has
-          // nothing true to show, so that one fails.
-          if (byWatch) throw error;
-          logger.error('anc_watch_failed', { error });
+      ? load().catch((error: unknown) => {
+          if (needed) throw error;
+          logger.error(event, { error });
           return null;
         })
       : null;
-  const inCohort =
-    watch && byWatch ? WATCH_COHORTS[filters.cohort as keyof typeof WATCH_COHORTS] : null;
-  const only = inCohort ? [...watch!].filter(([, w]) => inCohort(w)).map(([id]) => id) : undefined;
+  const [watch, screening] = await Promise.all([
+    orNull('anc_watch_failed', () => getAncWatch(db, now), isCohortOf(WATCH_COHORTS, cohort)),
+    orNull(
+      'anc_screening_failed',
+      () => boardScreening(db, readable, now),
+      isCohortOf(SCREENING_COHORTS, cohort),
+    ),
+  ]);
+  const only =
+    womenIn(watch, WATCH_COHORTS, cohort) ?? womenIn(screening, SCREENING_COHORTS, cohort);
   const { clause, params } = buildJourneyWhere(base, baseParams, filters, now, only);
 
   let journeys: JourneyListItem[];
@@ -375,29 +427,55 @@ export async function listJourneys(
   }
 
   return {
-    journeys: watch
-      ? journeys.map((j) => {
-          const w = watch.get(j.id);
-          return w ? { ...j, watch: { pih: w.pih, pph: w.pph } } : j;
-        })
-      : journeys,
+    journeys: journeys.map((j) => {
+      const w = watch?.get(j.id);
+      const s = screening?.get(j.id);
+      return {
+        ...j,
+        ...(w ? { watch: { pih: w.pih, pph: w.pph } } : {}),
+        ...(s ? { screening: { glucose: s.glucose, downHigh: s.downHigh } } : {}),
+      };
+    }),
     pagination: { total, page, perPage, totalPages: Math.ceil(total / perPage) },
     counts,
     ...(opsCounts ? { opsCounts } : {}),
-    ...(watch ? { watchCounts: countCohorts(watch, filters.hospitalId) } : {}),
+    ...(watch ? { watchCounts: watchCounts(watch, filters.hospitalId) } : {}),
+    ...(screening ? { screeningCounts: screeningCounts(screening, filters.hospitalId) } : {}),
     ...(hospitalCounts ? { hospitalCounts } : {}),
   };
 }
 
-function countCohorts(watch: RegistryWatch, hospitalId?: string): JourneyWatchCounts {
-  const women = [...watch.values()].filter((w) => !hospitalId || w.hospitalId === hospitalId);
-  const count = (cohort: keyof typeof WATCH_COHORTS) =>
-    women.filter((w) => WATCH_COHORTS[cohort](w)).length;
+/** Counts women at one hospital, or all of them, that match a cohort. */
+function counter<W extends { hospitalId: string }>(women: Map<string, W>, hospitalId?: string) {
+  const here = [...women.values()].filter((w) => !hospitalId || w.hospitalId === hospitalId);
+  return (inCohort: (woman: W) => boolean) => here.filter(inCohort).length;
+}
+
+function watchCounts(
+  watch: Map<string, AncWatch & { hospitalId: string }>,
+  hospitalId?: string,
+): JourneyWatchCounts {
+  const count = counter(watch, hospitalId);
   return {
-    pihDanger: count('pih_danger'),
-    pihWarn: count('pih_warn'),
-    pihRisk: count('pih_risk'),
-    pphRisk: count('pph_risk'),
+    pihDanger: count(WATCH_COHORTS.pih_danger),
+    pihWarn: count(WATCH_COHORTS.pih_warn),
+    pihRisk: count(WATCH_COHORTS.pih_risk),
+    pphRisk: count(WATCH_COHORTS.pph_risk),
+  };
+}
+
+function screeningCounts(
+  screening: Map<string, BoardScreening>,
+  hospitalId?: string,
+): JourneyScreeningCounts {
+  const count = counter(screening, hospitalId);
+  return {
+    glucoseHigh: count(SCREENING_COHORTS.glucose_high),
+    glucoseOgtt: count(SCREENING_COHORTS.glucose_ogtt),
+    glucoseReview: count(SCREENING_COHORTS.glucose_review),
+    glucoseUntested: count(SCREENING_COHORTS.glucose_untested),
+    downHigh: count(SCREENING_COHORTS.down_high),
+    downUntested: count(SCREENING_COHORTS.down_untested),
   };
 }
 
@@ -553,21 +631,6 @@ function parseDangerSigns(raw: unknown): string[] | null {
   return null;
 }
 
-// Generic JSON-or-object passthrough — used for RTCOG additions that store
-// structured data (vaccines_given_json, psychosocial_screen_json, etc).
-function parseJson<T = unknown>(raw: unknown): T | null {
-  if (raw == null) return null;
-  if (typeof raw === 'object') return raw as T;
-  if (typeof raw === 'string') {
-    try {
-      return JSON.parse(raw) as T;
-    } catch {
-      return null;
-    }
-  }
-  return null;
-}
-
 /**
  * Parse `cached_anc_risks.risk_factors` into the assessment-completeness
  * shape the POLLING path (T3) writes: `{missingRequired: string[],
@@ -641,25 +704,6 @@ async function getThalassemiaTestsDone(
     [journeyId, ...THALASSEMIA_SCREEN_TESTS, ...READABLE_RESULTS],
   );
   return rows.map((row) => row.canonical_test);
-}
-
-/** Week of her last sugar test that came back with a number. */
-async function getLastGlucoseTestWeek(
-  db: DatabaseAdapter,
-  journeyId: string,
-  edc: string | null,
-): Promise<number | null> {
-  if (!edc) return null;
-  const rows = await db.query<{ last: string | Date | null }>(
-    `SELECT MAX(result_date) AS last
-       FROM cached_anc_lab_results
-      WHERE journey_id = ?
-        AND canonical_test IN (${GLUCOSE_SCREEN_TESTS.map(() => '?').join(', ')})
-        AND numeric_value IS NOT NULL`,
-    [journeyId, ...GLUCOSE_SCREEN_TESTS],
-  );
-  const last = toIsoString(rows[0]?.last ?? null);
-  return last === null ? null : effectiveGaWeeks(null, edc, new Date(last));
 }
 
 /** Newborn records for one journey — shared by journey + patient details. */
@@ -880,6 +924,6 @@ export async function getJourneyDetail(
     newborns,
     laborAdmission,
     thalassemiaTestsDone: await getThalassemiaTestsDone(db, journeyId),
-    lastGlucoseTestWeek: await getLastGlucoseTestWeek(db, journeyId, edc),
+    screening: await tryJourneyScreening(db, journeyId),
   };
 }

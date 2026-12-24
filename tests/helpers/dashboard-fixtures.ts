@@ -1,5 +1,6 @@
 // Shared /api/dashboard fixtures for the dashboard tests (UI sub-project 2).
 import type { MaternalWatch, WatchLevelCounts } from '@/services/maternal-watch';
+import type { ScreeningOverview } from '@/services/pregnancy-screening';
 import type { WatchOverview } from '@/services/watch-overview';
 import { ConnectionStatus, HospitalLevel } from '@/types/domain';
 import type { LatestReadings } from '@/services/vital-readings';
@@ -156,6 +157,31 @@ export function makeWatchOverview(): WatchOverview {
       total: 1267,
       pih: levels({ danger: 2, warn: 35, risk: 126, unknown: 191, clear: 913 }),
       pph: levels({ risk_high: 4, risk: 96, unknown: 105, clear: 1062 }),
+    },
+  };
+}
+
+export function makeScreeningOverview(): ScreeningOverview {
+  return {
+    total: 1267,
+    glucose: {
+      diabetes: 118,
+      needs_ogtt: 21,
+      needs_review: 9,
+      needs_test: 610,
+      unknown: 20,
+      not_due: 400,
+      clear: 89,
+    },
+    down: {
+      abnormal: 1,
+      high_risk: 1,
+      unclear: 1,
+      pending: 2,
+      no_result: 1150,
+      not_due: 100,
+      low_risk: 10,
+      normal: 2,
     },
   };
 }

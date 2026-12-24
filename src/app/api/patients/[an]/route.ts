@@ -11,6 +11,7 @@ import { logger } from '@/lib/logger';
 import type { PatientDetailResponse } from '@/types/api';
 import { getJourneyByHn, getActiveJourneyByCid } from '@/services/journey';
 import { getJourneyReferrals, getJourneyNewborns } from '@/services/journey-list';
+import { tryJourneyScreening } from '@/services/pregnancy-screening';
 import { tryLaborWatch, tryLatestReadings } from '@/services/watch-overview';
 import { withholdRestrictedReferralsForHospital } from '@/services/journey-access';
 
@@ -173,6 +174,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       (p.cid_hash ? await getActiveJourneyByCid(db, p.cid_hash) : null) ??
       (hospitalId ? await getJourneyByHn(db, p.hn, hospitalId) : null);
     if (journey) {
+      const glucose = (await tryJourneyScreening(db, journey.id))?.glucose;
       journeyContext = {
         journeyId: journey.id,
         careStage: journey.careStage,
@@ -190,6 +192,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
           session.user.hospitalCode,
         ),
         newborns: await getJourneyNewborns(db, journey.id),
+        glucose: glucose ? { status: glucose.status, reasons: glucose.reasons } : null,
       };
     }
 

@@ -23,6 +23,7 @@ import { AlertsSection } from '@/components/dashboard/province/AlertsSection';
 import { ContinuumSection } from '@/components/dashboard/province/ContinuumSection';
 import { laborAttention } from '@/config/page-headlines';
 import { MaternalWatchSection } from '@/components/dashboard/province/MaternalWatchSection';
+import { ScreeningSection } from '@/components/dashboard/province/ScreeningSection';
 import { HighRiskSection } from '@/components/dashboard/province/HighRiskSection';
 import { ProvinceOverviewPanel } from '@/components/dashboard/province/ProvinceOverviewPanel';
 import { ProvinceOverviewDialog } from '@/components/dashboard/province/ProvinceOverviewDialog';
@@ -136,6 +137,7 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 items-start gap-5 @min-[1080px]:grid-cols-[minmax(0,1fr)_400px]">
           <div className="flex min-w-0 flex-col gap-5">
             <MaternalWatchSection watch={d.watch} />
+            <ScreeningSection screening={d.screening} />
             <HighRiskSection
               patients={d.highRiskPatients}
               isLoading={d.hrLoading}
