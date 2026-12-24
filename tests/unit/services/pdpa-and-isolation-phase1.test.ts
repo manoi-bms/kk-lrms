@@ -238,22 +238,59 @@ describe('Phase 1 Step 3 — PDPA & Cross-Hospital Isolation', () => {
       expect(j.current_hospital_id).toBe(HOSP_A.id);
     });
 
-    it('prevents forged referral B -> C from unlocking Hospital A HIV/syphilis labs for Hospital C', async () => {
+    // Women are often referred on by a hospital that never registered them, so
+    // the receiving team must not lose HIV and syphilis results because of it.
+    it('keeps full access for a receiving hospital whose sender did not register her', async () => {
       const journeyId = await seedJourneyAtA();
       const now = new Date().toISOString();
-      // Directly insert a forged referral B -> C (B has no care link from A)
       await db.execute(
         `INSERT INTO cached_referrals
            (id, journey_id, from_hospital_id, to_hospital_id, status, urgency_level, reason, initiated_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 'INITIATED', 'ROUTINE', 'forged', ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, 'INITIATED', 'ROUTINE', 'preterm labour', ?, ?, ?)`,
         [uuidv4(), journeyId, HOSP_B.id, HOSP_C.id, now, now, now],
       );
 
       const labsRead = await readJourneyLabsForHospital(db, journeyId, HOSP_C.hcode);
-      expect(labsRead.status).toBe('denied');
+      expect(labsRead).toMatchObject({ status: 'ok', tier: 'full' });
 
       const detailRead = await readJourneyDetailForHospital(db, journeyId, HOSP_C.hcode);
+      expect(detailRead?.serologyWithheld).toBe(false);
+      expect(detailRead?.referrals[0]?.reason).toBe('preterm labour');
+    });
+
+    it('shows a hospital only the text of its own referral when it creates one', async () => {
+      const journeyId = await seedJourneyAtA();
+      const now = new Date().toISOString();
+      await db.execute(
+        `INSERT INTO cached_referrals
+           (id, journey_id, from_hospital_id, to_hospital_id, status, urgency_level, reason, initiated_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'ARRIVED', 'ROUTINE', 'written by B', ?, ?, ?),
+                (?, ?, ?, ?, 'ARRIVED', 'ROUTINE', 'HIV on ART', ?, ?, ?)`,
+        [
+          uuidv4(),
+          journeyId,
+          HOSP_B.id,
+          HOSP_C.id,
+          now,
+          now,
+          now,
+          uuidv4(),
+          journeyId,
+          HOSP_A.id,
+          HOSP_C.id,
+          now,
+          now,
+          now,
+        ],
+      );
+
+      const labsRead = await readJourneyLabsForHospital(db, journeyId, HOSP_B.hcode);
+      expect(labsRead.status).toBe('denied');
+
+      const detailRead = await readJourneyDetailForHospital(db, journeyId, HOSP_B.hcode);
       expect(detailRead?.serologyWithheld).toBe(true);
+      expect(detailRead?.journey.pastMedicalHistory).toBeNull();
+      expect(detailRead?.referrals.map((r) => r.reason).sort()).toEqual(['', 'written by B']);
     });
 
     it('allows multi-hop referral A -> B (ACCEPTED) -> C to unlock labs for C', async () => {
@@ -461,10 +498,72 @@ describe('Phase 1 Step 3 — PDPA & Cross-Hospital Isolation', () => {
       expect(row?.reason).toBe('');
       expect(row?.diagnosisCode).toBeNull();
 
-      // Authorized registering hospital A retains full text
-      const ownerRef = await readReferralDetailForHospital(db, refId, HOSP_A.hcode);
-      expect(ownerRef?.reason).toBe('Maternal HIV + ARV');
-      expect(ownerRef?.rejectionReason).toBe('No isolation bed for HIV');
+      // Both hospitals on the referral keep its text, even once it is rejected.
+      for (const party of [HOSP_A, HOSP_B]) {
+        const ref = await readReferralDetailForHospital(db, refId, party.hcode);
+        expect(ref?.reason).toBe('Maternal HIV + ARV');
+        expect(ref?.rejectionReason).toBe('No isolation bed for HIV');
+      }
+      // Being on a rejected referral still does not open the rest of her record.
+      const rejectedReceiver = await readJourneyDetailForHospital(db, journeyId, HOSP_B.hcode);
+      expect(rejectedReceiver?.serologyWithheld).toBe(true);
+      expect(rejectedReceiver?.journey.pastMedicalHistory).toBeNull();
+    });
+
+    it('shows a sender its own referral reason on GET /api/patients/[an]', async () => {
+      const journeyId = await seedJourneyAtA();
+      const now = new Date().toISOString();
+      await processWebhookPayload(
+        db,
+        HOSP_A.id,
+        {
+          hospitalCode: HOSP_A.hcode,
+          patients: [
+            {
+              an: 'AN-SND1',
+              hn: 'HN-A1',
+              cid: VALID_CID,
+              name: 'นาง สมหญิง รักษาดี',
+              age: 30,
+              admit_date: '2026-09-01T08:00:00Z',
+              labor_status: 'ACTIVE',
+            },
+          ],
+        } as never,
+        sse,
+      );
+      await db.execute(
+        `INSERT INTO cached_referrals
+           (id, journey_id, from_hospital_id, to_hospital_id, status, urgency_level, reason, initiated_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'ARRIVED', 'ROUTINE', 'sent by B', ?, ?, ?),
+                (?, ?, ?, ?, 'ARRIVED', 'ROUTINE', 'sent by A', ?, ?, ?)`,
+        [
+          uuidv4(),
+          journeyId,
+          HOSP_B.id,
+          HOSP_C.id,
+          now,
+          now,
+          now,
+          uuidv4(),
+          journeyId,
+          HOSP_A.id,
+          HOSP_C.id,
+          now,
+          now,
+          now,
+        ],
+      );
+
+      mockSessionUser = testSessionUser({ hospitalCode: HOSP_B.hcode });
+      const res = await getPatientDetail(
+        new NextRequest(`http://localhost/api/patients/${HOSP_A.hcode}-AN-SND1`),
+        { params: Promise.resolve({ an: `${HOSP_A.hcode}-AN-SND1` }) },
+      );
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text).toContain('sent by B');
+      expect(text).not.toContain('sent by A');
     });
 
     it('omits cid and cid_hash from getHospitalPatientList (no SELECT cp.* leak)', async () => {

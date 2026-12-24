@@ -43,27 +43,16 @@ const FULL_ACCESS_REFERRAL_STATUSES = [
 
 /**
  * Needs the viewer as `h` and the journey as `mj`; binds the statuses once.
- * A referral only vouches for full access when its sender is either the
- * registering hospital (`mj.hospital_id`) OR a hospital that itself received
- * an ACCEPTED/ARRIVED referral for this journey (legitimate multi-hop chain).
- * This stops an unrelated hospital B from forging a referral B -> C to unlock
- * Hospital A's HIV/syphilis labs for C (P0-2).
+ * It does not matter whether the sender registered the woman: she is often
+ * referred on by a hospital that did not, and the receiving team still needs
+ * her results. A made-up referral opens her record only to the hospital it
+ * names, never to the one that made it up.
  */
 const IS_REFERRAL_DESTINATION = `EXISTS (SELECT 1 FROM cached_referrals r
                      WHERE r.journey_id = mj.id
                        AND r.to_hospital_id = h.id
                        AND r.from_hospital_id <> r.to_hospital_id
-                       AND r.status IN (${FULL_ACCESS_REFERRAL_STATUSES.map(() => '?').join(', ')})
-                       AND (
-                         r.from_hospital_id = mj.hospital_id
-                         OR EXISTS (
-                           SELECT 1 FROM cached_referrals r_prev
-                            WHERE r_prev.journey_id = mj.id
-                              AND r_prev.to_hospital_id = r.from_hospital_id
-                              AND r_prev.from_hospital_id <> r_prev.to_hospital_id
-                              AND r_prev.status IN ('ACCEPTED', 'ARRIVED')
-                         )
-                       ))`;
+                       AND r.status IN (${FULL_ACCESS_REFERRAL_STATUSES.map(() => '?').join(', ')}))`;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -129,57 +118,71 @@ function hasRestrictedCode(referral: { diagnosisCode: string | null }): boolean 
   return Boolean(referral.diagnosisCode && isRestrictedDiagnosisCode(referral.diagnosisCode));
 }
 
-function blankRestrictedReferral<
-  T extends { diagnosisCode: string | null; reason?: string; rejectionReason?: string | null },
->(referral: T): T {
+interface WithholdableReferral {
+  id: string;
+  journeyId: string;
+  diagnosisCode: string | null;
+  reason: string;
+  rejectionReason?: string | null;
+}
+
+/**
+ * The free text goes from every row, not only rows with a restricted code: it
+ * can name HIV or syphilis when the code does not, and blanking only some rows
+ * would show which ones do. For the same reason nothing marks a row as blanked.
+ */
+function blankReferral<T extends WithholdableReferral>(referral: T, keepText: boolean): T {
   const next: T = { ...referral };
-  if (hasRestrictedCode(next)) {
-    next.diagnosisCode = null;
-  }
-  // Fail-closed PDPA redaction (P0-14): free-text referral reasons and
-  // rejection reasons can disclose HIV/ARV/syphilis status even when the
-  // ICD-10 diagnosisCode is blank or uncoded. Blanking uniformly for all
-  // non-linked viewers also avoids creating a diagnosis oracle.
-  if (typeof next.reason === 'string') {
+  if (hasRestrictedCode(next)) next.diagnosisCode = null;
+  if (!keepText) {
     next.reason = '';
-  }
-  if ('rejectionReason' in next && next.rejectionReason !== undefined) {
-    next.rejectionReason = null;
+    if (next.rejectionReason !== undefined) next.rejectionReason = null;
   }
   return next;
 }
 
+/** The referrals this hospital sent or was sent, whatever became of them. */
+async function referralsInvolving(
+  db: DatabaseAdapter,
+  referralIds: string[],
+  hospitalCode: string | null | undefined,
+): Promise<Set<string>> {
+  if (!hospitalCode || referralIds.length === 0) return new Set();
+  const rows = await db.query<{ id: string }>(
+    `SELECT r.id
+       FROM cached_referrals r
+       INNER JOIN hospitals h ON h.id IN (r.from_hospital_id, r.to_hospital_id)
+      WHERE h.hcode = ? AND r.id IN (${referralIds.map(() => '?').join(', ')})`,
+    [hospitalCode, ...referralIds],
+  );
+  return new Set(rows.map((row) => row.id));
+}
+
 /**
- * A withheld referral must look identical to one without restricted codes:
- * marking the row as restricted would itself reveal HIV or syphilis.
+ * Applied wherever referrals leave the server. A hospital without full access
+ * to the woman still reads the text of a referral it sent or received.
  */
-async function withholdRestrictedCodes<
-  T extends {
-    journeyId: string;
-    diagnosisCode: string | null;
-    reason?: string;
-    rejectionReason?: string | null;
-  },
->(db: DatabaseAdapter, referrals: T[], hospitalCode: string | null | undefined): Promise<T[]> {
+export async function withholdRestrictedReferralsForHospital<T extends WithholdableReferral>(
+  db: DatabaseAdapter,
+  referrals: T[],
+  hospitalCode: string | null | undefined,
+): Promise<T[]> {
   if (referrals.length === 0) return referrals;
   const journeyIds = [...new Set(referrals.map((r) => r.journeyId))];
-  const allowed = await journeysWithFullAccess(db, journeyIds, hospitalCode);
-  return referrals.map((r) => (allowed.has(r.journeyId) ? r : blankRestrictedReferral(r)));
+  const [fullAccess, involved] = await Promise.all([
+    journeysWithFullAccess(db, journeyIds, hospitalCode),
+    referralsInvolving(
+      db,
+      referrals.map((r) => r.id),
+      hospitalCode,
+    ),
+  ]);
+  return referrals.map((r) =>
+    fullAccess.has(r.journeyId) ? r : blankReferral(r, involved.has(r.id)),
+  );
 }
 
-/** Exported wrapper so GET /api/patients/[an] shares the exact same PDPA gate. */
-export async function withholdRestrictedReferralsForHospital<
-  T extends {
-    journeyId: string;
-    diagnosisCode: string | null;
-    reason?: string;
-    rejectionReason?: string | null;
-  },
->(db: DatabaseAdapter, referrals: T[], hospitalCode: string | null | undefined): Promise<T[]> {
-  return withholdRestrictedCodes(db, referrals, hospitalCode);
-}
-
-/** Removes every statement of HIV or syphilis status from a journey detail. */
+/** Removes HIV and syphilis status from a journey detail, except its referrals. */
 function withholdSerology(detail: JourneyDetailResponse): JourneyDetailResponse {
   return {
     ...detail,
@@ -193,7 +196,6 @@ function withholdSerology(detail: JourneyDetailResponse): JourneyDetailResponse 
       ...detail.latestRisk,
       triggeredRules: detail.latestRisk.triggeredRules.filter((rule) => !isSerologyRule(rule)),
     },
-    referrals: detail.referrals.map(blankRestrictedReferral),
   };
 }
 
@@ -212,9 +214,12 @@ export async function readJourneyDetailForHospital(
   const detail = await getJourneyDetail(db, journeyId);
   if (detail === null) return null;
   const link = hospitalCode ? await hospitalLink(db, journeyId, hospitalCode) : undefined;
-  return hasFullAccess(link)
-    ? { ...detail, serologyWithheld: false }
-    : { ...withholdSerology(detail), serologyWithheld: true };
+  if (hasFullAccess(link)) return { ...detail, serologyWithheld: false };
+  return {
+    ...withholdSerology(detail),
+    referrals: await withholdRestrictedReferralsForHospital(db, detail.referrals, hospitalCode),
+    serologyWithheld: true,
+  };
 }
 
 /** The only way the referral board reads its list; the board stays province-wide. */
@@ -224,7 +229,10 @@ export async function readReferralListForHospital(
   hospitalCode: string | null | undefined,
 ): Promise<ReferralListResponse> {
   const list = await listReferrals(db, filters);
-  return { ...list, referrals: await withholdRestrictedCodes(db, list.referrals, hospitalCode) };
+  return {
+    ...list,
+    referrals: await withholdRestrictedReferralsForHospital(db, list.referrals, hospitalCode),
+  };
 }
 
 /** The only way the referral detail dialog reads a referral. */
@@ -235,7 +243,7 @@ export async function readReferralDetailForHospital(
 ): Promise<ReferralDetail | null> {
   const referral = await getReferralDetail(db, id);
   if (referral === null) return null;
-  const [visible] = await withholdRestrictedCodes(db, [referral], hospitalCode);
+  const [visible] = await withholdRestrictedReferralsForHospital(db, [referral], hospitalCode);
   return visible;
 }
 

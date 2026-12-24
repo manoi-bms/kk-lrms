@@ -29,6 +29,7 @@ const RESTRICTED = 'B20';
 interface ReferralBody {
   id: string;
   diagnosisCode: string | null;
+  reason: string;
 }
 
 function callList(query = '') {
@@ -41,17 +42,19 @@ function callDetail(id: string) {
   });
 }
 
-async function codeFromList(id: string): Promise<string | null> {
+async function rowFromList(id: string): Promise<ReferralBody> {
   const body = (await (await callList()).json()) as { referrals: ReferralBody[] };
   const row = body.referrals.find((r) => r.id === id);
   if (!row) throw new Error(`referral ${id} missing from the list`);
-  return row.diagnosisCode;
+  return row;
 }
 
-async function codeFromDetail(id: string): Promise<string | null> {
-  const body = (await (await callDetail(id)).json()) as { referral: ReferralBody };
-  return body.referral.diagnosisCode;
+async function rowFromDetail(id: string): Promise<ReferralBody> {
+  return ((await (await callDetail(id)).json()) as { referral: ReferralBody }).referral;
 }
+
+const codeFromList = async (id: string) => (await rowFromList(id)).diagnosisCode;
+const codeFromDetail = async (id: string) => (await rowFromDetail(id)).diagnosisCode;
 
 function signInAt(hcode: string, extra: Record<string, unknown> = {}) {
   mockSessionUser = { ...testSessionUser({ hospitalCode: hcode }), ...extra };
@@ -185,6 +188,37 @@ describe('dashboard referral routes — HIV and syphilis diagnosis codes', () =>
       const id = await addReferral(journeyId, REGISTERING.id, REFERRED_TO.id, 'ACCEPTED');
       signInAt(UNRELATED.hcode, extra);
       expect(await readCode(id)).toBeNull();
+    });
+  });
+
+  // The free text can name a diagnosis too, but the two hospitals on a referral
+  // wrote or received it, so hiding it from them protects nobody.
+  describe.each([
+    ['list', rowFromList],
+    ['detail', rowFromDetail],
+  ] as const)('%s route — the reason text', (_name, readRow) => {
+    it.each([['INITIATED'], ['ACCEPTED'], ['ARRIVED'], ['REJECTED'], ['EXPIRED']])(
+      'shows both hospitals on a %s referral its reason',
+      async (status) => {
+        const id = await addReferral(journeyId, SENDER.id, REFERRED_TO.id, status);
+        for (const party of [SENDER, REFERRED_TO]) {
+          signInAt(party.hcode);
+          expect((await readRow(id)).reason).toBe('x');
+        }
+      },
+    );
+
+    it('hides the reason from a hospital that is not on the referral', async () => {
+      const id = await addReferral(journeyId, SENDER.id, REFERRED_TO.id, 'ACCEPTED', null);
+      signInAt(UNRELATED.hcode);
+      expect((await readRow(id)).reason).toBe('');
+    });
+
+    it('hides the reason of the same woman’s other referrals from a sender', async () => {
+      await addReferral(journeyId, SENDER.id, REFERRED_TO.id, 'ACCEPTED');
+      const other = await addReferral(journeyId, REGISTERING.id, REFERRED_TO.id, 'ACCEPTED');
+      signInAt(SENDER.hcode);
+      expect((await readRow(other)).reason).toBe('');
     });
   });
 
