@@ -18,7 +18,9 @@ import {
   RefreshCw,
   BookOpen,
 } from 'lucide-react';
+import { ABOVE_PHONE_TABS } from '@/components/layout/floating';
 import { ClinicalMarkdown } from '@/components/chat/ClinicalMarkdown';
+import { cn } from '@/lib/utils';
 import { useBmsSession } from '@/contexts/BmsSessionContext';
 import type { ClinicalChatMode } from '@/services/chat/prompt-config';
 
@@ -46,11 +48,7 @@ const SOURCE_LABELS: Record<string, string> = {
 /** Mode-aware starter questions — an empty chat box gives no hint about what
  *  this assistant can actually answer. */
 const STARTERS: Record<ClinicalChatMode, string[]> = {
-  statistics: [
-    'ตอนนี้มีคนรอคลอดกี่คน',
-    'โรงพยาบาลไหนมีคนรอคลอดมากที่สุด',
-    'มีอะไรต้องรีบจัดการบ้าง',
-  ],
+  statistics: ['ตอนนี้มีคนรอคลอดกี่คน', 'โรงพยาบาลไหนมีคนรอคลอดมากที่สุด', 'มีอะไรต้องรีบจัดการบ้าง'],
   clinical: ['ภาวะตกเลือดหลังคลอด รักษาอย่างไร', 'ผู้ป่วยเสี่ยงสูงในตอนนี้มีใครบ้าง'],
 };
 
@@ -187,7 +185,10 @@ export function ClinicalChatPanel({ mode = 'clinical' }: { mode?: ClinicalChatMo
       <button
         onClick={() => setDisabled(false)}
         title="เปิดผู้ช่วยแชททางคลินิก"
-        className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-slate-700 px-4 py-2 text-sm text-white shadow-lg"
+        className={cn(
+          'fixed right-4 z-40 flex items-center gap-2 rounded-full bg-ink-muted px-4 py-2.5 text-label text-white shadow-lg lg:right-5',
+          ABOVE_PHONE_TABS,
+        )}
       >
         <MessageSquareOff size={16} />
         AI ปิด
@@ -195,19 +196,38 @@ export function ClinicalChatPanel({ mode = 'clinical' }: { mode?: ClinicalChatMo
     );
   }
 
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-expanded={false}
+        aria-label="ขยายหน้าต่างแชท ผู้ช่วยแชททางคลินิก"
+        className={cn(
+          'fixed right-4 z-40 flex items-center gap-2 rounded-full bg-brand px-4 py-2.5 text-label text-white shadow-lg transition-colors hover:bg-brand-strong lg:right-5',
+          ABOVE_PHONE_TABS,
+        )}
+      >
+        <Bot aria-hidden="true" size={18} />
+        <span className="hidden sm:inline">ผู้ช่วยแชททางคลินิก</span>
+      </button>
+    );
+  }
+
   return (
-    <div className="fixed bottom-5 right-5 z-40 flex w-[22rem] flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl">
+    <div
+      className={cn(
+        'fixed inset-x-3 z-40 flex flex-col rounded-2xl border border-border bg-surface-card shadow-2xl sm:left-auto sm:w-96 lg:right-5',
+        ABOVE_PHONE_TABS,
+      )}
+    >
       <div className="flex items-center justify-between rounded-t-2xl bg-brand px-4 py-3 text-white">
-        <button
-          onClick={() => setOpen((o) => !o)}
-          className="flex flex-1 items-center gap-2 text-left text-sm font-medium"
-          aria-expanded={open}
-        >
-          <Bot size={18} />
+        <p className="flex flex-1 items-center gap-2 text-body font-medium">
+          <Bot aria-hidden="true" size={18} />
           ผู้ช่วยแชททางคลินิก
-        </button>
+        </p>
         <div className="flex items-center gap-1">
-          {open && messages.length > 0 && (
+          {messages.length > 0 && (
             <button
               onClick={() => void resetChat()}
               title="เริ่มบทสนทนาใหม่ (ล้างประวัติทั้งฝั่งเครื่องและเซิร์ฟเวอร์)"
@@ -218,128 +238,126 @@ export function ClinicalChatPanel({ mode = 'clinical' }: { mode?: ClinicalChatMo
             </button>
           )}
           <button
-            onClick={() => setOpen((o) => !o)}
-            className="px-1 text-xs"
-            aria-label={open ? 'ซ่อนหน้าต่างแชท' : 'ขยายหน้าต่างแชท'}
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-expanded
+            aria-label="ซ่อนหน้าต่างแชท"
+            className="rounded px-2 py-1 text-label hover:bg-brand-strong"
           >
-            {open ? 'ซ่อน' : 'ขยาย'}
+            ซ่อน
           </button>
         </div>
       </div>
-      {open && (
-        <>
-          <div ref={listRef} className="h-72 space-y-2 overflow-y-auto p-3">
-            {messages.length === 0 && (
-              <div className="space-y-2">
-                <p className="text-xs text-slate-500">
-                  {mode === 'statistics'
-                    ? 'ถามสถิติผู้รอคลอด ANC การส่งต่อ หรือแนวโน้มของทั้งจังหวัดได้'
-                    : 'ถามเรื่องผู้ป่วย ผู้ป่วยเสี่ยงสูง หรือแนวทางดูแลทางคลินิกได้'}
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {STARTERS[mode].map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => void ask(s)}
-                      className="rounded-full border border-brand bg-brand-soft px-2.5 py-1 text-caption text-brand hover:bg-brand-soft/70"
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {messages.map((m, i) => (
-              <div
-                key={i}
-                className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${
-                  m.role === 'user'
-                    ? 'ml-auto bg-brand-soft text-brand'
-                    : m.error
-                      ? 'bg-danger-tint text-danger-text'
-                      : 'bg-slate-100 text-slate-800'
-                }`}
-              >
-                {m.role === 'user' || m.error ? (
-                  m.content
-                ) : (
-                  <>
-                    <ClinicalMarkdown>{m.content}</ClinicalMarkdown>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-slate-200 pt-1.5">
-                      {/* Provenance: which tools actually fed this answer. An
-                          answer with no chip came from context or model memory. */}
-                      {(m.sources ?? []).length > 0 &&
-                        Array.from(new Set(m.sources)).map((s) => (
-                          <span
-                            key={s}
-                            className="flex items-center gap-1 rounded bg-white px-1.5 py-0.5 text-caption text-slate-500"
-                            title={`ข้อมูลจากเครื่องมือ: ${s}`}
-                          >
-                            <BookOpen size={10} />
-                            {SOURCE_LABELS[s] ?? s}
-                          </span>
-                        ))}
-                      <button
-                        onClick={() => void copyMessage(i, m.content)}
-                        className="ml-auto flex items-center gap-1 text-caption text-slate-500 hover:text-slate-800"
-                        aria-label="คัดลอกคำตอบ"
-                      >
-                        {copied === i ? <Check size={11} /> : <Copy size={11} />}
-                        {copied === i ? 'คัดลอกแล้ว' : 'คัดลอก'}
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            ))}
-            {!busy && messages.some((m) => m.error) && lastQuestionRef.current && (
-              <button
-                onClick={() => void ask(lastQuestionRef.current as string)}
-                className="flex items-center gap-1 text-xs text-brand hover:underline"
-              >
-                <RefreshCw size={12} /> ลองถามใหม่อีกครั้ง
-              </button>
-            )}
-            {busy && (
-              <div className="flex items-center gap-2 text-xs text-slate-500" aria-live="polite">
-                <Loader2 size={14} className="animate-spin" />
-                {elapsed >= 8 ? 'กำลังค้นข้อมูลอ้างอิง…' : 'กำลังคิด…'}
-                <span className="tabular-nums">{elapsed}s</span>
+      <div ref={listRef} className="h-72 space-y-2 overflow-y-auto p-3">
+        {messages.length === 0 && (
+          <div className="space-y-2">
+            <p className="text-caption text-ink-muted">
+              {mode === 'statistics'
+                ? 'ถามสถิติผู้รอคลอด ANC การส่งต่อ หรือแนวโน้มของทั้งจังหวัดได้'
+                : 'ถามเรื่องผู้ป่วย ผู้ป่วยเสี่ยงสูง หรือแนวทางดูแลทางคลินิกได้'}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {STARTERS[mode].map((s) => (
                 <button
-                  onClick={stop}
-                  className="ml-auto flex items-center gap-1 rounded border border-slate-300 px-1.5 py-0.5 text-caption hover:bg-slate-100"
-                  aria-label="หยุดการตอบ"
+                  key={s}
+                  onClick={() => void ask(s)}
+                  className="rounded-full border border-brand bg-brand-soft px-2.5 py-1 text-caption text-brand hover:bg-brand-soft/70"
                 >
-                  <Square size={9} /> หยุด
+                  {s}
                 </button>
-              </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {messages.map((m, i) => (
+          <div
+            key={i}
+            className={`max-w-[85%] rounded-lg px-3 py-2 text-body ${
+              m.role === 'user'
+                ? 'ml-auto bg-brand-soft text-brand'
+                : m.error
+                  ? 'bg-danger-tint text-danger-text'
+                  : 'bg-surface-muted text-ink'
+            }`}
+          >
+            {m.role === 'user' || m.error ? (
+              m.content
+            ) : (
+              <>
+                <ClinicalMarkdown>{m.content}</ClinicalMarkdown>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-border pt-1.5">
+                  {/* Provenance: which tools actually fed this answer. An
+                          answer with no chip came from context or model memory. */}
+                  {(m.sources ?? []).length > 0 &&
+                    Array.from(new Set(m.sources)).map((s) => (
+                      <span
+                        key={s}
+                        className="flex items-center gap-1 rounded bg-white px-1.5 py-0.5 text-caption text-ink-muted"
+                        title={`ข้อมูลจากเครื่องมือ: ${s}`}
+                      >
+                        <BookOpen size={10} />
+                        {SOURCE_LABELS[s] ?? s}
+                      </span>
+                    ))}
+                  <button
+                    onClick={() => void copyMessage(i, m.content)}
+                    className="ml-auto flex items-center gap-1 text-caption text-ink-muted hover:text-ink"
+                    aria-label="คัดลอกคำตอบ"
+                  >
+                    {copied === i ? <Check size={11} /> : <Copy size={11} />}
+                    {copied === i ? 'คัดลอกแล้ว' : 'คัดลอก'}
+                  </button>
+                </div>
+              </>
             )}
           </div>
-          <div className="flex items-end gap-2 border-t border-slate-100 p-2">
-            <textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  send();
-                }
-              }}
-              rows={2}
-              placeholder="พิมพ์คำถามเป็นภาษาไทย…"
-              className="flex-1 resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-            />
+        ))}
+        {!busy && messages.some((m) => m.error) && lastQuestionRef.current && (
+          <button
+            onClick={() => void ask(lastQuestionRef.current as string)}
+            className="flex items-center gap-1 text-caption text-brand hover:underline"
+          >
+            <RefreshCw size={12} /> ลองถามใหม่อีกครั้ง
+          </button>
+        )}
+        {busy && (
+          <div className="flex items-center gap-2 text-caption text-ink-muted" aria-live="polite">
+            <Loader2 size={14} className="animate-spin" />
+            {elapsed >= 8 ? 'กำลังค้นข้อมูลอ้างอิง…' : 'กำลังคิด…'}
+            <span className="tabular-nums">{elapsed}s</span>
             <button
-              onClick={send}
-              disabled={busy || !input.trim()}
-              className="rounded-lg bg-brand p-2 text-white disabled:opacity-50"
-              aria-label="ส่งคำถาม"
+              onClick={stop}
+              className="ml-auto flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-caption hover:bg-brand-soft"
+              aria-label="หยุดการตอบ"
             >
-              <Send size={16} />
+              <Square size={9} /> หยุด
             </button>
           </div>
-        </>
-      )}
+        )}
+      </div>
+      <div className="flex items-end gap-2 border-t border-border p-2">
+        <textarea
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              send();
+            }
+          }}
+          rows={2}
+          placeholder="พิมพ์คำถามเป็นภาษาไทย…"
+          className="flex-1 resize-none rounded-lg border border-border px-3 py-2 text-body focus:outline-none focus:ring-2 focus:ring-brand"
+        />
+        <button
+          onClick={send}
+          disabled={busy || !input.trim()}
+          className="rounded-lg bg-brand p-2 text-white disabled:opacity-50"
+          aria-label="ส่งคำถาม"
+        >
+          <Send size={16} />
+        </button>
+      </div>
     </div>
   );
 }

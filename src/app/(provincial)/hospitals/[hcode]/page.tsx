@@ -31,6 +31,7 @@ import { HOSPITAL_LEVELS } from '@/config/hospitals';
 import { consoleHeadline } from '@/config/page-headlines';
 import { RISK_LEVELS } from '@/config/risk-levels';
 import { NETWORK_RETRY_REMEDY } from '@/lib/actionable-errors';
+import { hasRecentData } from '@/lib/sync-age';
 import { preferredScrollBehavior } from '@/lib/scroll-preview';
 import {
   dueWithinDays,
@@ -189,10 +190,12 @@ export default function HospitalConsolePage({ params }: { params: Promise<{ hcod
   const triggers = incoming?.byTrigger;
   const hasSummary = register === 'labor' ? laborShown != null : ancShown !== null;
 
+  const recent = hasRecentData(hospital?.lastSyncAt);
+
   return (
     <ListPageLayout
       scene="hospital"
-      {...consoleHeadline(hospitalName, laborTotal, alarms)}
+      {...consoleHeadline(hospitalName, laborTotal, alarms, recent)}
       subtitle={[level?.nameTh, `รหัส ${hcode}`].filter(Boolean).join(' ')}
       updatedAt={hospital?.lastSyncAt ?? null}
       freshnessLabel="ซิงค์ล่าสุด"
@@ -318,11 +321,19 @@ export default function HospitalConsolePage({ params }: { params: Promise<{ hcod
             {labor.length === 0 ? (
               <EmptyState
                 illustration="ward"
-                title={laborData ? 'ไม่มีผู้คลอดในขณะนี้' : 'ยังโหลดรายชื่อผู้คลอดไม่ได้'}
+                title={
+                  !laborData
+                    ? 'ยังโหลดรายชื่อผู้คลอดไม่ได้'
+                    : recent
+                      ? 'ไม่มีผู้คลอดในขณะนี้'
+                      : 'ยังไม่ทราบว่ามีผู้คลอดหรือไม่'
+                }
                 description={
-                  laborData
-                    ? 'รายชื่อจะปรากฏเมื่อโรงพยาบาลรับผู้คลอดเข้าห้องคลอดใน HOSxP'
-                    : 'กด ลองใหม่ ที่แถบแจ้งเตือนด้านบน'
+                  !laborData
+                    ? 'กด ลองใหม่ ที่แถบแจ้งเตือนด้านบน'
+                    : recent
+                      ? 'รายชื่อจะปรากฏเมื่อโรงพยาบาลรับผู้คลอดเข้าห้องคลอดใน HOSxP'
+                      : 'ไม่ได้รับข้อมูลจากโรงพยาบาลนี้ใน 24 ชม. ที่ผ่านมา รายชื่อจะปรากฏเมื่อมีข้อมูลเข้ามาอีกครั้ง'
                 }
               />
             ) : (

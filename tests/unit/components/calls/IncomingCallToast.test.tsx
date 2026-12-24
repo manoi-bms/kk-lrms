@@ -2,6 +2,7 @@
 // from which hospital and offer accept/decline in Thai.
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { ABOVE_PHONE_TABS } from '@/components/layout/floating';
 import { IncomingCallToast } from '@/components/calls/IncomingCallToast';
 
 describe('IncomingCallToast', () => {
@@ -17,6 +18,11 @@ describe('IncomingCallToast', () => {
     expect(screen.getByText('พญ.ต้นทาง ทดสอบ')).toBeTruthy();
     expect(screen.getByText('รพ.ขอนแก่น')).toBeTruthy();
     expect(screen.getByText(/สายเรียกเข้า/)).toBeTruthy();
+  });
+
+  it('stays above the phone menu, where a thumb would otherwise hit both', () => {
+    render(<IncomingCallToast {...baseProps} />);
+    expect(screen.getByRole('dialog').className).toContain(ABOVE_PHONE_TABS);
   });
 
   it('fires onAccept / onDecline from the labelled buttons', () => {

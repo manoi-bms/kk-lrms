@@ -10,15 +10,13 @@ export default function GlobalError({
 }) {
   return (
     <html lang="th">
-      <body className="flex min-h-screen items-center justify-center bg-gray-50">
+      <body className="flex min-h-screen items-center justify-center bg-surface-page">
         <div className="text-center space-y-4 p-8">
-          <h2 className="text-xl font-bold text-danger-text">เกิดข้อผิดพลาดร้ายแรง</h2>
-          <p className="text-gray-600">
-            {error.message || 'ระบบเกิดข้อผิดพลาด กรุณาลองใหม่'}
-          </p>
+          <h2 className="text-title font-bold text-danger-text">เกิดข้อผิดพลาดร้ายแรง</h2>
+          <p className="text-ink-muted">{error.message || 'ระบบเกิดข้อผิดพลาด กรุณาลองใหม่'}</p>
           <button
             onClick={reset}
-            className="rounded-md bg-gray-900 px-4 py-2 text-sm text-white hover:bg-gray-800"
+            className="rounded-md bg-brand px-4 py-2 text-body text-white hover:bg-brand-strong"
           >
             ลองใหม่
           </button>

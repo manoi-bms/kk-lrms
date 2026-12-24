@@ -58,10 +58,21 @@ describe('ReferralDetailDialog', () => {
     // Full last name must never reach the DOM (PDPA display masking).
     expect(screen.queryByText(/อุ่นเรือน/)).toBeNull();
     expect(screen.getByText(/HN777001/)).toBeInTheDocument();
-    expect(screen.getByText(/GA 38/)).toBeInTheDocument();
+    expect(screen.getByText('38 สัปดาห์')).toBeInTheDocument();
 
     const journeyLink = screen.getByRole('link', { name: /ดูประวัติผู้ป่วย/ });
     expect(journeyLink.getAttribute('href')).toBe('/pregnancies/journey-9');
+  });
+
+  it('is written in Thai: no English section names, no caps, no arrow between hospitals', async () => {
+    renderDialog(makeDetail());
+    const dialog = await screen.findByRole('dialog');
+    await screen.findByText('REF-2569-042');
+    expect(dialog.textContent).not.toMatch(/PATIENT|ROUTE|REASON|TIMELINE|→/);
+    for (const name of ['ผู้ป่วย', 'เหตุผลการส่งต่อ', 'ลำดับเหตุการณ์']) {
+      expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+    }
+    expect(screen.getByText('จาก รพ.พล ไป รพ.ขอนแก่น')).toBeInTheDocument();
   });
 
   it('shows completed milestones with timestamps and pending ones as dashes', async () => {

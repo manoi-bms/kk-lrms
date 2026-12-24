@@ -97,7 +97,7 @@ export default function HospitalPregnanciesPage({
       {/* Back button */}
       <button
         onClick={() => router.push(`/hospitals/${hcode}`)}
-        className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-brand"
+        className="flex items-center gap-1.5 text-body text-ink-muted hover:text-brand"
       >
         <ArrowLeft size={16} /> กลับโรงพยาบาล
       </button>
@@ -105,13 +105,13 @@ export default function HospitalPregnanciesPage({
       {/* ── Header card ──────────────────────────────────────────────────── */}
       <div className="rounded-xl bg-white p-5 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-purple-50 text-purple-600">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-soft text-brand">
             <Building2 size={20} />
           </div>
           <div>
-            <h1 className="text-lg font-semibold text-slate-800">ฝากครรภ์ — {hospitalName}</h1>
-            <p className="text-sm text-slate-500">
-              ทั้งหมด <span className="font-semibold text-slate-700">{totalCount}</span> ราย
+            <h1 className="text-title font-semibold text-ink">ฝากครรภ์ — {hospitalName}</h1>
+            <p className="text-body text-ink-muted">
+              ทั้งหมด <span className="font-semibold text-ink">{totalCount}</span> ราย
             </p>
           </div>
         </div>
@@ -119,11 +119,11 @@ export default function HospitalPregnanciesPage({
 
       {/* ── Filters ──────────────────────────────────────────────────────── */}
       <div className="flex flex-wrap items-center gap-3">
-        <label className="text-sm font-medium text-slate-600">ระดับความเสี่ยง:</label>
+        <label className="text-body font-medium text-ink-muted">ระดับความเสี่ยง:</label>
         <select
           value={riskFilter}
           onChange={(e) => setRiskFilter(e.target.value)}
-          className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-brand"
+          className="rounded-lg border border-border bg-white px-3 py-1.5 text-body text-ink shadow-sm focus:outline-none focus:ring-2 focus:ring-brand"
         >
           {RISK_FILTER_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
@@ -132,7 +132,7 @@ export default function HospitalPregnanciesPage({
           ))}
         </select>
         {riskFilter && (
-          <span className="text-xs text-slate-400">
+          <span className="text-caption text-ink-subtle">
             แสดง {filtered.length} / {totalCount} ราย
           </span>
         )}
@@ -140,7 +140,7 @@ export default function HospitalPregnanciesPage({
 
       {/* ── Journey Table ─────────────────────────────────────────────────── */}
       {filtered.length === 0 ? (
-        <div className="rounded-xl bg-white p-8 text-center text-slate-400 shadow-sm">
+        <div className="rounded-xl bg-white p-8 text-center text-ink-subtle shadow-sm">
           ไม่มีข้อมูลผู้ฝากครรภ์
         </div>
       ) : (
@@ -161,7 +161,7 @@ export default function HospitalPregnanciesPage({
             <TableBody>
               {filtered.map((j) => (
                 <TableRow key={j.id} className="cursor-pointer hover:bg-muted/50">
-                  <TableCell className="font-mono text-xs">
+                  <TableCell className="tabular-nums text-caption">
                     <Link href={`/pregnancies/${j.id}`} className="text-brand hover:underline">
                       {j.hn}
                     </Link>
@@ -180,7 +180,7 @@ export default function HospitalPregnanciesPage({
                         const cfg = ANC_RISK_CONFIGS[j.ancRiskLevel as AncRiskLevel];
                         return (
                           <span
-                            className="rounded-full border px-2 py-0.5 text-xs font-medium"
+                            className="rounded-full border px-2 py-0.5 text-caption font-medium"
                             style={
                               cfg
                                 ? {
@@ -196,13 +196,13 @@ export default function HospitalPregnanciesPage({
                         );
                       })()
                     ) : (
-                      <span className="text-slate-400">-</span>
+                      <span className="text-ink-subtle">-</span>
                     )}
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline">{j.ancVisitCount}</Badge>
                   </TableCell>
-                  <TableCell className="text-xs text-slate-500">
+                  <TableCell className="text-caption text-ink-muted">
                     {formatDate(j.lastAncDate)}
                   </TableCell>
                 </TableRow>

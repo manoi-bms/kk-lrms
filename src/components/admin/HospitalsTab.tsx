@@ -230,7 +230,9 @@ export function HospitalsTab({ autoEditHcode, onAutoEditConsumed }: HospitalsTab
       }
       await mutate();
     } catch (e) {
-      setActionError(actionFailure(`เปิดใช้งานการซิงค์ของ ${h.name} (${h.hcode})`, (e as Error).message));
+      setActionError(
+        actionFailure(`เปิดใช้งานการซิงค์ของ ${h.name} (${h.hcode})`, (e as Error).message),
+      );
     } finally {
       setBusy(false);
     }
@@ -248,10 +250,18 @@ export function HospitalsTab({ autoEditHcode, onAutoEditConsumed }: HospitalsTab
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-body font-medium text-ink">{h.name}</span>
               {failed && (
-                <StatusPill tone="danger" icon={AlertTriangle} title={describeAuthenticityFailure(h)}>ข้อมูลไม่ผ่านตรวจสอบ</StatusPill>
+                <StatusPill
+                  tone="danger"
+                  icon={AlertTriangle}
+                  title={describeAuthenticityFailure(h)}
+                >
+                  ข้อมูลไม่ผ่านตรวจสอบ
+                </StatusPill>
               )}
             </div>
-            <div className="font-mono text-caption text-ink-muted">{h.hcode} · {h.level}</div>
+            <div className="tabular-nums text-caption text-ink-muted">
+              {h.hcode} · {h.level}
+            </div>
             {failed && (
               <button
                 type="button"
@@ -267,13 +277,23 @@ export function HospitalsTab({ autoEditHcode, onAutoEditConsumed }: HospitalsTab
         );
       },
     },
-    { key: 'service', header: 'ประเภทบริการ', cell: (h) => <span className="whitespace-nowrap text-label text-ink-muted">{SERVICE_TYPE_LABEL[h.serviceType ?? ''] ?? '—'}</span> },
+    {
+      key: 'service',
+      header: 'ประเภทบริการ',
+      cell: (h) => (
+        <span className="whitespace-nowrap text-label text-ink-muted">
+          {SERVICE_TYPE_LABEL[h.serviceType ?? ''] ?? '—'}
+        </span>
+      ),
+    },
     {
       key: 'province',
       header: 'จังหวัด',
       cell: (h) => (
         <span className="text-label text-ink-muted">
-          {h.provinceCode ? `${provinceByCode.get(h.provinceCode) ?? '-'} · ${h.provinceCode}` : '—'}
+          {h.provinceCode
+            ? `${provinceByCode.get(h.provinceCode) ?? '-'} · ${h.provinceCode}`
+            : '—'}
         </span>
       ),
     },
@@ -281,7 +301,13 @@ export function HospitalsTab({ autoEditHcode, onAutoEditConsumed }: HospitalsTab
       key: 'active',
       header: 'สถานะ',
       cell: (h) => (
-        <StatusPill tone={h.isActive ? 'ok' : 'neutral'} className="whitespace-nowrap" title={h.isActive ? undefined : 'โรงพยาบาลถูกปิดการใช้งาน — กด "แก้ไข" เพื่อเปิดใช้งานอีกครั้งหรือลบข้อมูล'}>
+        <StatusPill
+          tone={h.isActive ? 'ok' : 'neutral'}
+          className="whitespace-nowrap"
+          title={
+            h.isActive ? undefined : 'โรงพยาบาลถูกปิดการใช้งาน — กด "แก้ไข" เพื่อเปิดใช้งานอีกครั้งหรือลบข้อมูล'
+          }
+        >
           {h.isActive ? 'ใช้งาน' : 'ปิดใช้งาน'}
         </StatusPill>
       ),
@@ -291,11 +317,15 @@ export function HospitalsTab({ autoEditHcode, onAutoEditConsumed }: HospitalsTab
       header: 'ข้อมูลในระบบ',
       numeric: true,
       cell: (h) => {
-        if (dataCountsData === undefined) return <span className="text-caption text-ink-muted">…</span>;
+        if (dataCountsData === undefined)
+          return <span className="text-caption text-ink-muted">…</span>;
         const total = dataCountsData.counts?.[h.hcode]?.totalRows;
         const perTable = dataCountsData.counts?.[h.hcode]?.perTable;
         const tooltip = perTable
-          ? Object.entries(perTable).filter(([, v]) => v > 0).map(([k, v]) => `${k}: ${v.toLocaleString('th-TH')}`).join('\n') || 'ไม่มีข้อมูล'
+          ? Object.entries(perTable)
+              .filter(([, v]) => v > 0)
+              .map(([k, v]) => `${k}: ${v.toLocaleString('th-TH')}`)
+              .join('\n') || 'ไม่มีข้อมูล'
           : 'ไม่มีข้อมูล';
         return (
           <button
@@ -319,10 +349,24 @@ export function HospitalsTab({ autoEditHcode, onAutoEditConsumed }: HospitalsTab
       header: 'จัดการ',
       cell: (h) => (
         <div className="flex justify-end gap-1">
-          <Button variant="outline" size="sm" onClick={() => setEditHospital(h)} disabled={busy} aria-label={`แก้ไข ${h.name}`} className="h-9 gap-1 text-label">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setEditHospital(h)}
+            disabled={busy}
+            aria-label={`แก้ไข ${h.name}`}
+            className="h-9 gap-1 text-label"
+          >
             <Pencil aria-hidden="true" className="h-3.5 w-3.5" /> แก้ไข
           </Button>
-          <Button variant="outline" size="sm" onClick={() => handleDelete(h)} disabled={busy} aria-label={`ลบ ${h.name} (${h.hcode})`} className="h-9 gap-1 text-label text-danger-text hover:bg-danger-tint">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => handleDelete(h)}
+            disabled={busy}
+            aria-label={`ลบ ${h.name} (${h.hcode})`}
+            className="h-9 gap-1 text-label text-danger-text hover:bg-danger-tint"
+          >
             <Trash2 aria-hidden="true" className="h-3.5 w-3.5" /> ลบ
           </Button>
         </div>
@@ -333,13 +377,21 @@ export function HospitalsTab({ autoEditHcode, onAutoEditConsumed }: HospitalsTab
   return (
     <div className="space-y-4">
       {actionError && (
-        <ErrorState variant="banner" className="rounded-xl border" message={actionError.message} remedy={actionError.remedy} />
+        <ErrorState
+          variant="banner"
+          className="rounded-xl border"
+          message={actionError.message}
+          remedy={actionError.remedy}
+        />
       )}
       <SectionCard
         title="โรงพยาบาลในระบบ"
         description={`${hospitals.length} แห่ง · ใช้งาน ${hospitals.length - inactive} · ปิดใช้งาน ${inactive}`}
         actions={
-          <Button onClick={openAdd} className="h-10 gap-1.5 bg-brand text-white hover:bg-brand-strong">
+          <Button
+            onClick={openAdd}
+            className="h-10 gap-1.5 bg-brand text-white hover:bg-brand-strong"
+          >
             <Plus aria-hidden="true" className="h-4 w-4" /> เพิ่มโรงพยาบาล
           </Button>
         }
@@ -349,7 +401,14 @@ export function HospitalsTab({ autoEditHcode, onAutoEditConsumed }: HospitalsTab
           columns={columns}
           rows={hospitals}
           rowKey={(h) => h.hcode}
-          empty={<EmptyState illustration="generic" title="ยังไม่มีโรงพยาบาลในระบบ" description='กด "เพิ่มโรงพยาบาล" เพื่อเลือกจากทะเบียน MOPH' className="shadow-none" />}
+          empty={
+            <EmptyState
+              illustration="generic"
+              title="ยังไม่มีโรงพยาบาลในระบบ"
+              description='กด "เพิ่มโรงพยาบาล" เพื่อเลือกจากทะเบียน MOPH'
+              className="shadow-none"
+            />
+          }
         />
       </SectionCard>
 
@@ -360,7 +419,8 @@ export function HospitalsTab({ autoEditHcode, onAutoEditConsumed }: HospitalsTab
           </DialogHeader>
           <div className="space-y-4">
             <p className="text-body text-ink-muted">
-              ค้นหาในจังหวัดปัจจุบัน ({provinceByCode.get(activeProvince) ?? activeProvince}) — มี {availableMoph.length} รายการที่ยังไม่ถูกเพิ่ม
+              ค้นหาในจังหวัดปัจจุบัน ({provinceByCode.get(activeProvince) ?? activeProvince}) — มี{' '}
+              {availableMoph.length} รายการที่ยังไม่ถูกเพิ่ม
             </p>
             <Field label="โรงพยาบาล" htmlFor="add-hcode">
               <select
@@ -375,20 +435,41 @@ export function HospitalsTab({ autoEditHcode, onAutoEditConsumed }: HospitalsTab
               >
                 <option value="">— เลือกโรงพยาบาล —</option>
                 {availableMoph.map((m) => (
-                  <option key={m.hcode} value={m.hcode}>{m.hcode} · {m.name} {m.bedCount ? `(${m.bedCount} เตียง)` : ''}</option>
+                  <option key={m.hcode} value={m.hcode}>
+                    {m.hcode} · {m.name} {m.bedCount ? `(${m.bedCount} เตียง)` : ''}
+                  </option>
                 ))}
               </select>
             </Field>
             <Field label="ระดับโรงพยาบาล" htmlFor="add-level">
-              <select id="add-level" value={pickedLevel} onChange={(e) => setPickedLevel(e.target.value)} className={SELECT_CLASS}>
-                {LEVEL_OPTIONS.map((l) => (<option key={l} value={l}>{l}</option>))}
+              <select
+                id="add-level"
+                value={pickedLevel}
+                onChange={(e) => setPickedLevel(e.target.value)}
+                className={SELECT_CLASS}
+              >
+                {LEVEL_OPTIONS.map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
               </select>
             </Field>
-            {addMessage ? <p role="alert" className="text-body text-danger-text">{addMessage}</p> : null}
+            {addMessage ? (
+              <p role="alert" className="text-body text-danger-text">
+                {addMessage}
+              </p>
+            ) : null}
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setAddOpen(false)} disabled={busy}>ยกเลิก</Button>
-            <Button onClick={handleAdd} disabled={busy || !pickedHcode} className="gap-1.5 bg-brand text-white hover:bg-brand-strong">
+            <Button variant="ghost" onClick={() => setAddOpen(false)} disabled={busy}>
+              ยกเลิก
+            </Button>
+            <Button
+              onClick={handleAdd}
+              disabled={busy || !pickedHcode}
+              className="gap-1.5 bg-brand text-white hover:bg-brand-strong"
+            >
               <Plus aria-hidden="true" className="h-4 w-4" />
               เพิ่ม
             </Button>

@@ -41,7 +41,7 @@ export function BpBarChart({ vitals }: BpBarChartProps) {
 
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-semibold">ความดันโลหิต (BP)</h3>
+      <h3 className="text-body font-semibold">ความดันโลหิต (BP)</h3>
       <ResponsiveContainer width="100%" height={200}>
         <BarChart data={bpData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" />
@@ -55,7 +55,10 @@ export function BpBarChart({ vitals }: BpBarChartProps) {
           />
           <Legend
             formatter={(value: string) => {
-              const labels: Record<string, string> = { sbp: 'ซิสโตลิก (SBP)', dbp: 'ไดแอสโตลิก (DBP)' };
+              const labels: Record<string, string> = {
+                sbp: 'ซิสโตลิก (SBP)',
+                dbp: 'ไดแอสโตลิก (DBP)',
+              };
               return labels[value] ?? value;
             }}
           />

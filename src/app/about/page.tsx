@@ -6,7 +6,6 @@ import {
   Baby,
   Bell,
   BarChart3,
-  ChevronRight,
   HeartPulse,
   Network,
   Printer,
@@ -18,7 +17,7 @@ import { CpdFactorTable, UserGroupTable } from '@/components/about/about-tables'
 import { WebhookApiContent } from '@/components/about/WebhookApiSection';
 import {
   FactTile,
-  FeatureCard,
+  FeatureItem,
   HospitalLevelRow,
   RiskLevelCard,
   StepItem,
@@ -65,13 +64,13 @@ export default function AboutPage() {
   return (
     <div className="min-h-screen bg-surface-page">
       <AboutHeader />
-      <main className="mx-auto max-w-5xl space-y-8 px-6 py-10">
-        <nav aria-label="สารบัญ" className="flex flex-wrap gap-2">
+      <main className="max-w-6xl space-y-6 px-4 pb-10 md:px-8">
+        <nav aria-label="สารบัญ" className="flex gap-2 overflow-x-auto pb-1 md:flex-wrap">
           {SECTIONS.map((s) => (
             <a
               key={s.id}
               href={`#${s.id}`}
-              className="rounded-full border border-border bg-surface-card px-3 py-1.5 text-label text-brand hover:bg-brand-soft"
+              className="shrink-0 rounded-full border border-border bg-surface-card px-3 py-1.5 text-label text-brand hover:bg-brand-soft"
             >
               {s.title}
             </a>
@@ -81,17 +80,16 @@ export default function AboutPage() {
           <div className="space-y-6">
             <p className="text-ink-muted text-body-lg">
               <strong>KK-LRMS</strong> (Khon Kaen Labor Room Monitoring System)
-              คือระบบติดตามการคลอดแบบรวมศูนย์ ระดับจังหวัด
-              ที่ออกแบบมาเพื่อให้สูติแพทย์และพยาบาลห้องคลอดของ<strong>โรงพยาบาลแม่ข่าย</strong>
+              คือระบบติดตามการคลอดแบบรวมศูนย์ ระดับจังหวัด ที่ออกแบบมาเพื่อให้สูติแพทย์และพยาบาลห้องคลอดของ
+              <strong>โรงพยาบาลแม่ข่าย</strong>
               (รพ.ขอนแก่น และ รพ.ศรีนครินทร์) สามารถ<strong>ติดตามผู้คลอด</strong>ที่รอคลอดใน
               <strong>โรงพยาบาลชุมชน (รพช.) ทุกแห่ง</strong>ในจังหวัดขอนแก่นได้แบบ Real-time
             </p>
             <p className="text-ink-muted">
-              ระบบดึงข้อมูลอัตโนมัติจาก <strong>HOSxP HIS</strong> (ระบบสารสนเทศโรงพยาบาล)
-              ที่ใช้งานอยู่ใน รพช. ทุกแห่ง ผ่าน <strong>BMS Central API</strong>{' '}
-              ซึ่งทำหน้าที่เป็นตัวกลางเชื่อมต่อข้อมูล ทำให้เจ้าหน้าที่{' '}
-              <strong>ไม่ต้องบันทึกข้อมูลซ้ำ</strong> — ข้อมูลที่บันทึกใน HOSxP จะไหลเข้ามาที่
-              KK-LRMS โดยอัตโนมัติภายใน 30 วินาที
+              ระบบดึงข้อมูลอัตโนมัติจาก <strong>HOSxP HIS</strong> (ระบบสารสนเทศโรงพยาบาล) ที่ใช้งานอยู่ใน รพช.
+              ทุกแห่ง ผ่าน <strong>BMS Central API</strong> ซึ่งทำหน้าที่เป็นตัวกลางเชื่อมต่อข้อมูล ทำให้เจ้าหน้าที่{' '}
+              <strong>ไม่ต้องบันทึกข้อมูลซ้ำ</strong> — ข้อมูลที่บันทึกใน HOSxP จะไหลเข้ามาที่ KK-LRMS
+              โดยอัตโนมัติภายใน 30 วินาที
             </p>
             <div className="grid grid-cols-2 gap-4 pt-4 md:grid-cols-4">
               <FactTile
@@ -134,55 +132,55 @@ export default function AboutPage() {
           </div>
         </SectionCard>
         <SectionCard id="features" title={title('features')}>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <FeatureCard
-              icon={<HeartPulse className="h-6 w-6" />}
+          <ul className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">
+            <FeatureItem
+              icon={HeartPulse}
               title="Dashboard แบบ Real-time"
               description="แสดงภาพรวมผู้คลอดทั้งจังหวัด จำแนกตามระดับความเสี่ยง (สูง/ปานกลาง/ต่ำ) แสดงสถานะการเชื่อมต่อของแต่ละ รพ. และแจ้งเตือนเมื่อมีผู้คลอดเสี่ยงสูง อัปเดตข้อมูลทุก 30 วินาที"
             />
-            <FeatureCard
-              icon={<AlertTriangle className="h-6 w-6" />}
+            <FeatureItem
+              icon={AlertTriangle}
               title="CPD Risk Score อัตโนมัติ"
               description="คำนวณคะแนนความเสี่ยง CPD จาก 8 ปัจจัย ได้แก่ จำนวนครรภ์ จำนวนฝากครรภ์ อายุครรภ์ ส่วนสูง ส่วนต่างน้ำหนัก ยอดมดลูก น้ำหนักเด็กจาก U/S และค่า Hematocrit แสดงกราฟวิเคราะห์ว่าปัจจัยใดส่งผลมากที่สุด"
             />
-            <FeatureCard
-              icon={<Activity className="h-6 w-6" />}
+            <FeatureItem
+              icon={Activity}
               title="Partogram ติดตามการคลอด"
               description="แสดงกราฟ Partogram แสดงความก้าวหน้าการขยายปากมดลูก เทียบกับเส้นเตือน (Alert Line) และเส้นปฏิบัติ (Action Line) พร้อมแสดงอัตราการขยาย (ซม./ชม.) และระยะการคลอดปัจจุบัน"
             />
-            <FeatureCard
-              icon={<Stethoscope className="h-6 w-6" />}
-              title="สัญญาณชีพแบบครบถ้วน"
-              description="แสดงสัญญาณชีพปัจจุบันพร้อมสถานะ (ปกติ/เฝ้าระวัง/ผิดปกติ): ชีพจรมารดา (Maternal HR) ชีพจรทารก (Fetal HR) ความดันโลหิต (BP) และปริมาณเลือดออก (PPH) พร้อม Sparkline แนวโน้มย้อนหลัง"
+            <FeatureItem
+              icon={Stethoscope}
+              title="เฝ้าระวังมารดา"
+              description="แสดงสัญญาณชีพล่าสุด shock index และความเสี่ยงความดันโลหิตสูง (PIH) กับตกเลือดหลังคลอด (PPH) ทั้งรายบุคคลและภาพรวม เป็นเกณฑ์ชั่วคราวที่รอสูติแพทย์รับรอง ใช้ประกอบการประเมิน ไม่แทนการตรวจ"
             />
-            <FeatureCard
-              icon={<Network className="h-6 w-6" />}
+            <FeatureItem
+              icon={Network}
               title="เชื่อมต่อ 26 โรงพยาบาล"
               description="ครอบคลุมโรงพยาบาลชุมชนทุกระดับในจังหวัดขอนแก่น ตั้งแต่ระดับ A (S) จนถึง F3 แสดงสถานะเชื่อมต่อ (ออนไลน์/ออฟไลน์) และเวลาอัปเดตข้อมูลล่าสุดของแต่ละ รพ."
             />
-            <FeatureCard
-              icon={<Bell className="h-6 w-6" />}
+            <FeatureItem
+              icon={Bell}
               title="แจ้งเตือนผู้คลอดเสี่ยงสูง"
               description={`เมื่อผู้คลอดมีคะแนน CPD ถึงระดับเสี่ยงสูง (≥${RISK_LEVELS[RiskLevel.HIGH].minScore} คะแนน) ระบบจะแจ้งเตือนทันที พร้อมคำแนะนำให้ประสานส่งต่อ แสดงแบนเนอร์คำแนะนำการส่งต่อตามระดับความเสี่ยง`}
             />
-            <FeatureCard
-              icon={<Baby className="h-6 w-6" />}
+            <FeatureItem
+              icon={Baby}
               title="ข้อมูลทางคลินิกครบถ้วน"
               description="แสดงข้อมูลทางคลินิกที่จำเป็นสำหรับการดูแลผู้คลอด: Gravida อายุครรภ์ ANC ส่วนสูง น้ำหนัก ยอดมดลูก น้ำหนักเด็ก Hematocrit พร้อมแสดงค่าผิดปกติด้วยสี"
             />
-            <FeatureCard
-              icon={<Printer className="h-6 w-6" />}
+            <FeatureItem
+              icon={Printer}
               title="พิมพ์บันทึกการคลอด"
               description="สามารถพิมพ์บันทึกการคลอดในรูปแบบ A4 ได้ทันที แสดงข้อมูลผู้คลอด สัญญาณชีพ และข้อมูลทางคลินิก พร้อมตารางบันทึก V/S สำหรับใช้เป็นเอกสารประกอบ"
             />
-          </div>
+          </ul>
         </SectionCard>
         <SectionCard id="cpd" title={title('cpd')}>
           <div className="space-y-6">
             <p className="text-ink-muted">
               <strong>CPD (Cephalopelvic Disproportion)</strong>{' '}
-              คือภาวะที่ศีรษะทารกไม่สามารถผ่านช่องเชิงกราน ของมารดาได้ เป็นสาเหตุสำคัญของการคลอดยาก
-              ระบบ KK-LRMS คำนวณคะแนนความเสี่ยง CPD อัตโนมัติจาก <strong>8 ปัจจัย</strong> ดังนี้:
+              คือภาวะที่ศีรษะทารกไม่สามารถผ่านช่องเชิงกราน ของมารดาได้ เป็นสาเหตุสำคัญของการคลอดยาก ระบบ KK-LRMS
+              คำนวณคะแนนความเสี่ยง CPD อัตโนมัติจาก <strong>8 ปัจจัย</strong> ดังนี้:
             </p>
             <CpdFactorTable />
             <h3 className="text-body-lg text-ink pt-4">ระดับความเสี่ยง</h3>
@@ -200,8 +198,8 @@ export default function AboutPage() {
         </SectionCard>
         <SectionCard id="network" title={title('network')}>
           <p className="text-ink-muted">
-            ระบบ KK-LRMS ใช้โมเดล <strong>Hub-and-Spoke</strong> โดยมี รพ.ขอนแก่น เป็นศูนย์กลาง
-            (Hub) เชื่อมต่อกับ รพช. ทุกระดับในจังหวัดขอนแก่น:
+            ระบบ KK-LRMS ใช้โมเดล <strong>Hub-and-Spoke</strong> โดยมี รพ.ขอนแก่น เป็นศูนย์กลาง (Hub)
+            เชื่อมต่อกับ รพช. ทุกระดับในจังหวัดขอนแก่น:
           </p>
           <div className="space-y-1">
             <HospitalLevelRow
@@ -248,25 +246,16 @@ export default function AboutPage() {
               title="เจ้าหน้าที่ รพช. บันทึกข้อมูลใน HOSxP"
               description="พยาบาลห้องคลอดที่ รพช. บันทึกข้อมูลผู้คลอดตามปกติใน HOSxP HIS (ระบบสารสนเทศที่ใช้อยู่เดิม) ทั้งข้อมูลทั่วไป สัญญาณชีพ การตรวจภายใน และอื่นๆ"
             />
-            <div className="flex justify-center">
-              <ChevronRight className="h-6 w-6 text-ink-muted rotate-90" />
-            </div>
             <StepItem
               step={2}
               title="BMS Central API ดึงข้อมูลจาก HOSxP"
               description="BMS Central API (ตัวกลางเชื่อมต่อข้อมูล) จะเชื่อมต่อกับฐานข้อมูล HOSxP ของแต่ละ รพช. โดยอัตโนมัติ ดึงข้อมูลผู้คลอดที่กำลังรอคลอด (Active Labor) ออกมา"
             />
-            <div className="flex justify-center">
-              <ChevronRight className="h-6 w-6 text-ink-muted rotate-90" />
-            </div>
             <StepItem
               step={3}
               title="KK-LRMS ประมวลผลและแสดงข้อมูล"
               description="ระบบ KK-LRMS รับข้อมูลจาก BMS API คำนวณ CPD Risk Score อัตโนมัติจาก 8 ปัจจัยเสี่ยง สร้าง Partogram และแสดงบน Dashboard กลาง โดยอัปเดตทุก 30 วินาที"
             />
-            <div className="flex justify-center">
-              <ChevronRight className="h-6 w-6 text-ink-muted rotate-90" />
-            </div>
             <StepItem
               step={4}
               title="สูติแพทย์ติดตามและให้คำแนะนำ"
@@ -288,16 +277,15 @@ export default function AboutPage() {
             <li className="flex gap-3">
               <Shield className="h-5 w-5 shrink-0 text-brand mt-0.5" />
               <span>
-                <strong>เข้ารหัสข้อมูลส่วนบุคคล</strong> — ชื่อ-สกุลและเลขบัตรประชาชนถูกเข้ารหัส
-                (Encrypt) ทั้งในฐานข้อมูลและระหว่างการส่งข้อมูล
+                <strong>เข้ารหัสข้อมูลส่วนบุคคล</strong> — ชื่อ-สกุลและเลขบัตรประชาชนถูกเข้ารหัส (Encrypt)
+                ทั้งในฐานข้อมูลและระหว่างการส่งข้อมูล
               </span>
             </li>
             <li className="flex gap-3">
               <Shield className="h-5 w-5 shrink-0 text-brand mt-0.5" />
               <span>
-                <strong>ระบบยืนยันตัวตน</strong> — ผู้ใช้ต้องเข้าสู่ระบบด้วย BMS Session ID จาก
-                HOSxP หรือ ProviderID (สิทธิ์อ่านอย่างเดียว)
-                ไม่สามารถเข้าถึงข้อมูลได้โดยไม่ผ่านการยืนยันตัวตน
+                <strong>ระบบยืนยันตัวตน</strong> — ผู้ใช้ต้องเข้าสู่ระบบด้วย BMS Session ID จาก HOSxP หรือ
+                ProviderID (สิทธิ์อ่านอย่างเดียว) ไม่สามารถเข้าถึงข้อมูลได้โดยไม่ผ่านการยืนยันตัวตน
               </span>
             </li>
             <li className="flex gap-3">
@@ -310,15 +298,15 @@ export default function AboutPage() {
             <li className="flex gap-3">
               <Shield className="h-5 w-5 shrink-0 text-brand mt-0.5" />
               <span>
-                <strong>แสดงชื่อแบบย่อ</strong> — หน้าจอแสดงชื่อผู้คลอดพร้อมอักษรแรกของนามสกุล (เช่น
-                สมหญิง ข.) และเลขบัตรประชาชนแบบปิดบัง (เช่น 3XXXXXXXX2121) เพื่อความเป็นส่วนตัว
+                <strong>แสดงชื่อแบบย่อ</strong> — หน้าจอแสดงชื่อผู้คลอดพร้อมอักษรแรกของนามสกุล (เช่น สมหญิง ข.)
+                และเลขบัตรประชาชนแบบปิดบัง (เช่น 3XXXXXXXX2121) เพื่อความเป็นส่วนตัว
               </span>
             </li>
             <li className="flex gap-3">
               <Shield className="h-5 w-5 shrink-0 text-brand mt-0.5" />
               <span>
-                <strong>การเชื่อมต่อปลอดภัย</strong> — ใช้ HTTPS ในการเชื่อมต่อทั้งหมด พร้อม
-                Security Headers มาตรฐาน
+                <strong>การเชื่อมต่อปลอดภัย</strong> — ใช้ HTTPS ในการเชื่อมต่อทั้งหมด พร้อม Security Headers
+                มาตรฐาน
               </span>
             </li>
           </ul>

@@ -96,11 +96,8 @@ describe('RiskDistributionChart', () => {
   it('title has correct styling classes', () => {
     render(<RiskDistributionChart summary={summary} />);
     const title = screen.getByText('การกระจายระดับความเสี่ยง');
-    expect(title.className).toContain('text-sm');
-    expect(title.className).toContain('uppercase');
-    expect(title.className).toContain('tracking-wider');
+    expect(title.className).toContain('text-body');
     expect(title.className).toContain('font-semibold');
-    expect(title.className).toContain('text-slate-400');
   });
 
   it('handles summary where not all risk levels have patients', () => {

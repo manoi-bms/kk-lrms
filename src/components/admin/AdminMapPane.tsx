@@ -177,7 +177,7 @@ export function AdminMapPane({ onSelectHospital }: AdminMapPaneProps = {}) {
         )}
       </div>
       <p className="mt-2 text-caption text-ink-muted">
-        แผนที่ใช้จังหวัดหลักจากการตั้งค่า · โรงพยาบาลที่ไม่มีพิกัดจะใช้ centroid ของอำเภอเป็นจุดแสดง
+        แสดงจังหวัดหลักที่ตั้งค่าไว้ โรงพยาบาลที่ยังไม่มีพิกัดจะปักที่กลางอำเภอ
       </p>
     </div>
   );

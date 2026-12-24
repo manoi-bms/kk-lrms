@@ -17,7 +17,9 @@ vi.mock('@/utils/bms-session-storage', () => storage);
 import LoginPage from '@/app/(auth)/login/page';
 
 function stubPreflight(body: Record<string, unknown> | null) {
-  const fetchMock = vi.fn(async () => ({ ok: true, json: async () => body }) as unknown as Response);
+  const fetchMock = vi.fn(
+    async () => ({ ok: true, json: async () => body }) as unknown as Response,
+  );
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
@@ -39,7 +41,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('Login — auth flow characterization (must not change)', () => {
   it('auto-logs in from ?bms-session-id: preflight → signIn → cookie → callbackUrl', async () => {
-    nav.params = new URLSearchParams('bms-session-id=abc-123&callbackUrl=/hospital-maternity-ward&marketplace_token=mt');
+    nav.params = new URLSearchParams(
+      'bms-session-id=abc-123&callbackUrl=/hospital-maternity-ward&marketplace_token=mt',
+    );
     const fetchMock = stubPreflight({ ok: true });
     auth.signIn.mockResolvedValue({ error: undefined });
     render(<LoginPage />);
@@ -49,7 +53,10 @@ describe('Login — auth flow characterization (must not change)', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sessionId: 'abc-123' }),
     });
-    expect(auth.signIn).toHaveBeenCalledWith('credentials', { sessionId: 'abc-123', redirect: false });
+    expect(auth.signIn).toHaveBeenCalledWith('credentials', {
+      sessionId: 'abc-123',
+      redirect: false,
+    });
     expect(storage.setSessionCookie).toHaveBeenCalledWith('abc-123');
     expect(storage.setMarketplaceToken).toHaveBeenCalledWith('mt');
     expect(window.localStorage.getItem('kk-lrms:auth-provider')).toBe('bms');
@@ -77,7 +84,12 @@ describe('Login — auth flow characterization (must not change)', () => {
   });
 
   it('not_registered names the hospital and who to contact; signIn is never called', async () => {
-    stubPreflight({ ok: false, reason: 'not_registered', hospitalCode: '99001', hospitalName: 'รพ.ทดลอง' });
+    stubPreflight({
+      ok: false,
+      reason: 'not_registered',
+      hospitalCode: '99001',
+      hospitalName: 'รพ.ทดลอง',
+    });
     const { container } = render(<LoginPage />);
     await submitSession(container, 'sess-1');
     expect(await screen.findByText('ไม่ได้รับสิทธิ์ใช้งานระบบ')).toBeInTheDocument();
@@ -88,7 +100,12 @@ describe('Login — auth flow characterization (must not change)', () => {
   });
 
   it('deactivated says the hospital was switched off', async () => {
-    stubPreflight({ ok: false, reason: 'deactivated', hospitalCode: '10670', hospitalName: 'รพ.ขอนแก่น' });
+    stubPreflight({
+      ok: false,
+      reason: 'deactivated',
+      hospitalCode: '10670',
+      hospitalName: 'รพ.ขอนแก่น',
+    });
     const { container } = render(<LoginPage />);
     await submitSession(container, 'sess-2');
     expect(await screen.findByText('โรงพยาบาลถูกปิดการใช้งาน')).toBeInTheDocument();
@@ -97,8 +114,12 @@ describe('Login — auth flow characterization (must not change)', () => {
 
   it('hosxp_too_old opens the update dialog with both versions and blocks sign-in', async () => {
     stubPreflight({
-      ok: false, reason: 'hosxp_too_old', hospitalCode: '10670', hospitalName: 'รพ.ขอนแก่น',
-      currentVersion: '1.2.3', minVersion: '2.0.0',
+      ok: false,
+      reason: 'hosxp_too_old',
+      hospitalCode: '10670',
+      hospitalName: 'รพ.ขอนแก่น',
+      currentVersion: '1.2.3',
+      minVersion: '2.0.0',
     });
     const { container } = render(<LoginPage />);
     await submitSession(container, 'sess-3');
@@ -126,20 +147,26 @@ describe('Login — auth flow characterization (must not change)', () => {
   it('a known providerError maps to friendly Thai', () => {
     nav.params = new URLSearchParams('providerError=access_denied');
     render(<LoginPage />);
-    expect(screen.getByText('ท่านไม่ได้อนุญาตให้ระบบเข้าถึงข้อมูล ProviderID กรุณาลองใหม่แล้วกด "อนุญาต"')).toBeInTheDocument();
+    expect(
+      screen.getByText('ท่านไม่ได้อนุญาตให้ระบบเข้าถึงข้อมูล ProviderID กรุณาลองใหม่แล้วกด "อนุญาต"'),
+    ).toBeInTheDocument();
   });
 });
 
 describe('Login — direction-C layout', () => {
   it('has one h1 naming the system', () => {
     render(<LoginPage />);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('ระบบติดตามการคลอดจังหวัดขอนแก่น');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'ระบบติดตามการคลอดจังหวัดขอนแก่น',
+    );
   });
   it('offers BMS (HOSxP) as primary and ProviderID as the read-only alternative', () => {
     const { container } = render(<LoginPage />);
-    expect(container.querySelector('button[type="submit"]')).toHaveTextContent('เข้าสู่ระบบด้วย BMS (HOSxP)');
+    expect(container.querySelector('button[type="submit"]')).toHaveTextContent(
+      'เข้าสู่ระบบด้วย BMS (HOSxP)',
+    );
     expect(screen.getByRole('button', { name: 'เข้าสู่ระบบด้วย ProviderID' })).toBeInTheDocument();
-    expect(screen.getByText('สิทธิ์อ่านอย่างเดียว — ดูข้อมูลได้ แก้ไขไม่ได้')).toBeInTheDocument();
+    expect(screen.getByText('ดูข้อมูลได้อย่างเดียว แก้ไขไม่ได้')).toBeInTheDocument();
   });
   it('keeps the session field E2E and HOSxP rely on, with Thai help', () => {
     render(<LoginPage />);
@@ -150,9 +177,14 @@ describe('Login — direction-C layout', () => {
   it('states the PDPA protection and links to /about', () => {
     render(<LoginPage />);
     expect(
-      screen.getByText('ชื่อและเลขบัตรประชาชนผู้ป่วยถูกเข้ารหัสและแสดงแบบปิดบังบางส่วน ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล'),
+      screen.getByText(
+        'ชื่อและเลขบัตรประชาชนผู้ป่วยถูกเข้ารหัสและแสดงแบบปิดบังบางส่วน ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล',
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'เกี่ยวกับระบบ KK-LRMS' })).toHaveAttribute('href', '/about');
+    expect(screen.getByRole('link', { name: 'เกี่ยวกับระบบ KK-LRMS' })).toHaveAttribute(
+      'href',
+      '/about',
+    );
   });
   it('the hero illustration is decorative', () => {
     const { container } = render(<LoginPage />);
@@ -163,7 +195,10 @@ describe('Login — direction-C layout', () => {
   });
   it('shows that HOSxP auto-login is in progress', async () => {
     nav.params = new URLSearchParams('bms-session-id=abc');
-    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    );
     render(<LoginPage />);
     expect(await screen.findByRole('status')).toHaveTextContent('กำลังเข้าสู่ระบบจาก HOSxP…');
   });

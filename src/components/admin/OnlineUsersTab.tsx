@@ -100,7 +100,7 @@ export function OnlineUsersTab() {
             cell: (u) => (
               <div>
                 <div className="text-body text-ink">{u.name}</div>
-                <div className="font-mono text-caption text-ink-muted">
+                <div className="tabular-nums text-caption text-ink-muted">
                   {u.role} · {u.authProvider} · {u.accessMode}
                 </div>
               </div>
@@ -112,11 +112,17 @@ export function OnlineUsersTab() {
             cell: (u) => (
               <div>
                 <div className="text-body text-ink">{u.hospitalName || '—'}</div>
-                <div className="font-mono text-caption tabular-nums text-ink-muted">{u.hospitalCode || '—'}</div>
+                <div className="text-caption tabular-nums text-ink-muted">
+                  {u.hospitalCode || '—'}
+                </div>
               </div>
             ),
           },
-          { key: 'path', header: 'หน้า', cell: (u) => <span className="font-mono text-caption text-ink-muted">{u.path}</span> },
+          {
+            key: 'path',
+            header: 'หน้า',
+            cell: (u) => <span className="tabular-nums text-caption text-ink-muted">{u.path}</span>,
+          },
           {
             key: 'seen',
             header: 'เห็นล่าสุด',
@@ -126,7 +132,9 @@ export function OnlineUsersTab() {
                   <Clock aria-hidden="true" className="h-3.5 w-3.5" />
                   {formatTime(u.lastSeenAt)}
                 </div>
-                <div className="text-caption text-ink-muted">{formatRelativeTime(u.lastSeenAt)}</div>
+                <div className="text-caption text-ink-muted">
+                  {formatRelativeTime(u.lastSeenAt)}
+                </div>
               </div>
             ),
           },
@@ -139,7 +147,7 @@ export function OnlineUsersTab() {
                   <Monitor aria-hidden="true" className="h-3.5 w-3.5" />
                   {browserLabel(u.userAgent)}
                 </div>
-                <div className="font-mono text-caption tabular-nums text-ink-muted">{u.ipAddress ?? '—'}</div>
+                <div className="text-caption tabular-nums text-ink-muted">{u.ipAddress ?? '—'}</div>
               </div>
             ),
           },

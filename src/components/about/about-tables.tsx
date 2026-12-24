@@ -72,7 +72,7 @@ export function CpdFactorTable() {
           key: 'max',
           header: 'คะแนนสูงสุด',
           numeric: true,
-          cell: (r) => <span className="font-mono font-semibold">{r.max}</span>,
+          cell: (r) => <span className="tabular-nums font-semibold">{r.max}</span>,
         },
       ]}
     />

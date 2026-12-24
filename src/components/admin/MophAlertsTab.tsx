@@ -162,9 +162,7 @@ export function MophAlertsTab() {
   if (configError)
     return <ErrorState message="โหลดจังหวัดหลักไม่สำเร็จ" remedy="ตรวจสอบการเชื่อมต่อ แล้วเปิดแท็บนี้อีกครั้ง" />;
   if (!provinceCode) {
-    return (
-      <ErrorState message="ยังไม่ได้ตั้งจังหวัดหลัก — กรุณาตั้งในแท็บ 'จังหวัดหลัก' ก่อนเพิ่มผู้รับเตือน" />
-    );
+    return <ErrorState message="ยังไม่ได้ตั้งจังหวัดหลัก — กรุณาตั้งในแท็บ 'จังหวัดหลัก' ก่อนเพิ่มผู้รับเตือน" />;
   }
 
   return (
@@ -283,17 +281,31 @@ export function MophAlertsTab() {
               />
             }
             columns={[
-              { key: 'name', header: 'ชื่อ', cell: (m) => <span className="text-body text-ink">{m.name}</span> },
+              {
+                key: 'name',
+                header: 'ชื่อ',
+                cell: (m) => <span className="text-body text-ink">{m.name}</span>,
+              },
               {
                 key: 'cid',
                 header: 'CID',
-                cell: (m) => <code className="font-mono text-label text-ink-muted">{maskCid(m.cid)}</code>,
+                cell: (m) => (
+                  <code className="tabular-nums text-label text-ink-muted">{maskCid(m.cid)}</code>
+                ),
               },
-              { key: 'position', header: 'ตำแหน่ง', cell: (m) => <span className="text-label text-ink-muted">{m.position ?? '—'}</span> },
+              {
+                key: 'position',
+                header: 'ตำแหน่ง',
+                cell: (m) => <span className="text-label text-ink-muted">{m.position ?? '—'}</span>,
+              },
               {
                 key: 'status',
                 header: 'สถานะ',
-                cell: (m) => <StatusPill tone={m.isActive ? 'ok' : 'neutral'}>{m.isActive ? 'ใช้งาน' : 'ปิดใช้งาน'}</StatusPill>,
+                cell: (m) => (
+                  <StatusPill tone={m.isActive ? 'ok' : 'neutral'}>
+                    {m.isActive ? 'ใช้งาน' : 'ปิดใช้งาน'}
+                  </StatusPill>
+                ),
               },
               {
                 key: 'actions',
@@ -317,7 +329,11 @@ export function MophAlertsTab() {
                       aria-label={`ลบผู้รับเตือน ${m.name}`}
                       className="h-9 px-3 text-label"
                     >
-                      {deleteBusyId === m.id ? '...' : <Trash2 aria-hidden="true" className="h-4 w-4" />}
+                      {deleteBusyId === m.id ? (
+                        '...'
+                      ) : (
+                        <Trash2 aria-hidden="true" className="h-4 w-4" />
+                      )}
                     </Button>
                   </div>
                 ),

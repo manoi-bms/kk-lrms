@@ -76,6 +76,15 @@
       "prompt": "Four friendly Thai health workers standing together outdoors in front of a small hospital: two midwives in pale blue uniforms, a doctor in a white coat and an ambulance driver in a green shirt, shown small and full height with heads fully inside the frame. Very wide panoramic composition, all subjects in the right half, left half is plain empty pale sky."
     },
     {
+      "file": "scene-call.webp",
+      "width": 1792,
+      "height": 704,
+      "max_px": 1600,
+      "transparent": false,
+      "seed": 7811,
+      "prompt": "A Thai doctor in a white coat at a desk talking by video call with a Thai nurse in a pale blue uniform who appears on a plain computer monitor, a cup and a small potted plant on the desk, soft daylight window. Very wide panoramic composition, all subjects in the right half, left half is plain empty pale wall."
+    },
+    {
       "file": "login-hero.webp",
       "width": 1088,
       "height": 1344,

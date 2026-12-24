@@ -19,10 +19,7 @@ import {
 } from 'recharts';
 import type { CdssAlertDto, PartographObservationDto } from '@/types/api';
 import { highestSeverity } from '@/services/partogram';
-import {
-  SEVERITY_DOT,
-  SEVERITY_LABEL_TH,
-} from '@/components/patient/cdss-presentation';
+import { SEVERITY_DOT, SEVERITY_LABEL_TH } from '@/components/patient/cdss-presentation';
 import { cn } from '@/lib/utils';
 
 interface PartogramChartProps {
@@ -72,14 +69,11 @@ export function PartogramChart({ observations, alerts, startTime }: PartogramCha
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">Partograph</h3>
+        <h3 className="text-body font-semibold">Partograph</h3>
         {highest != null && (
-          <div className="flex items-center gap-2 text-sm text-slate-600">
+          <div className="flex items-center gap-2 text-body text-ink-muted">
             <span
-              className={cn(
-                'inline-block h-2.5 w-2.5 rounded-full',
-                SEVERITY_DOT[highest],
-              )}
+              className={cn('inline-block h-2.5 w-2.5 rounded-full', SEVERITY_DOT[highest])}
               aria-hidden="true"
             />
             <span>
@@ -94,21 +88,9 @@ export function PartogramChart({ observations, alerts, startTime }: PartogramCha
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} margin={{ top: 4, right: 16, bottom: 0, left: 0 }}>
             <CartesianGrid strokeDasharray="3 3" />
-            <XAxis
-              dataKey="hour"
-              type="number"
-              domain={X_AXIS_DOMAIN}
-              ticks={X_AXIS_TICKS}
-              hide
-            />
+            <XAxis dataKey="hour" type="number" domain={X_AXIS_DOMAIN} ticks={X_AXIS_TICKS} hide />
             <YAxis domain={[80, 200]} ticks={[80, 110, 160, 200]} width={40} />
-            <ReferenceArea
-              y1={110}
-              y2={160}
-              strokeOpacity={0}
-              fill="#bbf7d0"
-              fillOpacity={0.3}
-            />
+            <ReferenceArea y1={110} y2={160} strokeOpacity={0} fill="#bbf7d0" fillOpacity={0.3} />
             <Tooltip />
             <Line
               dataKey="fhr"
@@ -126,13 +108,7 @@ export function PartogramChart({ observations, alerts, startTime }: PartogramCha
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} margin={{ top: 4, right: 16, bottom: 0, left: 0 }}>
             <CartesianGrid strokeDasharray="3 3" />
-            <XAxis
-              dataKey="hour"
-              type="number"
-              domain={X_AXIS_DOMAIN}
-              ticks={X_AXIS_TICKS}
-              hide
-            />
+            <XAxis dataKey="hour" type="number" domain={X_AXIS_DOMAIN} ticks={X_AXIS_TICKS} hide />
             <YAxis domain={[0, 10]} ticks={[0, 2, 4, 6, 8, 10]} width={40} />
             <Tooltip />
             <Area
@@ -159,13 +135,7 @@ export function PartogramChart({ observations, alerts, startTime }: PartogramCha
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} margin={{ top: 4, right: 16, bottom: 0, left: 0 }}>
             <CartesianGrid strokeDasharray="3 3" />
-            <XAxis
-              dataKey="hour"
-              type="number"
-              domain={X_AXIS_DOMAIN}
-              ticks={X_AXIS_TICKS}
-              hide
-            />
+            <XAxis dataKey="hour" type="number" domain={X_AXIS_DOMAIN} ticks={X_AXIS_TICKS} hide />
             <YAxis domain={[0, 6]} ticks={[0, 2, 4, 6]} width={40} />
             <Tooltip />
             <Bar dataKey="contractions" fill="#0891b2" />
@@ -185,12 +155,7 @@ export function PartogramChart({ observations, alerts, startTime }: PartogramCha
               ticks={X_AXIS_TICKS}
               label={{ value: 'ชั่วโมง', position: 'insideBottomRight', offset: -5 }}
             />
-            <YAxis
-              yAxisId="bp"
-              domain={[40, 200]}
-              ticks={[40, 80, 120, 160, 200]}
-              width={40}
-            />
+            <YAxis yAxisId="bp" domain={[40, 200]} ticks={[40, 80, 120, 160, 200]} width={40} />
             <YAxis
               yAxisId="temp"
               orientation="right"

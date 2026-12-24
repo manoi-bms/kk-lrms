@@ -13,10 +13,10 @@ export function WebhookApiContent() {
           <div>
             <h3 className="text-body-lg font-semibold text-ink mb-2">ภาพรวม</h3>
             <p className="text-ink-muted">
-              สำหรับ<strong>โรงพยาบาลที่ไม่ได้ใช้ HOSxP</strong> (เช่น รพ.เอกชน หรือ รพ.ที่ใช้ HIS
-              อื่น) สามารถส่งข้อมูลผู้คลอดเข้าระบบ KK-LRMS ได้ผ่าน <strong>Webhook API</strong>{' '}
-              โดยตรง ข้อมูลจะถูกประมวลผลเหมือนกันทุกประการ — คำนวณ CPD Score, ตรวจจับการส่งต่อ,
-              แจ้งเตือนความเสี่ยงสูง, และแสดงบน Dashboard แบบ Real-time
+              สำหรับ<strong>โรงพยาบาลที่ไม่ได้ใช้ HOSxP</strong> (เช่น รพ.เอกชน หรือ รพ.ที่ใช้ HIS อื่น)
+              สามารถส่งข้อมูลผู้คลอดเข้าระบบ KK-LRMS ได้ผ่าน <strong>Webhook API</strong> โดยตรง
+              ข้อมูลจะถูกประมวลผลเหมือนกันทุกประการ — คำนวณ CPD Score, ตรวจจับการส่งต่อ, แจ้งเตือนความเสี่ยงสูง,
+              และแสดงบน Dashboard แบบ Real-time
             </p>
           </div>
         </div>
@@ -30,8 +30,7 @@ export function WebhookApiContent() {
         </div>
         <p className="text-ink-muted">
           ใช้ <strong>Bearer Token</strong> ผ่าน HTTP Header ทุกโรงพยาบาลจะได้รับ API Key เฉพาะ
-          ที่ออกให้โดยผู้ดูแลระบบ สสจ.ขอนแก่น API Key จะแสดงเพียงครั้งเดียวตอนสร้าง —
-          กรุณาบันทึกไว้ให้ดี
+          ที่ออกให้โดยผู้ดูแลระบบ สสจ.ขอนแก่น API Key จะแสดงเพียงครั้งเดียวตอนสร้าง — กรุณาบันทึกไว้ให้ดี
         </p>
         <CodeBlock title="HTTP Header">{`Authorization: Bearer kklrms_a1b2c3d4e5f6...`}</CodeBlock>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
@@ -67,8 +66,8 @@ export function WebhookApiContent() {
               &quot;mode&quot;: &quot;incremental&quot;
             </div>
             <p className="text-body text-brand">
-              <strong>(ค่าเริ่มต้น)</strong> เพิ่ม/อัปเดตเฉพาะผู้คลอดที่ส่งมา
-              ผู้คลอดที่ไม่ได้ส่งจะยังคงสถานะเดิม เหมาะสำหรับส่งข้อมูลเฉพาะรายที่มีการเปลี่ยนแปลง
+              <strong>(ค่าเริ่มต้น)</strong> เพิ่ม/อัปเดตเฉพาะผู้คลอดที่ส่งมา ผู้คลอดที่ไม่ได้ส่งจะยังคงสถานะเดิม
+              เหมาะสำหรับส่งข้อมูลเฉพาะรายที่มีการเปลี่ยนแปลง
             </p>
           </div>
           <div className="rounded-lg border border-warn/40 bg-warn-tint p-4">
@@ -76,9 +75,8 @@ export function WebhookApiContent() {
               &quot;mode&quot;: &quot;full_snapshot&quot;
             </div>
             <p className="text-body text-warn-text">
-              <strong>ส่งรายชื่อทั้งหมด</strong> — ผู้คลอดที่อยู่ในระบบแต่ไม่อยู่ใน payload
-              จะถูกเปลี่ยนสถานะเป็น DELIVERED อัตโนมัติ เหมาะสำหรับระบบที่ส่งข้อมูลเป็นรอบ (เช่น ทุก
-              5 นาที)
+              <strong>ส่งรายชื่อทั้งหมด</strong> — ผู้คลอดที่อยู่ในระบบแต่ไม่อยู่ใน payload จะถูกเปลี่ยนสถานะเป็น
+              DELIVERED อัตโนมัติ เหมาะสำหรับระบบที่ส่งข้อมูลเป็นรอบ (เช่น ทุก 5 นาที)
             </p>
           </div>
         </div>
@@ -214,9 +212,7 @@ export function WebhookApiContent() {
                 <td className="py-2.5 pr-3">
                   <XCircle size={16} className="text-ink-muted" />
                 </td>
-                <td className="py-2.5">
-                  เลขบัตรประชาชน 13 หลัก (เข้ารหัส+Hash สำหรับตรวจจับการย้าย รพ.)
-                </td>
+                <td className="py-2.5">เลขบัตรประชาชน 13 หลัก (เข้ารหัส+Hash สำหรับตรวจจับการย้าย รพ.)</td>
               </tr>
               <tr className="border-b border-border">
                 <td className="py-2.5 pr-3 font-mono text-ink-muted">gravida</td>
@@ -297,28 +293,24 @@ export function WebhookApiContent() {
                   <XCircle size={16} className="text-ink-muted" />
                 </td>
                 <td className="py-2.5">
-                  สถานะ: <code className="bg-surface-muted px-1 rounded">ACTIVE</code> (ค่าเริ่มต้น)
-                  หรือ <code className="bg-surface-muted px-1 rounded">DELIVERED</code>
+                  สถานะ: <code className="bg-surface-muted px-1 rounded">ACTIVE</code> (ค่าเริ่มต้น) หรือ{' '}
+                  <code className="bg-surface-muted px-1 rounded">DELIVERED</code>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
         <p className="text-body text-ink-muted">
-          หมายเหตุ: ยิ่งส่งข้อมูล optional fields (ปัจจัย CPD) ครบถ้วน คะแนน CPD Risk Score
-          จะแม่นยำยิ่งขึ้น ปัจจัยที่ไม่ได้ส่งจะแสดงเป็น &ldquo;ข้อมูลไม่ครบ&rdquo;
-          ในหน้ารายละเอียดผู้คลอด
+          หมายเหตุ: ยิ่งส่งข้อมูล optional fields (ปัจจัย CPD) ครบถ้วน คะแนน CPD Risk Score จะแม่นยำยิ่งขึ้น
+          ปัจจัยที่ไม่ได้ส่งจะแสดงเป็น &ldquo;ข้อมูลไม่ครบ&rdquo; ในหน้ารายละเอียดผู้คลอด
         </p>
 
         <div className="rounded-xl bg-warn-tint border border-warn/40 p-4 mt-4">
-          <h3 className="font-semibold text-warn-text text-body mb-2">
-            ข้อแนะนำ: เลือกโหมดที่เหมาะสม
-          </h3>
+          <h3 className="font-semibold text-warn-text text-body mb-2">ข้อแนะนำ: เลือกโหมดที่เหมาะสม</h3>
           <ul className="text-body text-warn-text space-y-1.5 list-disc list-inside">
             <li>
-              <strong>full_snapshot</strong> — ใช้เมื่อระบบ HIS ส่งรายชื่อผู้คลอดทั้งหมดเป็นรอบ (ทุก
-              5-30 นาที) ผู้คลอดที่จำหน่ายแล้วจะหายจาก payload โดยอัตโนมัติ ระบบจะเปลี่ยนสถานะเป็น
-              DELIVERED ให้
+              <strong>full_snapshot</strong> — ใช้เมื่อระบบ HIS ส่งรายชื่อผู้คลอดทั้งหมดเป็นรอบ (ทุก 5-30 นาที)
+              ผู้คลอดที่จำหน่ายแล้วจะหายจาก payload โดยอัตโนมัติ ระบบจะเปลี่ยนสถานะเป็น DELIVERED ให้
             </li>
             <li>
               <strong>incremental</strong> — ใช้เมื่อส่งข้อมูลเฉพาะรายที่มีการเปลี่ยนแปลง ต้องส่ง{' '}
@@ -377,8 +369,8 @@ export function WebhookApiContent() {
             <p className="text-body text-ink-muted">
               สร้าง API Key ใหม่ ส่ง{' '}
               <code className="bg-surface-muted px-1 rounded text-caption">hcode</code> และ{' '}
-              <code className="bg-surface-muted px-1 rounded text-caption">label</code> ระบบจะคืน
-              API Key เพียงครั้งเดียว
+              <code className="bg-surface-muted px-1 rounded text-caption">label</code> ระบบจะคืน API
+              Key เพียงครั้งเดียว
             </p>
             <CodeBlock title="request body">
               {`{ "hcode": "99901", "label": "Production Key" }`}

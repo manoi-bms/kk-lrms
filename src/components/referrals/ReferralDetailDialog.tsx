@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { ErrorState } from '@/components/shared/ErrorState';
-import { formatThaiDate, formatThaiTime } from '@/lib/utils';
+import { cn, formatThaiDate, formatThaiTime } from '@/lib/utils';
 import { maskName } from '@/lib/pii-mask';
 import { Pill, RiskChip, STATUS_META, URGENCY_META } from '@/components/referrals/chips';
 import { ExternalLink } from 'lucide-react';
@@ -49,11 +49,54 @@ function buildMilestones(r: ReferralDetail): Milestone[] {
   ];
 }
 
-function SectionHeading({ children }: { children: React.ReactNode }) {
+/** One part of the referral, under a plain heading. */
+function Part({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="font-mono text-caption uppercase tracking-[0.14em] text-[var(--ink-navy-muted)]">
-      {children}
-    </div>
+    <section className="border-t border-border pt-3">
+      <h3 className="text-label text-ink-muted">{title}</h3>
+      <div className="mt-1">{children}</div>
+    </section>
+  );
+}
+
+/** Steps on a rail: filled once they happened, hollow while they have not. */
+function Milestones({ steps }: { steps: Milestone[] }) {
+  return (
+    <ol>
+      {steps.map((m, i) => {
+        const done = m.at !== null;
+        return (
+          <li
+            key={m.key}
+            data-testid={`milestone-${m.key}`}
+            data-state={done ? 'done' : 'pending'}
+            className="relative flex gap-3 pb-3 last:pb-0"
+          >
+            {i < steps.length - 1 && (
+              <span aria-hidden className="absolute top-3 left-[5px] h-full w-px bg-border" />
+            )}
+            <span
+              aria-hidden
+              className={cn(
+                'relative mt-1.5 h-[11px] w-[11px] shrink-0 rounded-full border-2',
+                done ? 'border-brand bg-brand' : 'border-border bg-surface-card',
+              )}
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className={cn('text-body', done ? 'font-medium text-ink' : 'text-ink-muted')}>
+                  {m.label}
+                </span>
+                <span className="text-caption text-ink-muted tabular-nums">
+                  {m.at ? `${formatThaiDate(m.at)} ${formatThaiTime(m.at)}` : '—'}
+                </span>
+              </div>
+              {m.detail && <p className="text-label font-normal text-ink-muted">{m.detail}</p>}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -71,15 +114,12 @@ export function ReferralDetailDialog({
 
   return (
     <Dialog open={referralId !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg" style={{ color: 'var(--ink-navy)' }}>
+      <DialogContent className="max-w-lg text-ink">
         <DialogHeader>
-          <DialogTitle className="flex flex-wrap items-center gap-2 text-body-lg">
-            รายละเอียดการส่งต่อ
-            {referral?.referNumber && (
-              <span className="font-mono text-label font-normal text-[var(--ink-navy-dim)]">
-                {referral.referNumber}
-              </span>
-            )}
+          <DialogTitle className="text-title">
+            {referral
+              ? `จาก ${referral.fromHospital} ไป ${referral.toHospital}`
+              : 'รายละเอียดการส่งต่อ'}
           </DialogTitle>
         </DialogHeader>
 
@@ -95,110 +135,51 @@ export function ReferralDetailDialog({
 
         {referral && (
           <div className="space-y-4">
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <Pill meta={STATUS_META[referral.status]} fallback={referral.status} />
               <Pill meta={URGENCY_META[referral.urgencyLevel]} fallback={referral.urgencyLevel} />
+              {referral.referNumber && (
+                <span className="text-label font-normal text-ink-muted">
+                  เลขที่ <span className="tabular-nums">{referral.referNumber}</span>
+                </span>
+              )}
             </div>
+            {referral.suggestedAlternativeHospital && (
+              <p className="text-body text-ink">
+                แนะนำส่งต่อ: {referral.suggestedAlternativeHospital}
+              </p>
+            )}
 
-            {/* Patient */}
-            <div>
-              <SectionHeading>PATIENT</SectionHeading>
-              <div className="mt-1 flex items-center gap-1.5">
-                <span className="text-body-lg font-medium">{maskName(referral.patientName)}</span>
+            <Part title="ผู้ป่วย">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-body-lg text-ink">{maskName(referral.patientName)}</span>
                 <RiskChip level={referral.ancRiskLevel} />
               </div>
-              <div className="font-mono text-caption text-[var(--ink-navy-muted)]">
-                HN {referral.hn || '—'}
-                {referral.gaWeeks != null && <> · GA {referral.gaWeeks}</>}
+              <div className="mt-0.5 flex flex-wrap gap-x-4 text-label font-normal text-ink-muted tabular-nums">
+                <span>HN {referral.hn || '—'}</span>
+                {referral.gaWeeks != null && <span>{referral.gaWeeks} สัปดาห์</span>}
               </div>
               <Link
                 href={`/pregnancies/${referral.journeyId}`}
-                className="mt-1 inline-flex items-center gap-1 font-mono text-caption text-[var(--accent-navy)] hover:underline"
+                className="mt-1 inline-flex items-center gap-1 text-label text-brand hover:underline"
               >
-                <ExternalLink className="h-3 w-3" />
+                <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
                 ดูประวัติผู้ป่วย
               </Link>
-            </div>
+            </Part>
 
-            {/* Route */}
-            <div>
-              <SectionHeading>ROUTE</SectionHeading>
-              <div className="mt-1 text-body">
-                {referral.fromHospital}
-                <span className="mx-1.5 text-[var(--ink-navy-muted)]">→</span>
-                <span className="font-medium">{referral.toHospital}</span>
-              </div>
-              {referral.suggestedAlternativeHospital && (
-                <div className="mt-0.5 text-label text-[var(--ink-navy-dim)]">
-                  แนะนำส่งต่อ: {referral.suggestedAlternativeHospital}
-                </div>
-              )}
-            </div>
-
-            {/* Clinical */}
-            <div>
-              <SectionHeading>REASON / DX</SectionHeading>
-              <div className="mt-1 text-body">{referral.reason || '—'}</div>
+            <Part title="เหตุผลการส่งต่อ">
+              <p className="text-body text-ink">{referral.reason || 'ไม่ได้ระบุเหตุผล'}</p>
               {referral.diagnosisCode && (
-                <div className="font-mono text-caption text-[var(--ink-navy-dim)]">
+                <p className="text-label font-normal text-ink-muted tabular-nums">
                   ICD-10: {referral.diagnosisCode}
-                </div>
+                </p>
               )}
-            </div>
+            </Part>
 
-            {/* Timeline */}
-            <div>
-              <SectionHeading>TIMELINE</SectionHeading>
-              <div className="mt-2 space-y-0">
-                {buildMilestones(referral).map((m, i, all) => {
-                  const done = m.at !== null;
-                  return (
-                    <div
-                      key={m.key}
-                      data-testid={`milestone-${m.key}`}
-                      data-state={done ? 'done' : 'pending'}
-                      className="relative flex gap-3 pb-3 last:pb-0"
-                    >
-                      {/* Rail */}
-                      {i < all.length - 1 && (
-                        <span
-                          aria-hidden
-                          className="absolute left-[5px] top-3 h-full w-px"
-                          style={{ background: 'var(--rule-strong)' }}
-                        />
-                      )}
-                      <span
-                        aria-hidden
-                        className="relative mt-1 inline-block h-[11px] w-[11px] shrink-0 rounded-full border-2"
-                        style={{
-                          borderColor: done ? 'var(--accent-navy)' : 'var(--rule-strong)',
-                          background: done ? 'var(--accent-navy)' : 'white',
-                        }}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span
-                            className={
-                              done
-                                ? 'text-body font-medium'
-                                : 'text-body text-[var(--ink-navy-muted)]'
-                            }
-                          >
-                            {m.label}
-                          </span>
-                          <span className="font-mono text-caption tabular-nums text-[var(--ink-navy-dim)]">
-                            {m.at ? `${formatThaiDate(m.at)} ${formatThaiTime(m.at)}` : '—'}
-                          </span>
-                        </div>
-                        {m.detail && (
-                          <div className="text-label text-[var(--ink-navy-dim)]">{m.detail}</div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <Part title="ลำดับเหตุการณ์">
+              <Milestones steps={buildMilestones(referral)} />
+            </Part>
           </div>
         )}
       </DialogContent>

@@ -11,10 +11,7 @@
 import useSWR from 'swr';
 import { useMemo, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
-import {
-  HospitalEditDialog,
-  type AdminHospital,
-} from '@/components/admin/HospitalEditDialog';
+import { HospitalEditDialog, type AdminHospital } from '@/components/admin/HospitalEditDialog';
 import { Button } from '@/components/ui/button';
 import { SectionCard } from '@/components/shared/SectionCard';
 import { DataTable } from '@/components/shared/DataTable';
@@ -89,10 +86,9 @@ function effectiveOutcome(entry: OverviewEntry): SyncOverviewOutcome {
 }
 
 export function SyncOverviewTab() {
-  const { data, isLoading, error, mutate } = useSWR<OverviewResponse>(
-    '/api/admin/sync-overview',
-    { refreshInterval: SYNC_OVERVIEW_POLL_MS },
-  );
+  const { data, isLoading, error, mutate } = useSWR<OverviewResponse>('/api/admin/sync-overview', {
+    refreshInterval: SYNC_OVERVIEW_POLL_MS,
+  });
   const [filter, setFilter] = useState<FilterKey>('all');
   const [openHcode, setOpenHcode] = useState<string | null>(null);
   // The drill-down edits the REAL registry record. The overview rows are a
@@ -139,20 +135,27 @@ export function SyncOverviewTab() {
         description={`ผลการซิงค์รอบล่าสุดของทุกโรงพยาบาล · กดแถวเพื่อเปิดบันทึกการซิงค์`}
         actions={
           <>
-            <span className="text-caption text-ink-muted">รีเฟรชอัตโนมัติทุก {SYNC_OVERVIEW_POLL_MS / 1000} วินาที</span>
-            <Button variant="outline" size="sm" onClick={() => mutate()} className="h-9 gap-1 text-label text-brand">
+            <span className="text-caption text-ink-muted">
+              รีเฟรชอัตโนมัติทุก {SYNC_OVERVIEW_POLL_MS / 1000} วินาที
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => mutate()}
+              className="h-9 gap-1 text-label text-brand"
+            >
               <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" /> รีเฟรช
             </Button>
           </>
         }
       >
         <div role="group" aria-label="กรองตามผลการซิงค์" className="mb-3 flex flex-wrap gap-2">
-          {([
+          {[
             { k: 'all' as const, label: 'ทั้งหมด', n: counts.all },
             { k: 'failing' as const, label: 'มีปัญหา', n: counts.failing },
             { k: 'never' as const, label: 'ยังไม่ซิงค์', n: counts.never },
             { k: 'ok' as const, label: 'ปกติ', n: counts.ok },
-          ]).map((f) => (
+          ].map((f) => (
             <button
               key={f.k}
               type="button"
@@ -160,7 +163,9 @@ export function SyncOverviewTab() {
               onClick={() => setFilter(f.k)}
               className={cn(
                 'inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-label',
-                filter === f.k ? 'border-brand bg-brand-soft font-semibold text-brand' : 'border-border bg-surface-card text-ink-muted hover:bg-surface-muted',
+                filter === f.k
+                  ? 'border-brand bg-brand-soft font-semibold text-brand'
+                  : 'border-border bg-surface-card text-ink-muted hover:bg-surface-muted',
               )}
             >
               {f.label} <span className="tabular-nums">{f.n}</span>
@@ -183,30 +188,66 @@ export function SyncOverviewTab() {
           rowKey={(h) => h.hcode}
           onRowClick={(h) => setOpenHcode(h.hcode)}
           rowLabel={(h) => `เปิดบันทึกการซิงค์ของ ${h.name}`}
-          empty={<EmptyState illustration="generic" title="ไม่มีโรงพยาบาลในตัวกรองนี้" description="เลือกตัวกรองอื่น หรือกด ทั้งหมด" className="shadow-none" />}
+          empty={
+            <EmptyState
+              illustration="generic"
+              title="ไม่มีโรงพยาบาลในตัวกรองนี้"
+              description="เลือกตัวกรองอื่น หรือกด ทั้งหมด"
+              className="shadow-none"
+            />
+          }
           columns={[
-            { key: 'outcome', header: 'ผล', cell: (h) => { const m = SYNC_OUTCOME_META[effectiveOutcome(h)]; return <StatusPill tone={m.tone}>{m.labelTh}</StatusPill>; } },
+            {
+              key: 'outcome',
+              header: 'ผล',
+              cell: (h) => {
+                const m = SYNC_OUTCOME_META[effectiveOutcome(h)];
+                return <StatusPill tone={m.tone}>{m.labelTh}</StatusPill>;
+              },
+            },
             {
               key: 'hospital',
               header: 'โรงพยาบาล',
               cell: (h) => (
                 <div>
                   <div className="text-body font-medium text-ink">{h.name}</div>
-                  <div className="font-mono text-caption text-ink-muted">{h.hcode} · {h.level}</div>
+                  <div className="tabular-nums text-caption text-ink-muted">
+                    {h.hcode} · {h.level}
+                  </div>
                 </div>
               ),
             },
-            { key: 'trigger', header: 'เริ่มโดย', cell: (h) => <span className="text-label text-ink-muted">{syncTriggerLabel(h.latestRun?.trigger)}</span> },
+            {
+              key: 'trigger',
+              header: 'เริ่มโดย',
+              cell: (h) => (
+                <span className="text-label text-ink-muted">
+                  {syncTriggerLabel(h.latestRun?.trigger)}
+                </span>
+              ),
+            },
             {
               key: 'started',
               header: 'เริ่มเมื่อ',
               cell: (h) => (
-                <span className="text-label text-ink-muted" title={h.latestRun?.startedAt ? new Date(h.latestRun.startedAt).toLocaleString('th-TH') : ''}>
+                <span
+                  className="text-label text-ink-muted"
+                  title={
+                    h.latestRun?.startedAt
+                      ? new Date(h.latestRun.startedAt).toLocaleString('th-TH')
+                      : ''
+                  }
+                >
                   {formatRelativeTime(h.latestRun?.startedAt ?? null)}
                 </span>
               ),
             },
-            { key: 'duration', header: 'ใช้เวลา', numeric: true, cell: (h) => formatSyncDuration(h.latestRun?.durationMs ?? null) },
+            {
+              key: 'duration',
+              header: 'ใช้เวลา',
+              numeric: true,
+              cell: (h) => formatSyncDuration(h.latestRun?.durationMs ?? null),
+            },
             {
               key: 'summary',
               header: 'สรุป · ข้อผิดพลาด',
@@ -215,13 +256,25 @@ export function SyncOverviewTab() {
                 const outcome = effectiveOutcome(h);
                 const text = h.authenticity.isFailure
                   ? `${h.authenticity.status}${h.authenticity.reason ? ` — ${h.authenticity.reason}` : ''}`
-                  : run?.errorMessage ?? run?.finalMessage ?? (run?.steps[run.steps.length - 1]?.message ?? '—');
+                  : (run?.errorMessage ??
+                    run?.finalMessage ??
+                    run?.steps[run.steps.length - 1]?.message ??
+                    '—');
                 return (
                   <span
                     title={text}
-                    className={cn('line-clamp-2 text-label', outcome === 'failed' ? 'text-danger-text' : outcome === 'partial' ? 'text-warn-text' : 'text-ink-muted')}
+                    className={cn(
+                      'line-clamp-2 text-label',
+                      outcome === 'failed'
+                        ? 'text-danger-text'
+                        : outcome === 'partial'
+                          ? 'text-warn-text'
+                          : 'text-ink-muted',
+                    )}
                   >
-                    {outcome === 'failed' && <AlertTriangle aria-hidden="true" className="mr-1 inline h-3.5 w-3.5" />}
+                    {outcome === 'failed' && (
+                      <AlertTriangle aria-hidden="true" className="mr-1 inline h-3.5 w-3.5" />
+                    )}
                     {text}
                   </span>
                 );
@@ -231,7 +284,9 @@ export function SyncOverviewTab() {
         />
       </SectionCard>
 
-      {openHcode && registryLoading ? <LoadingState message="กำลังโหลดข้อมูลโรงพยาบาลเพื่อเปิดแก้ไข..." /> : null}
+      {openHcode && registryLoading ? (
+        <LoadingState message="กำลังโหลดข้อมูลโรงพยาบาลเพื่อเปิดแก้ไข..." />
+      ) : null}
       {registryUnavailable ? (
         <ErrorState
           variant="banner"

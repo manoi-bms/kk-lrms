@@ -8,17 +8,16 @@
 // imports this with `ssr: false` to satisfy Next.js SSR boundaries.
 'use client';
 
-import { COLOR, MIN_TEXT_PX } from '@/config/design-tokens';
+import { COLOR } from '@/config/design-tokens';
 import {
   classifyHospitalLink,
-  HOSPITAL_LINK_STATUS,
-  hospitalLinkText,
   kioskLinkText,
   type HospitalLinkStatus,
-  type HospitalStatusTone,
 } from '@/config/hospital-status';
+import { HospitalMapTooltip } from './HospitalMapTooltip';
+import { KioskMapTooltip } from './KioskMapTooltip';
 import { MapStatusLegend } from './MapStatusLegend';
-import { countPin } from '@/lib/map-pin';
+import { countPin, pinRisk, type PinRisk } from '@/lib/map-pin';
 import { mapBackground, mapPalette, type MapPalette } from '@/config/map-palette';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -101,17 +100,16 @@ const PIN_STATUS_CLASS: Record<HospitalLinkStatus, string> = {
   unknown: 'kk-pin__status--unknown',
 };
 
-const TONE_DOT: Partial<Record<HospitalStatusTone, string>> = {
-  ok: COLOR.riskLow,
-  warn: COLOR.riskMedium,
-  danger: COLOR.riskHigh,
-};
-
 /** Pages: a count pin (see lib/map-pin). */
 function buildCountIcon(params: Parameters<typeof countPin>[0]): { icon: DivIcon; sizePx: number } {
   const { html, sizePx } = countPin(params);
   return {
-    icon: L.divIcon({ html, className: '', iconSize: [sizePx, sizePx], iconAnchor: [sizePx / 2, sizePx / 2] }),
+    icon: L.divIcon({
+      html,
+      className: '',
+      iconSize: [sizePx, sizePx],
+      iconAnchor: [sizePx / 2, sizePx / 2],
+    }),
     sizePx,
   };
 }
@@ -125,15 +123,8 @@ function buildHospitalIcon(params: {
   syncStatus: 'OK' | 'BLOCKED' | 'NEVER_SYNCED';
   syncBlockedReason: string | null;
 }): DivIcon {
-  const {
-    color,
-    sizePx,
-    isHigh,
-    isSelected,
-    connectionStatus,
-    syncStatus,
-    syncBlockedReason,
-  } = params;
+  const { color, sizePx, isHigh, isSelected, connectionStatus, syncStatus, syncBlockedReason } =
+    params;
   const isOffline = connectionStatus === 'OFFLINE';
   const classes = [
     'kk-pin',
@@ -214,18 +205,15 @@ function activeCountRadiusBoost(workload: number): number {
   return 5;
 }
 
+const PIN_COLOR: Record<PinRisk, keyof MapPalette> = {
+  high: 'high',
+  medium: 'med',
+  low: 'low',
+  unknown: 'idle',
+};
+
 function riskColor(live: DashboardHospital | undefined, palette: MapPalette): string {
-  if (!live) return palette.idle;
-  // Acute labor risk owns red/amber outright.
-  if (live.counts.high > 0) return palette.high;
-  if (live.counts.medium > 0) return palette.med;
-  if (live.counts.low > 0) return palette.low;
-  // Labor floor empty — fall back to the ANC registry so the map still
-  // shows where attention (HR3) and activity live. HR3 renders amber, not
-  // red: red stays reserved for acute intrapartum risk.
-  if (live.ancCounts.hr3 > 0) return palette.med;
-  if (live.ancCounts.total > 0) return palette.low;
-  return palette.idle;
+  return palette[PIN_COLOR[pinRisk(live)]];
 }
 
 interface PinEntry {
@@ -335,7 +323,9 @@ export default function ProvinceMapLeaflet({
         activeCountRadiusBoost(
           combinedWorkload(live?.counts ?? { total: 0 }, live?.ancCounts ?? { total: 0 }),
         );
-      const kioskPx = Math.round(Math.min(w.pinMaxPx, Math.max(w.pinMinPx, baseRadius * w.pinMult)));
+      const kioskPx = Math.round(
+        Math.min(w.pinMaxPx, Math.max(w.pinMinPx, baseRadius * w.pinMult)),
+      );
       const color = riskColor(live, palette);
       const isSel = selected === hcode;
       // Status is tri-state: ONLINE / OFFLINE / UNKNOWN. Anything not
@@ -429,9 +419,7 @@ export default function ProvinceMapLeaflet({
           isolation: 'isolate',
         }}
       >
-        <span className="text-label text-ink-muted">
-          กำลังโหลดแผนที่…
-        </span>
+        <span className="text-label text-ink-muted">กำลังโหลดแผนที่…</span>
       </div>
     );
   }
@@ -517,7 +505,7 @@ export default function ProvinceMapLeaflet({
 }
 
 // Wraps Marker + Tooltip with direction-aware placement so the rich
-// HospitalTooltip never gets clipped by the map container edges. The
+// tooltip never gets clipped by the map container edges. The
 // tooltip is ~280 × ~150 px, so we estimate the half-extents below and
 // re-pick a direction whenever the pointer enters the marker. Re-picking
 // on hover (not on every map move) keeps the cost trivial.
@@ -588,232 +576,20 @@ function HospitalMarker({
         mouseover: recompute,
       }}
     >
-      <Tooltip direction={direction} offset={offset} sticky className="kk-map-tooltip">
-        <HospitalTooltip pin={pin} kiosk={kiosk} />
+      <Tooltip
+        direction={direction}
+        offset={offset}
+        sticky
+        // Leaflet's 0.9 lets the pins underneath show through the text.
+        opacity={kiosk ? 0.9 : 1}
+        className={kiosk ? 'kk-map-tooltip' : undefined}
+      >
+        {kiosk ? (
+          <KioskMapTooltip pin={pin} />
+        ) : (
+          <HospitalMapTooltip name={pin.name} hospital={pin.live} />
+        )}
       </Tooltip>
     </Marker>
   );
-}
-
-// Rich hover tooltip — replaces the original two-line summary. Surfaces
-// the operational state operators usually need next: connection + sync
-// verdict, labor floor breakdown, ANC registry, last-sync freshness.
-// Keeps Thai-first copy for the floor staff while leaving structural
-// labels (LABOR / ANC / SYNC) in mono caps for at-a-glance scanning.
-function HospitalTooltip({ pin, kiosk }: { pin: PinEntry; kiosk: boolean }) {
-  const { live, name, level, hcode } = pin;
-  // Tooltip backdrop is forced dark via .kk-map-tooltip CSS so the same
-  // white-on-navy palette works in both light and kiosk app modes.
-  const ink = mapPalette('kiosk').tooltipInk;
-  const muted = 'rgba(255,255,255,0.65)';
-  const ruleColor = 'rgba(255,255,255,0.18)';
-  // The tooltip surface is dark in BOTH modes (.kk-map-tooltip), so the light
-  // palette's riskHigh (~3.2:1 on it) fails AA everywhere; use the kiosk
-  // palette's lighter high red for the H / HR3 counts.
-  const highInk = mapPalette('kiosk').high;
-
-  // Connection + sync state — same precedence as the corner dot so the
-  // tooltip and the dot tell a consistent story.
-  const conn = live?.connectionStatus ?? 'UNKNOWN';
-  const syncStatus = live?.syncStatus ?? 'NEVER_SYNCED';
-  const link = classifyHospitalLink(conn, syncStatus);
-  const text = kiosk
-    ? kioskLinkText(conn, syncStatus, live?.syncBlockedReason)
-    : hospitalLinkText(link, live?.syncBlockedReason);
-  const statusLabel = text.label;
-  const statusDetail = text.detail;
-  const statusColor = TONE_DOT[HOSPITAL_LINK_STATUS[link].tone] ?? muted;
-
-  // Labor + ANC breakdown — fall back to "—" cells when no data so the
-  // grid layout doesn't shift between hospitals with vs without data.
-  const labor = live?.counts ?? { low: 0, medium: 0, high: 0, total: 0 };
-  const anc = live?.ancCounts ?? { total: 0, hr3: 0 };
-  const lastSync = live?.lastSyncAt ?? null;
-  const lastSyncRel = formatRelativeAgeShort(lastSync);
-  const lastSyncAbs = lastSync ? new Date(lastSync).toLocaleString('th-TH') : null;
-
-  return (
-    <div
-      style={{
-        color: ink,
-        fontSize: kiosk ? 12 : MIN_TEXT_PX,
-        lineHeight: 1.35,
-        minWidth: 220,
-        maxWidth: 280,
-        fontFamily: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-      }}
-    >
-      {/* Title block */}
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-        <strong style={{ fontSize: 13 }}>{name}</strong>
-      </div>
-      <div style={{ color: muted, fontSize: kiosk ? 10 : MIN_TEXT_PX, marginTop: 1 }}>
-        <span
-          style={{
-            border: `1px solid ${ruleColor}`,
-            padding: '0 4px',
-            marginRight: 6,
-            fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
-          }}
-        >
-          {level}
-        </span>
-        <span style={{ fontFamily: 'ui-monospace, Menlo, Consolas, monospace' }}>{hcode}</span>
-      </div>
-
-      {/* Status row */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          marginTop: 6,
-          paddingTop: 6,
-          borderTop: `1px solid ${ruleColor}`,
-        }}
-      >
-        <span
-          style={{
-            width: 8,
-            height: 8,
-            borderRadius: '50%',
-            background: statusColor,
-            border: '1.5px solid rgba(255,255,255,0.3)',
-            flexShrink: 0,
-          }}
-        />
-        <span
-          style={{
-            fontWeight: 600,
-            fontSize: kiosk ? 11 : MIN_TEXT_PX,
-            letterSpacing: kiosk ? '0.04em' : undefined,
-          }}
-        >
-          {statusLabel}
-        </span>
-        <span style={{ color: muted, fontSize: kiosk ? 11 : MIN_TEXT_PX }}>· {statusDetail}</span>
-      </div>
-
-      {/* LABOR + ANC two-column grid */}
-      <div
-        style={{
-          marginTop: 6,
-          paddingTop: 6,
-          borderTop: `1px solid ${ruleColor}`,
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: 8,
-        }}
-      >
-        <div>
-          <div
-            style={{
-              fontSize: kiosk ? 9 : MIN_TEXT_PX,
-              color: muted,
-              letterSpacing: '0.12em',
-              fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
-            }}
-          >
-            LABOR FLOOR
-          </div>
-          <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.1 }}>
-            {labor.total}
-            <span style={{ fontSize: kiosk ? 10 : MIN_TEXT_PX, color: muted, marginLeft: 3 }}>
-              ราย
-            </span>
-          </div>
-          <div
-            style={{
-              fontSize: kiosk ? 10 : MIN_TEXT_PX,
-              fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
-              marginTop: 2,
-            }}
-          >
-            <span style={{ color: highInk }}>H {labor.high}</span>
-            <span style={{ color: muted }}> · </span>
-            <span style={{ color: COLOR.riskMedium }}>M {labor.medium}</span>
-            <span style={{ color: muted }}> · </span>
-            <span style={{ color: COLOR.riskLow }}>L {labor.low}</span>
-          </div>
-        </div>
-        <div>
-          <div
-            style={{
-              fontSize: kiosk ? 9 : MIN_TEXT_PX,
-              color: muted,
-              letterSpacing: '0.12em',
-              fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
-            }}
-          >
-            ANC REGISTRY
-          </div>
-          <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.1 }}>
-            {anc.total}
-            <span style={{ fontSize: kiosk ? 10 : MIN_TEXT_PX, color: muted, marginLeft: 3 }}>
-              ราย
-            </span>
-          </div>
-          {anc.hr3 > 0 ? (
-            <div
-              style={{
-                fontSize: kiosk ? 10 : MIN_TEXT_PX,
-                fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
-                marginTop: 2,
-                color: highInk,
-                fontWeight: 700,
-              }}
-            >
-              HR3 {anc.hr3}
-            </div>
-          ) : (
-            <div style={{ fontSize: kiosk ? 10 : MIN_TEXT_PX, color: muted, marginTop: 2 }}>—</div>
-          )}
-        </div>
-      </div>
-
-      {/* Sync freshness footer */}
-      <div
-        style={{
-          marginTop: 6,
-          paddingTop: 6,
-          borderTop: `1px solid ${ruleColor}`,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'baseline',
-          fontSize: kiosk ? 10 : MIN_TEXT_PX,
-          color: muted,
-          fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
-        }}
-      >
-        <span>SYNC · {lastSyncRel}</span>
-        {lastSyncAbs && (
-          <span style={{ fontSize: kiosk ? 9 : MIN_TEXT_PX, opacity: 0.8 }}>{lastSyncAbs}</span>
-        )}
-      </div>
-
-      {/* Click hint */}
-      <div
-        style={{
-          marginTop: 4,
-          fontSize: kiosk ? 9 : MIN_TEXT_PX,
-          color: muted,
-          fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
-          letterSpacing: '0.08em',
-        }}
-      >
-        คลิกเพื่อเปิดหน้าโรงพยาบาล →
-      </div>
-    </div>
-  );
-}
-
-function formatRelativeAgeShort(iso: string | null): string {
-  if (!iso) return 'ยังไม่ sync';
-  const ms = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(ms / 60000);
-  const hrs = Math.floor(mins / 60);
-  const days = Math.floor(hrs / 24);
-  if (mins < 60) return `${Math.max(1, mins)} นาทีที่แล้ว`;
-  if (hrs < 24) return `${hrs} ชม.ที่แล้ว`;
-  return `${days} วันที่แล้ว`;
 }

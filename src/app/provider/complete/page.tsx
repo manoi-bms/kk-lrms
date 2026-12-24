@@ -3,7 +3,10 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { signIn } from 'next-auth/react';
-import { Building2, Loader2, Shield, UserRound } from 'lucide-react';
+import { ChevronRight, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { SceneHeader } from '@/components/shared/SceneHeader';
+import { mapProviderError } from '@/lib/provider-login';
 import { removeMarketplaceToken, removeSessionCookie } from '@/utils/bms-session-storage';
 import { sanitizeCallbackUrl } from '@/lib/safe-callback-url';
 
@@ -66,10 +69,9 @@ function ProviderCompleteContent() {
         });
 
         if (result?.error) {
-          // Preflight already validated the token, so this is rare. Keep the
-          // Thai headline but surface the raw NextAuth error code so support
-          // can distinguish causes (CredentialsSignin, Configuration, etc.).
-          setError(`ไม่สามารถเข้าสู่ระบบด้วย ProviderID ได้ (${result.error})`);
+          // Preflight already validated the token, so this is rare. The page
+          // shows Thai words first and the NextAuth code small, for support.
+          setError(result.error);
           return;
         }
 
@@ -79,8 +81,7 @@ function ProviderCompleteContent() {
         // A thrown network/CSRF error previously left signingIn=true forever
         // (stuck spinner). Log it and show an actionable Thai message.
         console.error('[provider-complete] signIn failed', err);
-        const detail = err instanceof Error ? err.message : String(err);
-        setError(`ไม่สามารถเข้าสู่ระบบด้วย ProviderID ได้ กรุณาลองใหม่อีกครั้ง (${detail})`);
+        setError(err instanceof Error ? err.message : String(err));
       } finally {
         if (!navigating) setSigningIn(false);
       }
@@ -130,82 +131,65 @@ function ProviderCompleteContent() {
 
   if (loading || signingIn || (summary?.organizations.length === 1 && !error)) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-6">
-        <div className="flex flex-col items-center gap-4 text-center">
-          <Loader2 className="h-10 w-10 animate-spin text-slate-800" />
-          <div>
-            <h1 className="text-lg font-semibold text-slate-900">กำลังเข้าสู่ระบบ ProviderID</h1>
-            <p className="mt-1 text-sm text-slate-500">ระบบจะเปิดใช้งานในโหมดอ่านอย่างเดียว</p>
-          </div>
+      <div className="grid min-h-screen place-items-center bg-surface-page px-6">
+        <div role="status" className="flex flex-col items-center gap-4 text-center">
+          <Loader2 aria-hidden="true" className="h-8 w-8 animate-spin text-brand" />
+          <h1 className="text-title text-ink">กำลังเข้าสู่ระบบด้วย ProviderID</h1>
+          <p className="text-body text-ink-muted">ดูข้อมูลได้อย่างเดียว แก้ไขไม่ได้</p>
         </div>
       </div>
     );
   }
 
   if (error || !summary) {
+    const { message, detail } = mapProviderError(error ?? 'missing_provider_token');
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-6">
-        <div className="w-full max-w-md rounded-lg border border-danger/40 bg-white p-6 text-center shadow-sm">
-          <Shield className="mx-auto h-10 w-10 text-danger" />
-          <h1 className="mt-4 text-lg font-semibold text-slate-900">
-            เข้าสู่ระบบ ProviderID ไม่สำเร็จ
-          </h1>
-          <p className="mt-2 text-sm text-danger-text">{error ?? 'ไม่พบข้อมูลการเข้าสู่ระบบ'}</p>
-          <button
-            type="button"
-            onClick={() => router.replace('/login')}
-            className="mt-5 rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-          >
+      <div className="grid min-h-screen place-items-center bg-surface-page px-6">
+        <div role="alert" className="w-full max-w-md rounded-2xl bg-surface-card p-6 shadow-soft">
+          <h1 className="text-title text-ink">เข้าสู่ระบบด้วย ProviderID ไม่สำเร็จ</h1>
+          <p className="mt-2 text-body text-danger-text">{message}</p>
+          {detail && <p className="mt-1 text-caption break-words text-ink-muted">{detail}</p>}
+          <Button onClick={() => router.replace('/login')} className="mt-5">
             กลับหน้าเข้าสู่ระบบ
-          </button>
+          </Button>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 px-6 py-10">
-      <div className="mx-auto max-w-3xl">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="grid h-11 w-11 place-items-center rounded-lg bg-slate-900 text-white">
-            <UserRound className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">เลือกหน่วยงาน ProviderID</h1>
-            <p className="text-sm text-slate-500">
-              {title || 'ProviderID'} · {summary.user.providerId}
-            </p>
-          </div>
-        </div>
-
-        <div className="grid gap-3">
-          {summary.organizations.map((org) => (
+    <div className="min-h-screen bg-surface-page">
+      <SceneHeader
+        scene="hospital"
+        compact
+        title="เลือกโรงพยาบาลที่จะเข้าใช้งาน"
+        subtitle={`${title || 'ผู้ใช้ ProviderID'} ดูข้อมูลได้อย่างเดียว แก้ไขไม่ได้`}
+      />
+      <ul className="mx-4 max-w-3xl divide-y divide-border overflow-hidden rounded-2xl bg-surface-card shadow-soft md:mx-8">
+        {summary.organizations.map((org) => (
+          <li key={`${org.hcode}:${org.index}`}>
             <button
-              key={`${org.hcode}:${org.index}`}
               type="button"
               onClick={() => void completeSignIn(org.index)}
               disabled={signingIn}
-              className="rounded-lg border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-slate-400 hover:bg-slate-50 disabled:opacity-60"
+              className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors outline-none hover:bg-brand-soft/60 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset disabled:opacity-60"
             >
-              <div className="flex items-start gap-3">
-                <Building2 className="mt-1 h-5 w-5 shrink-0 text-slate-500" />
-                <div className="min-w-0 flex-1">
-                  <div className="font-semibold text-slate-900">{org.hnameTh || org.hnameEng}</div>
-                  <div className="mt-1 text-sm text-slate-600">
-                    {org.hcode} · {org.position || 'ไม่ระบุตำแหน่ง'}
-                  </div>
-                  <div className="mt-1 text-xs text-slate-400">
-                    {[org.district, org.province, org.affiliation].filter(Boolean).join(' · ')}
-                  </div>
-                </div>
-                <span className="rounded bg-ok-tint px-2 py-1 text-xs font-semibold text-ok-text">
-                  อ่านอย่างเดียว
+              <span className="min-w-0">
+                <span className="block text-body-lg text-ink">{org.hnameTh || org.hnameEng}</span>
+                <span className="block text-label font-normal text-ink-muted">
+                  {org.position || 'ไม่ระบุตำแหน่ง'}
                 </span>
-              </div>
+                <span className="block text-caption text-ink-muted">
+                  {[`รหัส ${org.hcode}`, org.affiliation, org.district, org.province]
+                    .filter(Boolean)
+                    .join(' ')}
+                </span>
+              </span>
+              <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-ink-muted" />
             </button>
-          ))}
-        </div>
-      </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

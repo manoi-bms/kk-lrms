@@ -12,7 +12,7 @@ export const ILLUSTRATION_SRC: Record<IllustrationName, string> = {
 };
 
 export type SceneName =
-  'province' | 'anc' | 'ward' | 'referral' | 'newborn' | 'hospital' | 'desk' | 'team';
+  'province' | 'anc' | 'ward' | 'referral' | 'newborn' | 'hospital' | 'desk' | 'team' | 'call';
 
 /** Wide page-top scenes. The subject sits in the right half and the left half
  *  is plain, so a heading can go there. `province` is an imagined landscape and
@@ -26,6 +26,7 @@ export const SCENE_SRC: Record<SceneName, string> = {
   hospital: '/illustrations/scene-hospital.webp',
   desk: '/illustrations/scene-desk.webp',
   team: '/illustrations/scene-team.webp',
+  call: '/illustrations/scene-call.webp',
 };
 
 /** Shown where HOSxP has no photo of the patient. */

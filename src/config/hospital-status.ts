@@ -14,7 +14,7 @@ import type { StatusTone as BaseStatusTone } from '@/config/status-tone';
 export type HospitalStatusTone = Exclude<BaseStatusTone, 'brand'>;
 
 /** Same precedence as the inline chains it replaces (map pin dot, map
- *  tooltip, HospitalTable badge): BLOCKED wins over a live tunnel, and a
+ *  tooltip, dashboard list): BLOCKED wins over a live tunnel, and a
  *  tunnel that is up but has never synced is not "online". */
 export function classifyHospitalLink(
   connectionStatus: string | null | undefined,
@@ -38,15 +38,30 @@ export interface HospitalLinkMeta {
 
 export const HOSPITAL_LINK_STATUS: Record<HospitalLinkStatus, HospitalLinkMeta> = {
   online: { labelTh: 'ออนไลน์', detailTh: 'เชื่อมต่อและซิงค์ข้อมูลปกติ', tone: 'ok', kioskLabel: 'ONLINE' },
-  blocked: { labelTh: 'ระงับการซิงค์', detailTh: 'ระบบระงับการซิงค์ของโรงพยาบาลนี้', tone: 'warn', kioskLabel: 'BLOCKED' },
-  offline: { labelTh: 'ออฟไลน์', detailTh: 'ติดต่อตู้ BMS ของโรงพยาบาลไม่ได้', tone: 'danger', kioskLabel: 'OFFLINE' },
+  blocked: {
+    labelTh: 'ระงับการซิงค์',
+    detailTh: 'ระบบระงับการซิงค์ของโรงพยาบาลนี้',
+    tone: 'warn',
+    kioskLabel: 'BLOCKED',
+  },
+  offline: {
+    labelTh: 'ออฟไลน์',
+    detailTh: 'ติดต่อตู้ BMS ของโรงพยาบาลไม่ได้',
+    tone: 'danger',
+    kioskLabel: 'OFFLINE',
+  },
   noSync: {
     labelTh: 'ยังไม่เคยซิงค์',
     detailTh: 'รอผู้ใช้จากโรงพยาบาลนี้เปิด KK-LRMS ครั้งแรก',
     tone: 'neutral',
     kioskLabel: 'NO SYNC',
   },
-  unknown: { labelTh: 'ไม่ทราบ', detailTh: 'ยังไม่ทราบสถานะการเชื่อมต่อ', tone: 'neutral', kioskLabel: 'UNKNOWN' },
+  unknown: {
+    labelTh: 'ไม่ทราบ',
+    detailTh: 'ยังไม่ทราบสถานะการเชื่อมต่อ',
+    tone: 'neutral',
+    kioskLabel: 'UNKNOWN',
+  },
 };
 
 /** Light-mode label + detail (Thai). Blocked appends the server's reason. */
@@ -55,13 +70,14 @@ export function hospitalLinkText(
   blockedReason?: string | null,
 ): { label: string; detail: string } {
   const m = HOSPITAL_LINK_STATUS[status];
-  const detail = status === 'blocked' ? `${m.detailTh} — ${blockedReason ?? 'ไม่ทราบสาเหตุ'}` : m.detailTh;
+  const detail =
+    status === 'blocked' ? `${m.detailTh} — ${blockedReason ?? 'ไม่ทราบสาเหตุ'}` : m.detailTh;
   return { label: m.labelTh, detail };
 }
 
 /** Frozen kiosk / legacy strings, each with ITS OWN legacy precedence (the
  *  pin title and tooltip detail check never-synced before the connection).
- *  Byte-identical to ProvinceMapLeaflet / HospitalTable before UI
+ *  Byte-identical to ProvinceMapLeaflet before UI
  *  sub-project 4 — do not "fix" the precedence here. */
 export function kioskLinkText(
   connectionStatus: string | null | undefined,
@@ -122,16 +138,19 @@ export interface MapLegendItem {
   sub?: string;
 }
 
-export const MAP_LEGEND: Record<'light' | 'kiosk', { heading: string; ariaLabel: string; items: MapLegendItem[] }> = {
+export const MAP_LEGEND: Record<
+  'light' | 'kiosk',
+  { heading: string; ariaLabel: string; items: MapLegendItem[] }
+> = {
   light: {
-    // Pin colours, in the order riskColor() (ProvinceMapLeaflet) picks them.
+    // Pin colours, in the order pinRisk() (lib/map-pin) picks them.
     heading: 'ตัวเลขคือผู้คลอดในห้องคลอด',
     ariaLabel: 'คำอธิบายสีบนแผนที่',
     items: [
       { tone: 'danger', label: 'มีผู้คลอดเสี่ยงสูง' },
       { tone: 'warn', label: 'เสี่ยงปานกลาง หรือมีครรภ์ HR3' },
       { tone: 'ok', label: 'ไม่มีกลุ่มเสี่ยง' },
-      { tone: 'neutral', label: 'ยังไม่มีข้อมูล' },
+      { tone: 'neutral', label: `ไม่มีข้อมูลใน ${SYNC_HEALTH.criticalAfterHours} ชม.` },
     ],
   },
   kiosk: {

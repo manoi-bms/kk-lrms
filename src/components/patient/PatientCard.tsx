@@ -66,16 +66,20 @@ function isVitalAbnormal(label: string, value: string): boolean {
   const num = parseFloat(value.split('/')[0]);
   if (isNaN(num)) return false;
   switch (label) {
-    case 'MHR': return num < 60 || num > 100;
-    case 'FHR': return num < 110 || num > 160;
+    case 'MHR':
+      return num < 60 || num > 100;
+    case 'FHR':
+      return num < 110 || num > 160;
     case 'BP': {
       const parts = value.split('/');
       const sbp = parseFloat(parts[0]);
       const dbp = parts[1] ? parseFloat(parts[1]) : null;
       return sbp > 140 || sbp < 90 || (dbp !== null && (dbp > 90 || dbp < 60));
     }
-    case 'Cervix': return false; // cervix is not abnormal by value
-    default: return false;
+    case 'Cervix':
+      return false; // cervix is not abnormal by value
+    default:
+      return false;
   }
 }
 
@@ -87,13 +91,13 @@ interface VitalPillProps {
 
 function VitalPill({ label, value, unit }: VitalPillProps) {
   const abnormal = isVitalAbnormal(label, value);
-  const valueColor = abnormal ? 'text-danger-text' : 'text-slate-600';
+  const valueColor = abnormal ? 'text-danger-text' : 'text-ink-muted';
 
   return (
-    <div className="flex flex-col items-center bg-slate-50 text-sm px-2.5 py-1.5 rounded-lg">
-      <span className="text-slate-400">{label}</span>
-      <span className={`font-mono font-semibold ${valueColor}`}>{value}</span>
-      <span className="text-slate-400">{unit}</span>
+    <div className="flex flex-col items-center bg-surface-page text-body px-2.5 py-1.5 rounded-lg">
+      <span className="text-ink-subtle">{label}</span>
+      <span className={`tabular-nums font-semibold ${valueColor}`}>{value}</span>
+      <span className="text-ink-subtle">{unit}</span>
     </div>
   );
 }
@@ -114,9 +118,7 @@ export function PatientCard({
   latestVitals,
   latestCervixCm,
 }: PatientCardProps) {
-  const stripClass = cpdRiskLevel
-    ? (RISK_STRIP_COLOR[cpdRiskLevel] ?? 'bg-slate-200')
-    : 'bg-slate-200';
+  const stripClass = cpdRiskLevel ? (RISK_STRIP_COLOR[cpdRiskLevel] ?? 'bg-border') : 'bg-border';
 
   const laborLabel = LABOR_STATUS_LABELS[laborStatus] ?? laborStatus;
 
@@ -131,85 +133,80 @@ export function PatientCard({
       href={`/patients/${buildPatientId(hcode, an)}`}
       className="block transition-all hover:-translate-y-0.5"
     >
-      <div
-        className="rounded-2xl bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.04),0_4px_12px_rgba(0,0,0,0.03)] hover:shadow-[0_2px_8px_rgba(0,0,0,0.06),0_8px_24px_rgba(0,0,0,0.05)] overflow-hidden"
-      >
+      <div className="rounded-2xl bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.04),0_4px_12px_rgba(0,0,0,0.03)] hover:shadow-[0_2px_8px_rgba(0,0,0,0.06),0_8px_24px_rgba(0,0,0,0.05)] overflow-hidden">
         {/* Risk indicator strip */}
         <div className={`h-0.5 rounded-t-2xl -mx-5 -mt-5 mb-4 ${stripClass}`} />
 
         {/* Row 1: Name + CpdBadge + Labor status */}
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-mono text-lg font-semibold text-slate-800">AN {an}</span>
+          <span className="tabular-nums text-title font-semibold text-ink">AN {an}</span>
           {cpdScore != null && cpdRiskLevel && (
-            <CpdBadge
-              score={cpdScore}
-              riskLevel={cpdRiskLevel as RiskLevel}
-              size="sm"
-            />
+            <CpdBadge score={cpdScore} riskLevel={cpdRiskLevel as RiskLevel} size="sm" />
           )}
           {laborStatus === 'ACTIVE' ? (
-            <span className="bg-ok-tint text-ok-text text-sm font-medium px-2.5 py-0.5 rounded-full">
+            <span className="bg-ok-tint text-ok-text text-body font-medium px-2.5 py-0.5 rounded-full">
               {laborLabel}
             </span>
           ) : (
-            <span className="bg-slate-100 text-slate-600 text-sm font-medium px-2.5 py-0.5 rounded-full">
+            <span className="bg-surface-muted text-ink-muted text-body font-medium px-2.5 py-0.5 rounded-full">
               {laborLabel}
             </span>
           )}
         </div>
 
         {/* Row 2: Demographics */}
-        <div className="mt-1.5 flex flex-wrap gap-x-3 text-sm text-slate-400">
-          <span>AN: <span className="font-mono">{an}</span></span>
-          <span>HN: <span className="font-mono">{hn}</span></span>
-          <span>อายุ <span className="font-mono">{age}</span> ปี</span>
-          {gravida != null && <span>G<span className="font-mono">{gravida}</span></span>}
+        <div className="mt-1.5 flex flex-wrap gap-x-3 text-body text-ink-subtle">
+          <span>
+            AN: <span className="tabular-nums">{an}</span>
+          </span>
+          <span>
+            HN: <span className="tabular-nums">{hn}</span>
+          </span>
+          <span>
+            อายุ <span className="tabular-nums">{age}</span> ปี
+          </span>
+          {gravida != null && (
+            <span>
+              G<span className="tabular-nums">{gravida}</span>
+            </span>
+          )}
         </div>
 
         {/* Row 3: GA + ANC count */}
-        <div className="mt-1 flex flex-wrap gap-x-3 text-sm text-slate-400">
-          {gaWeeks != null && <span>GA <span className="font-mono">{gaWeeks}</span> สัปดาห์</span>}
-          {ancCount != null && <span>ANC <span className="font-mono">{ancCount}</span> ครั้ง</span>}
+        <div className="mt-1 flex flex-wrap gap-x-3 text-body text-ink-subtle">
+          {gaWeeks != null && (
+            <span>
+              GA <span className="tabular-nums">{gaWeeks}</span> สัปดาห์
+            </span>
+          )}
+          {ancCount != null && (
+            <span>
+              ANC <span className="tabular-nums">{ancCount}</span> ครั้ง
+            </span>
+          )}
         </div>
 
         {/* Row 4: Latest vitals preview */}
         {hasVitals && (
           <div className="mt-3 flex flex-wrap gap-2">
             {latestVitals?.maternalHr != null && (
-              <VitalPill
-                label="MHR"
-                value={String(latestVitals.maternalHr)}
-                unit="bpm"
-              />
+              <VitalPill label="MHR" value={String(latestVitals.maternalHr)} unit="bpm" />
             )}
             {latestVitals?.fetalHr != null && (
-              <VitalPill
-                label="FHR"
-                value={latestVitals.fetalHr}
-                unit="bpm"
-              />
+              <VitalPill label="FHR" value={latestVitals.fetalHr} unit="bpm" />
             )}
             {latestVitals?.sbp != null && latestVitals?.dbp != null && (
-              <VitalPill
-                label="BP"
-                value={`${latestVitals.sbp}/${latestVitals.dbp}`}
-                unit="mmHg"
-              />
+              <VitalPill label="BP" value={`${latestVitals.sbp}/${latestVitals.dbp}`} unit="mmHg" />
             )}
             {latestCervixCm != null && (
-              <VitalPill
-                label="Cervix"
-                value={String(latestCervixCm)}
-                unit="cm"
-              />
+              <VitalPill label="Cervix" value={String(latestCervixCm)} unit="cm" />
             )}
           </div>
         )}
 
         {/* Row 5: Admit date + relative time */}
-        <div className="mt-3 text-sm text-slate-400">
-          Admit: {formatThaiDate(new Date(admitDate))}{' '}
-          <span className="text-slate-300">|</span>{' '}
+        <div className="mt-3 text-body text-ink-subtle">
+          Admit: {formatThaiDate(new Date(admitDate))} <span className="text-ink-subtle/60">|</span>{' '}
           {formatRelativeTimeThai(admitDate)}
         </div>
       </div>

@@ -1,13 +1,7 @@
 // RiskDistributionChart — donut chart showing patient risk level distribution
 'use client';
 
-import {
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Tooltip,
-} from 'recharts';
+import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from 'recharts';
 import type { DashboardSummary } from '@/types/api';
 import { RISK_LEVELS } from '@/config/risk-levels';
 import { RiskLevel } from '@/types/domain';
@@ -57,12 +51,10 @@ export function RiskDistributionChart({ summary }: RiskDistributionChartProps) {
 
   return (
     <div className="rounded-2xl bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04),0_4px_12px_rgba(0,0,0,0.03)]">
-      <h3 className="text-sm uppercase tracking-wider font-semibold text-slate-400">
-        การกระจายระดับความเสี่ยง
-      </h3>
+      <h3 className="text-body font-semibold text-ink-subtle">การกระจายระดับความเสี่ยง</h3>
 
       {totalActive === 0 ? (
-        <div className="flex h-48 items-center justify-center text-sm text-slate-400">
+        <div className="flex h-48 items-center justify-center text-body text-ink-subtle">
           ไม่มีผู้คลอด
         </div>
       ) : (
@@ -97,30 +89,26 @@ export function RiskDistributionChart({ summary }: RiskDistributionChartProps) {
 
             {/* Center text overlay */}
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span className="font-mono text-3xl font-bold text-slate-900">
-                {totalActive}
-              </span>
-              <span className="text-sm text-slate-400">ผู้คลอด</span>
+              <span className="tabular-nums text-3xl font-bold text-ink">{totalActive}</span>
+              <span className="text-body text-ink-subtle">ผู้คลอด</span>
             </div>
           </div>
 
           {/* Custom legend */}
           <div className="mt-4 flex flex-col gap-2">
             {segments.map((seg) => (
-              <div key={seg.name} className="flex items-center justify-between text-sm">
+              <div key={seg.name} className="flex items-center justify-between text-body">
                 <div className="flex items-center gap-2">
                   <span
                     className="inline-block h-2.5 w-2.5 rounded-full"
                     style={{ backgroundColor: seg.color }}
                     aria-hidden="true"
                   />
-                  <span className="text-slate-600">{seg.labelTh}</span>
+                  <span className="text-ink-muted">{seg.labelTh}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono font-semibold text-slate-800">
-                    {seg.value}
-                  </span>
-                  <span className="text-sm text-slate-400">
+                  <span className="tabular-nums font-semibold text-ink">{seg.value}</span>
+                  <span className="text-body text-ink-subtle">
                     {formatPercentage(seg.value, totalActive)}
                   </span>
                 </div>

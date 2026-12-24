@@ -26,9 +26,9 @@ const CARDS: CardConfig[] = [
     title: 'ผู้คลอดทั้งหมด',
     subtitle: 'กำลังคลอด',
     icon: Users,
-    iconBg: 'bg-slate-100',
-    iconColor: 'text-slate-500',
-    numberColor: 'text-slate-900',
+    iconBg: 'bg-surface-muted',
+    iconColor: 'text-ink-muted',
+    numberColor: 'text-ink',
     ringClass: '',
     getValue: (s) => s.totalActive,
   },
@@ -78,17 +78,17 @@ export function SummaryCards({ summary }: SummaryCardsProps) {
             className={`rounded-2xl bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04),0_4px_12px_rgba(0,0,0,0.03)] transition-shadow hover:shadow-[0_2px_8px_rgba(0,0,0,0.06),0_8px_24px_rgba(0,0,0,0.05)] ${card.ringClass}`}
           >
             <div className="flex items-center gap-3">
-              <div className={`flex h-10 w-10 items-center justify-center rounded-full ${card.iconBg}`}>
+              <div
+                className={`flex h-10 w-10 items-center justify-center rounded-full ${card.iconBg}`}
+              >
                 <Icon className={`h-5 w-5 ${card.iconColor}`} />
               </div>
-              <span className="text-sm font-medium uppercase tracking-wider text-slate-400">
-                {card.title}
-              </span>
+              <span className="text-body font-medium text-ink-subtle">{card.title}</span>
             </div>
-            <div className={`mt-4 font-mono text-4xl font-bold ${card.numberColor}`}>
+            <div className={`mt-4 tabular-nums text-4xl font-bold ${card.numberColor}`}>
               {card.getValue(summary)}
             </div>
-            <div className="mt-1 text-sm text-slate-400">{card.subtitle}</div>
+            <div className="mt-1 text-body text-ink-subtle">{card.subtitle}</div>
           </div>
         );
       })}

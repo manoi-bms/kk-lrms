@@ -94,6 +94,25 @@ Each says what is shipped today and what to decide.
       major, β-thalassemia / Hb E). "ไม่พบความผิดปกติ" appears only when
       pressure, fetal heart, Hb, urine protein and movement were all recorded.
 
+13. **Hospitals whose data stopped, and the bed drawer (added 2026-12-24).**
+    — Confirm each:
+    - "Nobody in labour" and a green map pin now need data less than 24 hours
+      old. Otherwise: "ไม่ทราบจำนวน", a grey pin, and on the hospital page
+      "ยังไม่ทราบว่ามีผู้คลอดหรือไม่". Kiosk pins turn grey too. A known risk
+      stays red or amber however old it is.
+    - A list of women older than 24 hours no longer says "ไม่มีสัญญาณเตือน". It
+      says how old it is, in amber.
+    - The field `lmp_from_us` was labelled "EDC จาก U/S". HOSxP uses it for a
+      last period worked out from a scan, so it now reads
+      "LMP ได้จากอัลตราซาวด์".
+    - HOSxP column names are gone from every field. Thai labels replace them,
+      e.g. ระยะแฝง / ระยะเร่ง, "สิ่งที่ขอให้ปลายทางทำ".
+    - A save or delete that HOSxP refuses now says so. Vital signs, partograph,
+      baby, complications and medicines used to fail without a word.
+    - The refer-out form cannot be saved until the earlier record has been
+      read, because saving blind would add a second one.
+    - The Labour ID field was removed from the baby form.
+
 ## Privacy / PDPA (data protection owner)
 
 7. **About page** previously claimed patient names are never shown. New text

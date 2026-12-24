@@ -19,7 +19,7 @@ function getStatusDotClass(status: ConnectionStatusEnum): string {
       return 'bg-danger';
     case ConnectionStatusEnum.UNKNOWN:
     default:
-      return 'bg-gray-400';
+      return 'bg-ink-subtle';
   }
 }
 
@@ -38,14 +38,10 @@ export function InactiveHospitalList({ hospitals }: InactiveHospitalListProps) {
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
-        className="flex w-full items-center justify-between rounded-lg px-1 py-2 text-sm font-medium text-slate-400 transition-colors hover:text-slate-600"
+        className="flex w-full items-center justify-between rounded-lg px-1 py-2 text-body font-medium text-ink-subtle transition-colors hover:text-ink"
       >
         <span>โรงพยาบาลอื่นๆ ({hospitals.length} แห่ง)</span>
-        {expanded ? (
-          <ChevronUp className="h-4 w-4" />
-        ) : (
-          <ChevronDown className="h-4 w-4" />
-        )}
+        {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
       </button>
 
       {expanded && (
@@ -55,7 +51,7 @@ export function InactiveHospitalList({ hospitals }: InactiveHospitalListProps) {
               key={h.hcode}
               type="button"
               onClick={() => router.push(`/hospitals/${h.hcode}`)}
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-400 transition-colors hover:bg-white hover:text-slate-600 cursor-pointer"
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-body text-ink-subtle transition-colors hover:bg-white hover:text-ink cursor-pointer"
             >
               <span className="truncate">
                 {h.name} ({h.level})
@@ -65,7 +61,7 @@ export function InactiveHospitalList({ hospitals }: InactiveHospitalListProps) {
                   className={`inline-block h-2 w-2 rounded-full ${getStatusDotClass(h.connectionStatus)}`}
                   aria-hidden="true"
                 />
-                <span className="text-sm">{getStatusLabel(h.connectionStatus)}</span>
+                <span className="text-body">{getStatusLabel(h.connectionStatus)}</span>
               </span>
             </button>
           ))}

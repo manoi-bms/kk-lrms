@@ -19,12 +19,28 @@ function legacyTable(conn: string, sync: string) {
   const isNever = sync === 'NEVER_SYNCED';
   const isOnline = conn === 'ONLINE';
   const isOffline = conn === 'OFFLINE';
-  return isBlocked ? 'BLOCKED' : isNever && !isOffline ? 'NO SYNC' : isOnline ? 'ONLINE' : isOffline ? 'OFFLINE' : 'UNKNOWN';
+  return isBlocked
+    ? 'BLOCKED'
+    : isNever && !isOffline
+      ? 'NO SYNC'
+      : isOnline
+        ? 'ONLINE'
+        : isOffline
+          ? 'OFFLINE'
+          : 'UNKNOWN';
 }
 function legacyTooltip(conn: string, sync: string) {
   const isBlocked = sync === 'BLOCKED';
   const isNever = sync === 'NEVER_SYNCED';
-  return isBlocked ? 'BLOCKED' : conn === 'ONLINE' && !isNever ? 'ONLINE' : conn === 'OFFLINE' ? 'OFFLINE' : isNever ? 'NO SYNC' : 'UNKNOWN';
+  return isBlocked
+    ? 'BLOCKED'
+    : conn === 'ONLINE' && !isNever
+      ? 'ONLINE'
+      : conn === 'OFFLINE'
+        ? 'OFFLINE'
+        : isNever
+          ? 'NO SYNC'
+          : 'UNKNOWN';
 }
 
 const CONNS = ['ONLINE', 'OFFLINE', 'UNKNOWN'];
@@ -84,10 +100,19 @@ describe('kiosk copy is frozen verbatim', () => {
   });
 
   it('tooltip label/detail match the legacy chains', () => {
-    expect(kioskLinkText('OFFLINE', 'NEVER_SYNCED')).toMatchObject({ label: 'OFFLINE', detail: 'ยังไม่เคยเชื่อม sync' });
+    expect(kioskLinkText('OFFLINE', 'NEVER_SYNCED')).toMatchObject({
+      label: 'OFFLINE',
+      detail: 'ยังไม่เคยเชื่อม sync',
+    });
     expect(kioskLinkText('ONLINE', 'OK')).toMatchObject({ label: 'ONLINE', detail: 'sync ปกติ' });
-    expect(kioskLinkText('OFFLINE', 'OK')).toMatchObject({ label: 'OFFLINE', detail: 'ติดต่อตู้ BMS ไม่ได้' });
-    expect(kioskLinkText('UNKNOWN', 'OK')).toMatchObject({ label: 'UNKNOWN', detail: 'ยังไม่ทราบสถานะ' });
+    expect(kioskLinkText('OFFLINE', 'OK')).toMatchObject({
+      label: 'OFFLINE',
+      detail: 'ติดต่อตู้ BMS ไม่ได้',
+    });
+    expect(kioskLinkText('UNKNOWN', 'OK')).toMatchObject({
+      label: 'UNKNOWN',
+      detail: 'ยังไม่ทราบสถานะ',
+    });
     expect(kioskLinkText('ONLINE', 'BLOCKED', 'x').detail).toBe('Sync ถูกระงับ — x');
   });
 
@@ -103,5 +128,6 @@ describe('kiosk copy is frozen verbatim', () => {
     // The light map colours its pins by risk, so its legend explains risk.
     expect(MAP_LEGEND.light.items.map((i) => i.tone)).toEqual(['danger', 'warn', 'ok', 'neutral']);
     expect(MAP_LEGEND.light.items[0].label).toBe('มีผู้คลอดเสี่ยงสูง');
+    expect(MAP_LEGEND.light.items[3].label).toBe('ไม่มีข้อมูลใน 24 ชม.');
   });
 });

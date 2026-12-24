@@ -31,7 +31,8 @@ const PRESETS: ScenarioPreset[] = [
   {
     id: 'normal',
     label: 'Normal shift',
-    description: 'Baseline flow — all 5 event types. ANC patients graduate to Labor via shared CID; partographs follow admissions.',
+    description:
+      'Baseline flow — all 5 event types. ANC patients graduate to Labor via shared CID; partographs follow admissions.',
     eventTypes: ['labor', 'anc', 'referral', 'referral_update', 'partograph'],
     ratePerHospitalPerMin: 0.5,
     durationMin: 15,
@@ -49,7 +50,8 @@ const PRESETS: ScenarioPreset[] = [
     label: 'PPH outbreak',
     description:
       'HIGH-risk labor + urgent referrals + partograph CRITICAL alerts to exercise glow/alert paths.',
-    scenario: 'PPH (postpartum hemorrhage) outbreak in several community hospitals; escalate urgencies.',
+    scenario:
+      'PPH (postpartum hemorrhage) outbreak in several community hospitals; escalate urgencies.',
     eventTypes: ['labor', 'referral', 'partograph'],
     ratePerHospitalPerMin: 1.2,
     durationMin: 10,
@@ -65,7 +67,8 @@ const PRESETS: ScenarioPreset[] = [
   {
     id: 'referral-flow',
     label: 'Referral flow',
-    description: 'Creates referrals + advances their status (ACCEPTED → IN_TRANSIT → ARRIVED). Good for the referrals page.',
+    description:
+      'Creates referrals + advances their status (ACCEPTED → IN_TRANSIT → ARRIVED). Good for the referrals page.',
     eventTypes: ['referral', 'referral_update'],
     ratePerHospitalPerMin: 0.8,
     durationMin: 10,
@@ -105,7 +108,9 @@ export function SimulationControl() {
   // keys. Distinct from clear-patient-data so each can be triggered alone.
   const [confirmResetOnboarding, setConfirmResetOnboarding] = useState<boolean>(false);
   const [resettingOnboarding, setResettingOnboarding] = useState<boolean>(false);
-  const [resetOnboardingResult, setResetOnboardingResult] = useState<Record<string, number> | null>(null);
+  const [resetOnboardingResult, setResetOnboardingResult] = useState<Record<string, number> | null>(
+    null,
+  );
 
   // Form state
   const [presetId, setPresetId] = useState<string>('normal');
@@ -177,7 +182,8 @@ export function SimulationControl() {
         setClearResult(res.cleared);
       }
       const config: SimulationConfig = {
-        hospitals: selectedHospitals.size === KK_HOSPITALS.length ? [] : Array.from(selectedHospitals),
+        hospitals:
+          selectedHospitals.size === KK_HOSPITALS.length ? [] : Array.from(selectedHospitals),
         eventTypes: Array.from(eventTypes),
         ratePerHospitalPerMin: rate,
         durationMin,
@@ -220,9 +226,11 @@ export function SimulationControl() {
     setResettingOnboarding(true);
     try {
       const res = await fetch('/api/dev/simulate/reset-onboarding', { method: 'POST' });
-      const body = (await res.json().catch(() => null)) as
-        | { ok?: boolean; cleared?: Record<string, number>; error?: string }
-        | null;
+      const body = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        cleared?: Record<string, number>;
+        error?: string;
+      } | null;
       if (!res.ok || !body?.ok) {
         throw new Error(body?.error ?? `reset-onboarding failed (${res.status})`);
       }
@@ -257,12 +265,8 @@ export function SimulationControl() {
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent
-          className="!max-w-[960px] w-[95vw] max-h-[92vh] gap-0 overflow-hidden bg-surface-page p-0 sm:max-w-[960px]"
-        >
-          <DialogHeader
-            className="flex flex-row items-center justify-between gap-4 border-b border-warn/40 bg-warn-tint px-5 py-3"
-          >
+        <DialogContent className="!max-w-[960px] w-[95vw] max-h-[92vh] gap-0 overflow-hidden bg-surface-page p-0 sm:max-w-[960px]">
+          <DialogHeader className="flex flex-row items-center justify-between gap-4 border-b border-warn/40 bg-warn-tint px-5 py-3">
             <div>
               <DialogTitle className="flex items-center gap-2 text-body-lg font-semibold text-warn-text">
                 <FlaskConical className="h-4 w-4" /> Dev simulation
@@ -283,9 +287,7 @@ export function SimulationControl() {
             <div className="overflow-auto px-5 py-4" style={{ maxHeight: '78vh' }}>
               {/* Preset */}
               <section>
-                <h3 className="text-label text-ink-muted">
-                  01 · Scenario preset
-                </h3>
+                <h3 className="text-label text-ink-muted">01 · Scenario preset</h3>
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   {PRESETS.map((p) => (
                     <button
@@ -299,9 +301,7 @@ export function SimulationControl() {
                       )}
                     >
                       <div className="text-body font-semibold text-ink">{p.label}</div>
-                      <div className="mt-0.5 text-caption text-ink-muted">
-                        {p.description}
-                      </div>
+                      <div className="mt-0.5 text-caption text-ink-muted">{p.description}</div>
                     </button>
                   ))}
                 </div>
@@ -309,9 +309,7 @@ export function SimulationControl() {
 
               {/* Event types */}
               <section className="mt-5">
-                <h3 className="text-label text-ink-muted">
-                  02 · Event types
-                </h3>
+                <h3 className="text-label text-ink-muted">02 · Event types</h3>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {ALL_EVENT_TYPES.map((et) => (
                     <label
@@ -338,9 +336,7 @@ export function SimulationControl() {
               {/* Rate + duration */}
               <section className="mt-5 grid grid-cols-2 gap-4">
                 <div>
-                  <h3 className="text-label text-ink-muted">
-                    03 · Rate · events/min/hospital
-                  </h3>
+                  <h3 className="text-label text-ink-muted">03 · Rate · events/min/hospital</h3>
                   <div className="mt-2 flex items-center gap-3">
                     <input
                       type="range"
@@ -351,13 +347,11 @@ export function SimulationControl() {
                       onChange={(e) => setRate(parseFloat(e.target.value))}
                       className="flex-1 accent-warn"
                     />
-                    <span className="font-mono text-sm tabular-nums">{rate.toFixed(1)}</span>
+                    <span className="font-mono text-body tabular-nums">{rate.toFixed(1)}</span>
                   </div>
                 </div>
                 <div>
-                  <h3 className="text-label text-ink-muted">
-                    04 · Duration · minutes
-                  </h3>
+                  <h3 className="text-label text-ink-muted">04 · Duration · minutes</h3>
                   <div className="mt-2 flex items-center gap-3">
                     <input
                       type="range"
@@ -368,7 +362,7 @@ export function SimulationControl() {
                       onChange={(e) => setDurationMin(parseInt(e.target.value, 10))}
                       className="flex-1 accent-warn"
                     />
-                    <span className="font-mono text-sm tabular-nums">{durationMin}m</span>
+                    <span className="font-mono text-body tabular-nums">{durationMin}m</span>
                   </div>
                 </div>
               </section>
@@ -391,9 +385,7 @@ export function SimulationControl() {
 
               {/* Model */}
               <section className="mt-5">
-                <h3 className="text-label text-ink-muted">
-                  06 · LLM model
-                </h3>
+                <h3 className="text-label text-ink-muted">06 · LLM model</h3>
                 <select
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
@@ -420,7 +412,9 @@ export function SimulationControl() {
                   </h3>
                   <div className="flex gap-2">
                     <button
-                      onClick={() => setSelectedHospitals(new Set(KK_HOSPITALS.map((h) => h.hcode)))}
+                      onClick={() =>
+                        setSelectedHospitals(new Set(KK_HOSPITALS.map((h) => h.hcode)))
+                      }
                       className="font-mono text-caption text-brand hover:underline"
                     >
                       ALL
@@ -461,9 +455,7 @@ export function SimulationControl() {
 
               {/* Data management — destructive zone */}
               <section className="mt-5 rounded-sm border border-danger/40 bg-danger-tint/60 p-3">
-                <h3 className="text-label text-danger-text">
-                  08 · Data management
-                </h3>
+                <h3 className="text-label text-danger-text">08 · Data management</h3>
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
                   <label
                     className={cn(
@@ -508,7 +500,8 @@ export function SimulationControl() {
                         ยืนยันการลบข้อมูลผู้ป่วย/journey/labor? (โรงพยาบาลที่ลงทะเบียนและ API key จะไม่ถูกลบ)
                       </span>
                       <span className="font-mono text-caption text-ink-muted">
-                        Patient/journey/labor data only — registered hospitals and API keys preserved.
+                        Patient/journey/labor data only — registered hospitals and API keys
+                        preserved.
                       </span>
                       <div className="mt-1 flex items-center gap-2">
                         <button
@@ -549,8 +542,8 @@ export function SimulationControl() {
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-danger/40 pt-3">
                   <div className="text-caption leading-snug text-ink-muted">
                     <strong className="text-danger-text">Reset onboarding</strong> · NUCLEAR &mdash;
-                    ลบโรงพยาบาลที่ลงทะเบียน + BMS config + webhook keys + ข้อมูลผู้ป่วย/journey
-                    ที่ link กับ รพ. ทั้งหมด (FK constraints)
+                    ลบโรงพยาบาลที่ลงทะเบียน + BMS config + webhook keys + ข้อมูลผู้ป่วย/journey ที่ link กับ
+                    รพ. ทั้งหมด (FK constraints)
                   </div>
                   {!confirmResetOnboarding ? (
                     <button
@@ -573,8 +566,8 @@ export function SimulationControl() {
                   ) : (
                     <div className="flex flex-col gap-1">
                       <span className="font-mono text-caption font-semibold text-danger-text">
-                        ยืนยัน Reset onboarding? ทุกอย่างที่ link กับ รพ. จะถูกลบหมด —
-                        registry, BMS config, webhook keys, patient/journey/partograph caches
+                        ยืนยัน Reset onboarding? ทุกอย่างที่ link กับ รพ. จะถูกลบหมด — registry, BMS config,
+                        webhook keys, patient/journey/partograph caches
                       </span>
                       <span className="font-mono text-caption text-ink-muted">
                         Hard-delete; irreversible. Re-add hospitals via /admin → โรงพยาบาล tab.
@@ -644,8 +637,12 @@ export function SimulationControl() {
                     >
                       <Play className="h-3.5 w-3.5" />
                       {submitting
-                        ? startFresh ? 'Clearing + starting…' : 'Starting…'
-                        : startFresh ? 'Clear + start simulation' : 'Start simulation'}
+                        ? startFresh
+                          ? 'Clearing + starting…'
+                          : 'Starting…'
+                        : startFresh
+                          ? 'Clear + start simulation'
+                          : 'Start simulation'}
                     </button>
                   )}
                 </div>
@@ -683,7 +680,10 @@ export function SimulationControl() {
                   <div className="flex-1 overflow-auto">
                     {status.hospitals
                       .slice()
-                      .sort((a, b) => b.eventsSucceeded + b.eventsFailed - (a.eventsSucceeded + a.eventsFailed))
+                      .sort(
+                        (a, b) =>
+                          b.eventsSucceeded + b.eventsFailed - (a.eventsSucceeded + a.eventsFailed),
+                      )
                       .map((h) => (
                         <div
                           key={h.hcode}
@@ -701,7 +701,10 @@ export function SimulationControl() {
                             </div>
                           )}
                           {h.lastError && (
-                            <div className="truncate font-mono text-caption text-danger-text" title={h.lastError}>
+                            <div
+                              className="truncate font-mono text-caption text-danger-text"
+                              title={h.lastError}
+                            >
                               {h.lastError}
                             </div>
                           )}
@@ -709,22 +712,23 @@ export function SimulationControl() {
                       ))}
                   </div>
                   <div className="flex-shrink-0 border-t border-border p-3">
-                    <div className="text-label text-ink-muted">
-                      Recent events
-                    </div>
+                    <div className="text-label text-ink-muted">Recent events</div>
                     <div className="mt-2 max-h-40 overflow-auto font-mono text-caption">
-                      {status.recentEvents.slice().reverse().map((e, i) => (
-                        <div
-                          key={i}
-                          className={cn(
-                            'truncate py-0.5',
-                            e.ok ? 'text-ink-muted' : 'text-danger-text',
-                          )}
-                          title={e.error || e.summary}
-                        >
-                          {new Date(e.at).toLocaleTimeString('th-TH')} · {e.hcode} · {e.summary}
-                        </div>
-                      ))}
+                      {status.recentEvents
+                        .slice()
+                        .reverse()
+                        .map((e, i) => (
+                          <div
+                            key={i}
+                            className={cn(
+                              'truncate py-0.5',
+                              e.ok ? 'text-ink-muted' : 'text-danger-text',
+                            )}
+                            title={e.error || e.summary}
+                          >
+                            {new Date(e.at).toLocaleTimeString('th-TH')} · {e.hcode} · {e.summary}
+                          </div>
+                        ))}
                     </div>
                   </div>
                 </div>

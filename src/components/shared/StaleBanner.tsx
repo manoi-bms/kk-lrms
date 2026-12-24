@@ -15,7 +15,7 @@ export function StaleBanner({ allOffline, offlineHospitals = [] }: StaleBannerPr
     return (
       <div
         role="alert"
-        className="fixed top-0 left-0 right-0 z-50 bg-danger px-4 py-2 text-center text-sm text-white"
+        className="fixed top-0 left-0 right-0 z-50 bg-danger px-4 py-2 text-center text-body text-white"
       >
         ระบบไม่สามารถเชื่อมต่อ HOSxP ได้ — ข้อมูลที่แสดงอาจไม่เป็นปัจจุบัน
         <span className="ml-2">{REMEDY}</span>
@@ -26,7 +26,7 @@ export function StaleBanner({ allOffline, offlineHospitals = [] }: StaleBannerPr
   return (
     <div
       role="alert"
-      className="fixed top-0 left-0 right-0 z-50 border-b border-warn bg-warn-tint px-4 py-2 text-center text-sm text-warn-text"
+      className="fixed top-0 left-0 right-0 z-50 border-b border-warn bg-warn-tint px-4 py-2 text-center text-body text-warn-text"
     >
       โรงพยาบาลออฟไลน์: {offlineHospitals.join(', ')}
       <span className="ml-2">{REMEDY}</span>

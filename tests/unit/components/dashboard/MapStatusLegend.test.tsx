@@ -8,7 +8,7 @@ describe('MapStatusLegend', () => {
     const legend = screen.getByLabelText('คำอธิบายสีบนแผนที่');
     expect(legend).toHaveTextContent('มีผู้คลอดเสี่ยงสูง');
     expect(legend).toHaveTextContent('ครรภ์ HR3');
-    expect(legend).toHaveTextContent('ยังไม่มีข้อมูล');
+    expect(legend).toHaveTextContent('ไม่มีข้อมูลใน 24 ชม.');
     expect(legend).toHaveTextContent('ตัวเลขคือผู้คลอดในห้องคลอด');
     expect(legend).not.toHaveTextContent('ONLINE');
   });

@@ -114,6 +114,15 @@ describe('HospitalsPage — KPI strip', () => {
 });
 
 describe('HospitalsPage — roster rows', () => {
+  it('tells an empty labour ward from one whose data stopped arriving', async () => {
+    const [old, fresh] = makeHospitals();
+    renderPage([old, { ...fresh, counts: { low: 0, medium: 0, high: 0, total: 0 } }]);
+    const cells = (id: string) => within(screen.getByTestId(id)).getAllByRole('cell');
+    await screen.findByTestId('hospital-row-10670');
+    expect(cells('hospital-row-10670')[2]).toHaveTextContent('ไม่ทราบ');
+    expect(cells('hospital-row-10995')[2]).toHaveTextContent(/^0$/);
+  });
+
   it('classifies each row by sync freshness and shows relative sync age', async () => {
     renderPage();
 
@@ -165,14 +174,23 @@ describe('HospitalsPage — roster rows', () => {
   });
 });
 
-
 describe('HospitalsPage — list-page pattern (sub-project 4)', () => {
   it('is a Thai page: one h1, page-data freshness, no English mono labels', async () => {
     renderPage();
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
       'โรงพยาบาล 3 แห่ง ข้อมูลสด 1 แห่ง อีก 2 แห่งยังไม่มีข้อมูลสด',
     );
-    for (const en of ['PROVINCIAL REGISTRY', 'ROSTER', 'DATA SYNC', 'ANC REGISTRY', 'LABOR WARD', 'PARTOGRAPH QUALITY', 'Hospital roster', 'Network map', 'NODES']) {
+    for (const en of [
+      'PROVINCIAL REGISTRY',
+      'ROSTER',
+      'DATA SYNC',
+      'ANC REGISTRY',
+      'LABOR WARD',
+      'PARTOGRAPH QUALITY',
+      'Hospital roster',
+      'Network map',
+      'NODES',
+    ]) {
       expect(screen.queryByText(new RegExp(en))).toBeNull();
     }
   });
@@ -186,7 +204,12 @@ describe('HospitalsPage — list-page pattern (sub-project 4)', () => {
     // One table: the levels are heading rows in it, so the columns line up
     // from level to level and the column names are not repeated.
     const table = within(roster).getByRole('table');
-    expect(within(table).getByRole('heading', { level: 3, name: new RegExp(HOSPITAL_LEVELS[HospitalLevel.M2].nameTh) })).toBeInTheDocument();
+    expect(
+      within(table).getByRole('heading', {
+        level: 3,
+        name: new RegExp(HOSPITAL_LEVELS[HospitalLevel.M2].nameTh),
+      }),
+    ).toBeInTheDocument();
     expect(within(table).getAllByRole('columnheader', { name: 'ซิงค์ล่าสุด' })).toHaveLength(1);
     expect(within(roster).getByText(/แสดง 3 จาก 3 แห่ง/)).toBeInTheDocument();
   });

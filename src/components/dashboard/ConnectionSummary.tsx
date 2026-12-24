@@ -29,39 +29,32 @@ const STATUS_ROWS: StatusRow[] = [
   {
     key: ConnectionStatusEnum.UNKNOWN,
     label: CONNECTION_LABEL_TH[ConnectionStatusEnum.UNKNOWN],
-    dotClass: 'bg-gray-400',
+    dotClass: 'bg-ink-subtle',
   },
 ];
 
-function countByStatus(
-  hospitals: DashboardHospital[],
-  status: ConnectionStatusEnum,
-): number {
+function countByStatus(hospitals: DashboardHospital[], status: ConnectionStatusEnum): number {
   return hospitals.filter((h) => h.connectionStatus === status).length;
 }
 
 export function ConnectionSummary({ hospitals }: ConnectionSummaryProps) {
   return (
     <div className="rounded-2xl bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.04),0_4px_12px_rgba(0,0,0,0.03)]">
-      <h3 className="text-sm uppercase tracking-wider font-semibold text-slate-400">
-        สถานะการเชื่อมต่อ
-      </h3>
+      <h3 className="text-body font-semibold text-ink-subtle">สถานะการเชื่อมต่อ</h3>
 
       <div className="mt-4 flex flex-col gap-3">
         {STATUS_ROWS.map((row) => {
           const count = countByStatus(hospitals, row.key);
           return (
-            <div key={row.key} className="flex items-center justify-between text-sm">
+            <div key={row.key} className="flex items-center justify-between text-body">
               <div className="flex items-center gap-2">
                 <span
                   className={`inline-block h-2.5 w-2.5 rounded-full ${row.dotClass}`}
                   aria-hidden="true"
                 />
-                <span className="text-slate-600">{row.label}</span>
+                <span className="text-ink-muted">{row.label}</span>
               </div>
-              <span className="font-mono font-semibold text-slate-800">
-                {count}
-              </span>
+              <span className="tabular-nums font-semibold text-ink">{count}</span>
             </div>
           );
         })}

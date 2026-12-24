@@ -5,26 +5,35 @@ import path from 'node:path';
 import rule from '../../../eslint-rules/no-adhoc-design-values.mjs';
 
 const tester = new RuleTester({
-  languageOptions: { ecmaVersion: 2022, sourceType: 'module', parserOptions: { ecmaFeatures: { jsx: true } } },
+  languageOptions: {
+    ecmaVersion: 2022,
+    sourceType: 'module',
+    parserOptions: { ecmaFeatures: { jsx: true } },
+  },
 });
 
 describe('no-adhoc-design-values', () => {
   // RuleTester registers its own describe/it blocks, so it must run at
   // describe level — calling it inside it() fails under Vitest.
   tester.run('no-adhoc-design-values', rule, {
-      valid: [
-        { code: '<div className="text-caption bg-danger-tint text-slate-500" />' },
-        { code: 'cn("text-label", ok && "bg-ok")' },
-        { code: '<div style={{ color: COLOR.riskHigh }} />' },
-        { code: 'const id = "#section";' }, // not in className/style
-      ],
-      invalid: [
-        { code: '<div className="text-[11px]" />', errors: [{ messageId: 'size' }] },
-        { code: '<div className="hover:bg-red-50" />', errors: [{ messageId: 'palette' }] },
-        { code: 'cn("p-2", "text-emerald-700")', errors: [{ messageId: 'palette' }] },
-        { code: '<div className={`x ${a} bg-[#ff0000]`} />', errors: [{ messageId: 'hex' }] },
-        { code: '<div style={{ color: "#22c55e" }} />', errors: [{ messageId: 'hex' }] },
-      ],
+    valid: [
+      { code: '<div className="text-caption bg-danger-tint text-ink-muted" />' },
+      { code: 'cn("text-label", ok && "bg-ok")' },
+      { code: '<div style={{ color: COLOR.riskHigh }} />' },
+      { code: 'const id = "#section";' }, // not in className/style
+    ],
+    invalid: [
+      { code: '<div className="text-[11px]" />', errors: [{ messageId: 'size' }] },
+      { code: '<div className="hover:bg-red-50" />', errors: [{ messageId: 'palette' }] },
+      { code: 'cn("p-2", "text-emerald-700")', errors: [{ messageId: 'palette' }] },
+      // Greys and the blues have tokens now: ink, surface, border and brand.
+      { code: '<div className="text-slate-500" />', errors: [{ messageId: 'palette' }] },
+      { code: '<div className="focus:ring-cyan-500/20" />', errors: [{ messageId: 'palette' }] },
+      { code: '<div className="bg-gray-50" />', errors: [{ messageId: 'palette' }] },
+      { code: 'cn("border-violet-200")', errors: [{ messageId: 'palette' }] },
+      { code: '<div className={`x ${a} bg-[#ff0000]`} />', errors: [{ messageId: 'hex' }] },
+      { code: '<div style={{ color: "#22c55e" }} />', errors: [{ messageId: 'hex' }] },
+    ],
   });
 
   it('allowlist entries all carry a reason and never exceed maxEntries', () => {

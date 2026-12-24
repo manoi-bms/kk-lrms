@@ -1,6 +1,7 @@
 // The sentence at the top of each list page: how things stand, then who needs
 // attention. Every number is a server aggregate passed in by the page; null
 // means "not known yet" and is never spoken as a zero.
+import { SYNC_HEALTH } from '@/config/hospital-network';
 import { REFERRAL_SLA } from '@/config/referral-sla';
 
 export type AttentionTone = 'urgent' | 'warn' | 'calm';
@@ -109,12 +110,28 @@ export function consoleHeadline(
   name: string,
   inLabor: number | null,
   alarms: number,
+  /** hasRecentData(): without it an empty list proves nothing. */
+  recent: boolean,
 ): PageHeadline {
   if (inLabor === null) return { title: name };
+  if (inLabor === 0 && !recent) {
+    return {
+      title: name,
+      attention: `ไม่ได้รับข้อมูลเกิน ${SYNC_HEALTH.criticalAfterHours} ชม. ยังไม่ทราบว่ามีผู้คลอดหรือไม่`,
+      attentionTone: 'warn',
+    };
+  }
   if (inLabor === 0) {
     return { title: name, attention: 'ไม่มีผู้คลอดในขณะนี้', attentionTone: 'calm' };
   }
   const inWard = `ผู้คลอด ${n(inLabor)} ราย`;
+  if (alarms === 0 && !recent) {
+    return {
+      title: name,
+      attention: `${inWard} ตามข้อมูลที่เก่ากว่า ${SYNC_HEALTH.criticalAfterHours} ชม.`,
+      attentionTone: 'warn',
+    };
+  }
   return alarms > 0
     ? { title: name, attention: `${inWard} มีสัญญาณเตือน ${n(alarms)} ราย`, attentionTone: 'urgent' }
     : { title: name, attention: `${inWard} ไม่มีสัญญาณเตือน`, attentionTone: 'calm' };

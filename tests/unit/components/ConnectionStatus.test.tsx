@@ -6,9 +6,7 @@ import { ConnectionStatus as ConnectionStatusEnum } from '@/types/domain';
 
 describe('ConnectionStatus', () => {
   it('renders green dot + "ออนไลน์" for ONLINE status', () => {
-    const { container } = render(
-      <ConnectionStatus status={ConnectionStatusEnum.ONLINE} />,
-    );
+    const { container } = render(<ConnectionStatus status={ConnectionStatusEnum.ONLINE} />);
     expect(screen.getByText('ออนไลน์')).toBeTruthy();
     // Green dot should have bg-ok class
     const dot = container.querySelector('[aria-hidden="true"]') as HTMLElement;
@@ -19,9 +17,7 @@ describe('ConnectionStatus', () => {
   });
 
   it('renders red dot + "ออฟไลน์" for OFFLINE status', () => {
-    const { container } = render(
-      <ConnectionStatus status={ConnectionStatusEnum.OFFLINE} />,
-    );
+    const { container } = render(<ConnectionStatus status={ConnectionStatusEnum.OFFLINE} />);
     expect(screen.getByText('ออฟไลน์')).toBeTruthy();
     const dot = container.querySelector('[aria-hidden="true"]') as HTMLElement;
     expect(dot.className).toContain('bg-danger');
@@ -30,24 +26,17 @@ describe('ConnectionStatus', () => {
   });
 
   it('renders gray dot + "ไม่ทราบ" for UNKNOWN status', () => {
-    const { container } = render(
-      <ConnectionStatus status={ConnectionStatusEnum.UNKNOWN} />,
-    );
+    const { container } = render(<ConnectionStatus status={ConnectionStatusEnum.UNKNOWN} />);
     expect(screen.getByText('ไม่ทราบ')).toBeTruthy();
     const dot = container.querySelector('[aria-hidden="true"]') as HTMLElement;
-    expect(dot.className).toContain('bg-gray-400');
+    expect(dot.className).toContain('bg-ink-subtle');
     const label = screen.getByText('ไม่ทราบ');
     expect(label.style.color).toBe('rgb(90, 111, 131)'); // COLOR.inkSubtle
   });
 
   it('shows last sync timestamp when provided', () => {
     const testDate = new Date('2026-03-09T10:30:00');
-    render(
-      <ConnectionStatus
-        status={ConnectionStatusEnum.ONLINE}
-        lastSyncAt={testDate}
-      />,
-    );
+    render(<ConnectionStatus status={ConnectionStatusEnum.ONLINE} lastSyncAt={testDate} />);
     // Should show the formatted Thai date and time
     // formatThaiDate returns "9 มี.ค. 2569" (Buddhist Era)
     expect(screen.getByText(/มี\.ค\./)).toBeTruthy();
@@ -55,10 +44,7 @@ describe('ConnectionStatus', () => {
 
   it('shows no timestamp when lastSyncAt is null', () => {
     const { container } = render(
-      <ConnectionStatus
-        status={ConnectionStatusEnum.ONLINE}
-        lastSyncAt={null}
-      />,
+      <ConnectionStatus status={ConnectionStatusEnum.ONLINE} lastSyncAt={null} />,
     );
     // Should only have the dot and the label, no timestamp span
     const spans = container.querySelectorAll('span');

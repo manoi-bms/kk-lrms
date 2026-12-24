@@ -37,7 +37,6 @@ function LoginForm() {
   const marketplaceToken =
     searchParams.get('marketplace_token') ?? searchParams.get('marketplace-token');
 
-
   // Auto-login when bms-session-id is in the URL
   useEffect(() => {
     if (bmsSessionId && !autoLoginAttempted.current) {
@@ -99,8 +98,7 @@ function LoginForm() {
           // staff reviewing a screenshot can still see why login failed.
           const minVersion = preflight.minVersion ?? MIN_BMS_API_VERSION;
           const detail =
-            preflight.message ??
-            `กรุณาอัปเดต HOSxP เป็นเวอร์ชัน ${minVersion} ขึ้นไปก่อนเข้าใช้งาน`;
+            preflight.message ?? `กรุณาอัปเดต HOSxP เป็นเวอร์ชัน ${minVersion} ขึ้นไปก่อนเข้าใช้งาน`;
           setVersionRejection({
             hospitalCode: preflight.hospitalCode ?? '',
             hospitalName: preflight.hospitalName ?? '',
@@ -181,7 +179,10 @@ function LoginForm() {
           </header>
 
           {autoLoggingIn && (
-            <p role="status" className="flex items-center gap-2 rounded-xl bg-brand-soft px-4 py-3 text-body text-brand">
+            <p
+              role="status"
+              className="flex items-center gap-2 rounded-xl bg-brand-soft px-4 py-3 text-body text-brand"
+            >
               <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
               กำลังเข้าสู่ระบบจาก HOSxP…
             </p>
@@ -201,7 +202,7 @@ function LoginForm() {
                 disabled={loading}
                 autoFocus
                 aria-describedby="sessionId-help"
-                className="h-12 rounded-xl border-border bg-surface-card font-mono focus-visible:border-brand focus-visible:ring-brand"
+                className="h-12 rounded-xl border-border bg-surface-card focus-visible:border-brand focus-visible:ring-brand"
               />
               <p id="sessionId-help" className="text-caption text-ink-muted">
                 เปิด KK-LRMS จากเมนูใน HOSxP ระบบจะกรอกให้อัตโนมัติ
@@ -211,14 +212,19 @@ function LoginForm() {
             {accessDenied && <AccessDeniedNotice info={accessDenied} />}
 
             {!accessDenied && (error || mappedProviderError) && (
-              <div role="alert" className="rounded-xl border border-danger/40 bg-danger-tint p-3 text-body text-danger-text">
+              <div
+                role="alert"
+                className="rounded-xl border border-danger/40 bg-danger-tint p-3 text-body text-danger-text"
+              >
                 {error ? (
                   error
                 ) : mappedProviderError ? (
                   <>
                     <div>{mappedProviderError.message}</div>
                     {mappedProviderError.detail && (
-                      <div className="mt-1 break-words text-caption">{mappedProviderError.detail}</div>
+                      <div className="mt-1 break-words text-caption">
+                        {mappedProviderError.detail}
+                      </div>
                     )}
                   </>
                 ) : null}
@@ -260,7 +266,7 @@ function LoginForm() {
             >
               เข้าสู่ระบบด้วย ProviderID
             </Button>
-            <p className="text-center text-caption text-ink-muted">สิทธิ์อ่านอย่างเดียว — ดูข้อมูลได้ แก้ไขไม่ได้</p>
+            <p className="text-center text-caption text-ink-muted">ดูข้อมูลได้อย่างเดียว แก้ไขไม่ได้</p>
           </div>
 
           <p className="flex items-start gap-2 text-caption text-ink-muted">
@@ -268,10 +274,13 @@ function LoginForm() {
             ชื่อและเลขบัตรประชาชนผู้ป่วยถูกเข้ารหัสและแสดงแบบปิดบังบางส่วน ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล
           </p>
           <p className="text-caption text-ink-muted">
-            <Link href="/about" className="font-medium text-brand underline-offset-4 hover:underline">
+            <Link
+              href="/about"
+              className="font-medium text-brand underline-offset-4 hover:underline"
+            >
               เกี่ยวกับระบบ KK-LRMS
             </Link>{' '}
-            · สำนักงานสาธารณสุขจังหวัดขอนแก่น
+            สำนักงานสาธารณสุขจังหวัดขอนแก่น
           </p>
         </div>
       </div>

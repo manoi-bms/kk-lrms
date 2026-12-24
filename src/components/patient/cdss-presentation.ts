@@ -7,7 +7,7 @@ export const SEVERITY_DOT: Record<CdssSeverity, string> = {
   CRITICAL: 'bg-red-500',
   ALERT: 'bg-orange-500',
   WARN: 'bg-amber-400',
-  INFO: 'bg-slate-400',
+  INFO: 'bg-ink-subtle',
 };
 
 export const SEVERITY_LABEL_TH: Record<CdssSeverity, string> = {

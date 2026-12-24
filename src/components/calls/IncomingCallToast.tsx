@@ -3,6 +3,8 @@
 // Global incoming-call ring card: fixed bottom-right, survives page
 // navigation because CallProvider mounts it at the layout level.
 import { Phone, PhoneOff, Users, Video } from 'lucide-react';
+import { ABOVE_PHONE_TABS } from '@/components/layout/floating';
+import { cn } from '@/lib/utils';
 
 interface IncomingCallToastProps {
   callerName: string;
@@ -27,7 +29,10 @@ export function IncomingCallToast({
     <div
       role="dialog"
       aria-label="สายเรียกเข้า"
-      className="fixed right-6 bottom-6 z-[100] w-80 rounded-lg border border-slate-200 bg-white p-4 shadow-2xl"
+      className={cn(
+        'fixed inset-x-4 z-[100] rounded-2xl border border-border bg-surface-card p-4 shadow-2xl sm:left-auto sm:w-80 lg:right-6',
+        ABOVE_PHONE_TABS,
+      )}
     >
       <div className="flex items-center gap-2 text-caption font-semibold text-ok-text">
         <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ok-tint">
@@ -35,14 +40,14 @@ export function IncomingCallToast({
         </span>
         สายเรียกเข้า (วิดีโอ)
         {isGroup && (
-          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-caption font-semibold text-sky-700">
-            <Users className="h-3 w-3" /> สายกลุ่ม · {groupSize} คน
+          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-caption font-semibold text-brand">
+            <Users className="h-3 w-3" /> สายกลุ่ม {groupSize} คน
           </span>
         )}
       </div>
       <div className="mt-2">
-        <div className="text-body font-bold text-slate-900">{callerName}</div>
-        <div className="text-caption text-slate-500">{callerHospitalName}</div>
+        <div className="text-body font-bold text-ink">{callerName}</div>
+        <div className="text-caption text-ink-muted">{callerHospitalName}</div>
       </div>
       <div className="mt-3 flex gap-2">
         <button

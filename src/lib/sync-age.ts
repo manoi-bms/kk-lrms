@@ -1,7 +1,12 @@
 // Human-readable data freshness. Classification is delegated to
 // classifySyncHealth (the same 60-min / 24-h policy /api/health uses), so the
 // badge, the status strip and the health endpoint can never disagree.
-import { classifySyncHealth, SYNC_FRESHNESS_POLL, type SyncHealthClass } from '@/config/hospital-network';
+import {
+  classifySyncHealth,
+  SYNC_FRESHNESS_POLL,
+  SYNC_HEALTH,
+  type SyncHealthClass,
+} from '@/config/hospital-network';
 import type { StatusTone } from '@/config/status-tone';
 
 export type FreshnessTone = Extract<StatusTone, 'ok' | 'warn' | 'danger'>;
@@ -34,7 +39,11 @@ export function bangkokClock(d: Date): string {
 }
 
 function bangkokDate(d: Date): string {
-  return d.toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short' });
+  return d.toLocaleDateString('th-TH', {
+    timeZone: 'Asia/Bangkok',
+    day: 'numeric',
+    month: 'short',
+  });
 }
 
 export function describeSyncAge(
@@ -48,7 +57,8 @@ export function describeSyncAge(
   }
   const synced = new Date(t);
   const mins = Math.floor((now.getTime() - t) / 60_000);
-  const clock = mins >= DAY_MIN ? `${bangkokDate(synced)} ${bangkokClock(synced)}` : bangkokClock(synced);
+  const clock =
+    mins >= DAY_MIN ? `${bangkokDate(synced)} ${bangkokClock(synced)}` : bangkokClock(synced);
 
   if (mins < 0) {
     return { health: 'stale', tone: 'warn', clock, relative: 'เวลาซิงค์ล่วงหน้า — ตรวจสอบนาฬิกาเครื่อง' };
@@ -60,6 +70,25 @@ export function describeSyncAge(
   else if (mins < DAY_MIN) relative = `${Math.floor(mins / 60)} ชั่วโมงที่แล้ว`;
   else relative = `${Math.floor(mins / DAY_MIN)} วันที่แล้ว`;
   return { health, tone: HEALTH_TONE[health], clock, relative };
+}
+
+/** Is the data young enough to say that something is NOT there ("no women in
+ *  labour", "nobody at risk")? Older data can still show what was there. */
+export function hasRecentData(
+  lastSyncAt: string | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  const health = classifySyncHealth('OK', lastSyncAt, now);
+  return health === 'ok' || health === 'stale';
+}
+
+/** A server count, or null when it is zero only because no data came in. */
+export function knownCount(
+  count: number,
+  lastSyncAt: string | null | undefined,
+  now: Date = new Date(),
+): number | null {
+  return count > 0 || hasRecentData(lastSyncAt, now) ? count : null;
 }
 
 /** Is a client-side freshness snapshot still trustworthy? `receivedAt` is the

@@ -1,8 +1,7 @@
 // src/components/about/about-blocks.tsx
 // Presentation blocks of the public /about page (moved out of page.tsx and
 // put on the direction-C tokens). Static documentation facts — never KPIs.
-import type { ReactNode } from 'react';
-import { FileJson } from 'lucide-react';
+import { FileJson, type LucideIcon } from 'lucide-react';
 import { RiskChip } from '@/components/shared/RiskChip';
 import { RiskLevel } from '@/types/domain';
 import { cn } from '@/lib/utils';
@@ -17,9 +16,9 @@ export function FactTile({
   testId?: string;
 }) {
   return (
-    <div data-testid={testId} className="rounded-xl bg-brand-soft p-4 text-center">
-      <div className="text-kpi-sm tabular-nums text-brand">{value}</div>
-      <div className="mt-1 text-label text-brand">{label}</div>
+    <div data-testid={testId}>
+      <div className="text-kpi-sm tabular-nums text-ink">{value}</div>
+      <div className="text-label font-normal text-ink-muted">{label}</div>
     </div>
   );
 }
@@ -46,23 +45,23 @@ export function StepItem({
   );
 }
 
-export function FeatureCard({
-  icon,
+export function FeatureItem({
+  icon: Icon,
   title,
   description,
 }: {
-  icon: ReactNode;
+  icon: LucideIcon;
   title: string;
   description: string;
 }) {
   return (
-    <div className="rounded-2xl bg-surface-card p-6 shadow-soft">
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-brand-soft text-brand">
-        {icon}
+    <li className="flex gap-4">
+      <Icon aria-hidden="true" className="mt-0.5 h-6 w-6 shrink-0 text-brand" />
+      <div>
+        <h3 className="text-body-lg text-ink">{title}</h3>
+        <p className="mt-0.5 text-body text-ink-muted">{description}</p>
       </div>
-      <h3 className="mb-2 text-body-lg text-ink">{title}</h3>
-      <p className="text-body text-ink-muted">{description}</p>
-    </div>
+    </li>
   );
 }
 
@@ -77,7 +76,7 @@ export function HospitalLevelRow({
 }) {
   return (
     <div className="flex items-start gap-4 border-b border-border py-3 last:border-0">
-      <span className="shrink-0 rounded-lg bg-brand-soft px-3 py-1 font-mono text-label font-bold text-brand">
+      <span className="shrink-0 rounded-lg bg-brand-soft px-3 py-1 text-label text-brand">
         {level}
       </span>
       <div>

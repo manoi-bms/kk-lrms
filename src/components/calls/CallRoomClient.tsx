@@ -4,9 +4,12 @@
 // shows the live participant strip, embeds the Jitsi room, lets any joined
 // participant add more people, and reports leaving.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { Loader2, PhoneOff, UserPlus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { SCENE_SRC, illustrationsEnabled } from '@/config/illustrations';
 import { JitsiRoom } from './JitsiRoom';
 import { CallDirectoryDialog, type DirectoryCallTarget } from './CallDirectoryDialog';
 
@@ -29,12 +32,12 @@ interface CallView {
 }
 
 const STATUS_CHIP: Record<string, { label: string; className: string }> = {
-  ringing: { label: 'กำลังเรียก…', className: 'bg-warn/20 text-warn' },
-  joined: { label: 'เข้าร่วมแล้ว', className: 'bg-ok/20 text-ok' },
-  declined: { label: 'ปฏิเสธ', className: 'bg-danger/20 text-danger' },
-  missed: { label: 'ไม่รับสาย', className: 'bg-slate-500/30 text-slate-300' },
-  cancelled: { label: 'ยกเลิก', className: 'bg-slate-500/30 text-slate-300' },
-  left: { label: 'ออกแล้ว', className: 'bg-slate-500/30 text-slate-300' },
+  ringing: { label: 'กำลังเรียก…', className: 'bg-warn-tint text-warn-text' },
+  joined: { label: 'เข้าร่วมแล้ว', className: 'bg-ok-tint text-ok-text' },
+  declined: { label: 'ปฏิเสธ', className: 'bg-danger-tint text-danger-text' },
+  missed: { label: 'ไม่รับสาย', className: 'bg-white/15 text-white/80' },
+  cancelled: { label: 'ยกเลิก', className: 'bg-white/15 text-white/80' },
+  left: { label: 'ออกแล้ว', className: 'bg-white/15 text-white/80' },
 };
 
 const PARTICIPANT_EVENTS = [
@@ -44,6 +47,33 @@ const PARTICIPANT_EVENTS = [
   'call:participant-left',
   'call:cancelled',
 ];
+
+/** What to show when there is no call to join: a card with one way out. */
+function CallMessage({ title, onBack }: { title: string; onBack: () => void }) {
+  return (
+    <div className="grid min-h-screen place-items-center p-6">
+      <div className="w-full max-w-md overflow-hidden rounded-2xl bg-surface-card shadow-soft">
+        {illustrationsEnabled() && (
+          <div aria-hidden="true" className="relative h-40">
+            <Image
+              src={SCENE_SRC.call}
+              alt=""
+              fill
+              sizes="28rem"
+              className="object-cover object-right"
+            />
+          </div>
+        )}
+        <div className="p-6">
+          <h1 className="text-title text-ink">{title}</h1>
+          <Button onClick={onBack} className="mt-4">
+            กลับ
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function CallRoomClient({ callId }: { callId: string }) {
   const router = useRouter();
@@ -164,21 +194,7 @@ export function CallRoomClient({ callId }: { callId: string }) {
     [callId, refetch],
   );
 
-  if (error) {
-    return (
-      <div className="grid min-h-screen place-items-center p-6 text-center">
-        <div>
-          <p className="text-body font-semibold text-white">{error}</p>
-          <button
-            onClick={() => router.back()}
-            className="mt-4 cursor-pointer rounded-md border border-white/30 px-4 py-2 text-caption font-semibold text-white hover:bg-white/10"
-          >
-            กลับ
-          </button>
-        </div>
-      </div>
-    );
-  }
+  if (error) return <CallMessage title={error} onBack={() => router.back()} />;
 
   if (!call) {
     return (
@@ -191,19 +207,7 @@ export function CallRoomClient({ callId }: { callId: string }) {
   }
 
   if (call.status !== 'active') {
-    return (
-      <div className="grid min-h-screen place-items-center p-6 text-center">
-        <div>
-          <p className="text-body font-semibold text-white">สายนี้สิ้นสุดแล้ว</p>
-          <button
-            onClick={() => router.back()}
-            className="mt-4 cursor-pointer rounded-md border border-white/30 px-4 py-2 text-caption font-semibold text-white hover:bg-white/10"
-          >
-            กลับ
-          </button>
-        </div>
-      </div>
-    );
+    return <CallMessage title="สายนี้สิ้นสุดแล้ว" onBack={() => router.back()} />;
   }
 
   const myUserId = session?.user?.id;
@@ -214,18 +218,18 @@ export function CallRoomClient({ callId }: { callId: string }) {
 
   return (
     <div className="flex h-screen flex-col">
-      <div className="flex flex-wrap items-center gap-2 bg-slate-900 px-4 py-2">
+      <div className="flex flex-wrap items-center gap-2 bg-ink px-4 py-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           {others.map((participant) => {
             const chip = STATUS_CHIP[participant.status] ?? {
               label: participant.status,
-              className: 'bg-slate-500/30 text-slate-300',
+              className: 'bg-white/15 text-white/80',
             };
             return (
               <span
                 key={participant.userId}
                 className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/5 py-1 pr-1.5 pl-2.5 text-caption text-white/90"
-                title={`${participant.name} · ${participant.hospitalName}`}
+                title={`${participant.name} ${participant.hospitalName}`}
               >
                 <span className="truncate">{participant.name}</span>
                 <span

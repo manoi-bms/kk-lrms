@@ -79,7 +79,8 @@ export function SceneHeader({
         </div>
       )}
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0 max-w-2xl">
+        {/* Between phone and desktop the picture starts at 40% of the width. */}
+        <div className="min-w-0 max-w-2xl md:max-w-[55%] xl:max-w-2xl">
           <h1 className="text-page text-ink">
             <Phrases text={title} />
             {attention && (

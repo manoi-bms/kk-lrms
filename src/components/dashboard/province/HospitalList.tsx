@@ -9,7 +9,7 @@ import { RiskLevel } from '@/types/domain';
 import { compareByLaborSeverity } from '@/config/hospital-network';
 import { classifyHospitalLink, hospitalLinkText } from '@/config/hospital-status';
 import { RiskChip } from '@/components/shared/RiskChip';
-import { describeSyncAge } from '@/lib/sync-age';
+import { describeSyncAge, hasRecentData } from '@/lib/sync-age';
 import { cn } from '@/lib/utils';
 
 export interface HospitalListProps {
@@ -54,7 +54,11 @@ function HospitalRow({ hospital, selected }: { hospital: DashboardHospital; sele
             </RiskChip>
           )}
           <span className={counts.total > 0 ? 'text-ink' : 'font-normal text-ink-muted'}>
-            {counts.total > 0 ? `${counts.total} ราย` : 'ไม่มีผู้คลอด'}
+            {counts.total > 0
+              ? `${counts.total} ราย`
+              : hasRecentData(hospital.lastSyncAt)
+                ? 'ไม่มีผู้คลอด'
+                : 'ไม่ทราบจำนวน'}
           </span>
         </span>
       </Link>

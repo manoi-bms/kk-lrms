@@ -10,6 +10,7 @@ const PROVIDER_ERROR_MESSAGES: Record<string, string> = {
   'ProviderID login state is invalid or expired':
     'เซสชันการเข้าสู่ระบบ ProviderID หมดอายุหรือไม่ถูกต้อง กรุณาลองเข้าสู่ระบบใหม่อีกครั้ง',
   'ProviderID login failed': 'เข้าสู่ระบบด้วย ProviderID ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง',
+  'ProviderID session expired': 'ลิงก์เข้าสู่ระบบด้วย ProviderID หมดอายุแล้ว กรุณากลับไปเริ่มเข้าสู่ระบบใหม่',
   access_denied: 'ท่านไม่ได้อนุญาตให้ระบบเข้าถึงข้อมูล ProviderID กรุณาลองใหม่แล้วกด "อนุญาต"',
 };
 

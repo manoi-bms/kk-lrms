@@ -1,6 +1,6 @@
 // Blocks ad-hoc design values in className/cn()/style so the app can't drift
-// off the design tokens (spec §6). Neutral greys are intentionally allowed
-// until sub-projects 2–5 give them tokens.
+// off the design tokens (spec §6). Greys and blues are blocked too: ink,
+// surface, border and brand cover them.
 //
 // Known gap: only string literals that sit lexically inside a className / cn()
 // / clsx() / cva() / twMerge() call (or a style attribute) are inspected.
@@ -9,14 +9,15 @@
 // are reviewed by hand and annotated where they keep raw palette on purpose.
 const SIZE = /(?<![\w-])(?:[a-z0-9-]+:)*text-\[\d+(?:\.\d+)?(?:px|rem)\]/;
 const PALETTE =
-  /(?<![\w-])(?:[a-z0-9-]+:)*(?:bg|text|border|ring|fill|stroke|outline|decoration|divide|accent|caret|from|via|to)-(?:red|rose|orange|amber|yellow|green|emerald|teal)-\d{2,3}(?![\w-])/;
+  /(?<![\w-])(?:[a-z0-9-]+:)*(?:bg|text|border|ring|fill|stroke|outline|decoration|divide|accent|caret|from|via|to)-(?:red|rose|pink|fuchsia|purple|violet|indigo|blue|sky|cyan|teal|emerald|green|lime|yellow|amber|orange|slate|gray|zinc|neutral|stone)-\d{2,3}(?![\w-])/;
 const HEX = /#[0-9a-fA-F]{3,8}\b/;
 const CLASS_CALLEES = new Set(['cn', 'clsx', 'cva', 'twMerge']);
 
 function inClassContext(node) {
   for (let p = node.parent; p; p = p.parent) {
     if (p.type === 'JSXAttribute') return p.name?.name === 'className' || p.name?.name === 'class';
-    if (p.type === 'CallExpression' && p.callee?.type === 'Identifier') return CLASS_CALLEES.has(p.callee.name);
+    if (p.type === 'CallExpression' && p.callee?.type === 'Identifier')
+      return CLASS_CALLEES.has(p.callee.name);
   }
   return false;
 }

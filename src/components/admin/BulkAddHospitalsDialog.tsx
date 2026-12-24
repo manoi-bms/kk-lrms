@@ -239,12 +239,15 @@ function BulkAddBody({ open, onClose, provinceCode, provinceName, onAdded }: Pro
                       disabled={busy}
                       className="h-5 w-5 accent-brand"
                     />
-                    <span className="font-mono text-caption text-ink-muted">{m.hcode}</span>
+                    <span className="tabular-nums text-caption text-ink-muted">{m.hcode}</span>
                     <span className="flex items-center gap-1.5 truncate">
-                      <Building2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+                      <Building2
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                      />
                       <span className="truncate">{m.name}</span>
                     </span>
-                    <span className="font-mono text-caption text-ink-muted">{lvl}</span>
+                    <span className="tabular-nums text-caption text-ink-muted">{lvl}</span>
                     <span className="text-right text-caption tabular-nums text-ink-muted">
                       {m.bedCount ?? '—'}
                     </span>
@@ -259,7 +262,10 @@ function BulkAddBody({ open, onClose, provinceCode, provinceName, onAdded }: Pro
             </p>
 
             {errors.length > 0 ? (
-              <div role="alert" className="mt-3 space-y-1 rounded-xl border border-danger/40 bg-danger-tint px-3 py-2 text-label text-danger-text">
+              <div
+                role="alert"
+                className="mt-3 space-y-1 rounded-xl border border-danger/40 bg-danger-tint px-3 py-2 text-label text-danger-text"
+              >
                 <div className="flex items-center gap-1.5 font-semibold">
                   <AlertTriangle aria-hidden="true" className="h-4 w-4" />
                   เพิ่มไม่สำเร็จ {errors.length} รายการ
@@ -288,7 +294,11 @@ function BulkAddBody({ open, onClose, provinceCode, provinceName, onAdded }: Pro
           disabled={busy || selected.size === 0 || available.length === 0}
           className="h-10 gap-1.5 bg-brand text-white hover:bg-brand-strong"
         >
-          {busy ? <Plus aria-hidden="true" className="h-4 w-4 animate-pulse" /> : <Check aria-hidden="true" className="h-4 w-4" />}
+          {busy ? (
+            <Plus aria-hidden="true" className="h-4 w-4 animate-pulse" />
+          ) : (
+            <Check aria-hidden="true" className="h-4 w-4" />
+          )}
           {busy ? `กำลังเพิ่ม ${selected.size}...` : `เพิ่ม ${selected.size} แห่ง`}
         </Button>
       </DialogFooter>

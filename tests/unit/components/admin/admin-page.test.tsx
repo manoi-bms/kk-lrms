@@ -6,7 +6,9 @@ import userEvent from '@testing-library/user-event';
 vi.mock('@/components/layout/BreadcrumbContext', () => ({ useSetBreadcrumbs: vi.fn() }));
 vi.mock('@/components/admin/AdminMapPane', () => ({
   AdminMapPane: ({ onSelectHospital }: { onSelectHospital?: (h: string) => void }) => (
-    <button type="button" onClick={() => onSelectHospital?.('10670')}>pin-10670</button>
+    <button type="button" onClick={() => onSelectHospital?.('10670')}>
+      pin-10670
+    </button>
   ),
 }));
 vi.mock('@/components/admin/HospitalsTab', () => ({
@@ -14,13 +16,27 @@ vi.mock('@/components/admin/HospitalsTab', () => ({
     <div data-testid="hospitals-tab" data-auto-edit={autoEditHcode ?? ''} />
   ),
 }));
-vi.mock('@/components/admin/ActiveProvinceTab', () => ({ ActiveProvinceTab: () => <div data-testid="province-tab" /> }));
-vi.mock('@/components/admin/BmsConfigTab', () => ({ BmsConfigTab: () => <div data-testid="bms-tab" /> }));
-vi.mock('@/components/admin/WebhookKeysTab', () => ({ WebhookKeysTab: () => <div data-testid="keys-tab" /> }));
-vi.mock('@/components/admin/SyncOverviewTab', () => ({ SyncOverviewTab: () => <div data-testid="sync-tab" /> }));
-vi.mock('@/components/admin/OnlineUsersTab', () => ({ OnlineUsersTab: () => <div data-testid="users-tab" /> }));
-vi.mock('@/components/admin/SimulationTab', () => ({ SimulationTab: () => <div data-testid="sim-tab" /> }));
-vi.mock('@/components/admin/MophAlertsTab', () => ({ MophAlertsTab: () => <div data-testid="moph-tab" /> }));
+vi.mock('@/components/admin/ActiveProvinceTab', () => ({
+  ActiveProvinceTab: () => <div data-testid="province-tab" />,
+}));
+vi.mock('@/components/admin/BmsConfigTab', () => ({
+  BmsConfigTab: () => <div data-testid="bms-tab" />,
+}));
+vi.mock('@/components/admin/WebhookKeysTab', () => ({
+  WebhookKeysTab: () => <div data-testid="keys-tab" />,
+}));
+vi.mock('@/components/admin/SyncOverviewTab', () => ({
+  SyncOverviewTab: () => <div data-testid="sync-tab" />,
+}));
+vi.mock('@/components/admin/OnlineUsersTab', () => ({
+  OnlineUsersTab: () => <div data-testid="users-tab" />,
+}));
+vi.mock('@/components/admin/SimulationTab', () => ({
+  SimulationTab: () => <div data-testid="sim-tab" />,
+}));
+vi.mock('@/components/admin/MophAlertsTab', () => ({
+  MophAlertsTab: () => <div data-testid="moph-tab" />,
+}));
 
 import AdminPage from '@/app/(provincial)/admin/page';
 
@@ -34,18 +50,42 @@ describe('AdminPage — characterization (must not change)', () => {
 });
 
 describe('AdminPage — direction-C layout', () => {
-  const TAB_LABELS = ['จังหวัดหลัก', 'โรงพยาบาล', 'การเชื่อมต่อ BMS', 'คีย์ Webhook', 'สถานะการซิงค์', 'ผู้ใช้ออนไลน์', 'จำลองข้อมูล', 'แจ้งเตือน MOPH (LINE)'];
+  const TAB_LABELS = [
+    'จังหวัดหลัก',
+    'โรงพยาบาล',
+    'การเชื่อมต่อ BMS',
+    'คีย์ Webhook',
+    'สถานะการซิงค์',
+    'ผู้ใช้ออนไลน์',
+    'จำลองข้อมูล',
+    'แจ้งเตือน MOPH (LINE)',
+  ];
   it('is a titled page with a Thai tablist', () => {
     render(<AdminPage />);
     expect(screen.getByRole('heading', { level: 1, name: 'ตั้งค่าระบบ' })).toBeInTheDocument();
     const list = screen.getByRole('tablist', { name: 'หมวดการตั้งค่า' });
-    expect(within(list).getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(TAB_LABELS);
+    expect(
+      within(list)
+        .getAllByRole('tab')
+        .map((t) => t.textContent?.trim()),
+    ).toEqual(TAB_LABELS);
   });
   it('selecting a tab shows only its panel', async () => {
     render(<AdminPage />);
     await userEvent.click(screen.getByRole('tab', { name: 'สถานะการซิงค์' }));
     expect(screen.getByTestId('sync-tab')).toBeInTheDocument();
     expect(screen.queryByTestId('province-tab')).toBeNull();
+  });
+  it('shows the map only where places are set up; other tabs get the full width', async () => {
+    render(<AdminPage />);
+    const map = () => screen.queryByRole('region', { name: 'แผนที่โรงพยาบาล' });
+    expect(map()).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'โรงพยาบาล' }));
+    expect(map()).toBeInTheDocument();
+    for (const tab of ['คีย์ Webhook', 'สถานะการซิงค์', 'ผู้ใช้ออนไลน์', 'แจ้งเตือน MOPH (LINE)']) {
+      await userEvent.click(screen.getByRole('tab', { name: tab }));
+      expect(map(), tab).toBeNull();
+    }
   });
   it('labels the map region and drops zoom / fixed-width columns', () => {
     const { container } = render(<AdminPage />);

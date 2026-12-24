@@ -27,7 +27,7 @@ const STATUS_CONFIG = {
   [ConnectionStatusEnum.UNKNOWN]: {
     color: COLOR.inkSubtle,
     label: CONNECTION_LABEL_TH[ConnectionStatusEnum.UNKNOWN],
-    dotClass: 'bg-gray-400',
+    dotClass: 'bg-ink-subtle',
   },
 };
 
@@ -35,14 +35,14 @@ export function ConnectionStatus({ status, lastSyncAt, className }: ConnectionSt
   const config = STATUS_CONFIG[status];
 
   return (
-    <span className={cn('inline-flex items-center gap-1.5 text-sm', className)}>
+    <span className={cn('inline-flex items-center gap-1.5 text-body', className)}>
       <span
         className={cn('inline-block h-2 w-2 rounded-full', config.dotClass)}
         aria-hidden="true"
       />
       <span style={{ color: config.color }}>{config.label}</span>
       {lastSyncAt && (
-        <span className="text-xs text-muted-foreground">
+        <span className="text-caption text-muted-foreground">
           ({formatThaiDate(lastSyncAt)} {formatThaiTime(lastSyncAt)})
         </span>
       )}

@@ -47,6 +47,7 @@ import {
   type RosterSummary,
 } from '@/services/hospital-roster';
 import { formatRelativeAge } from '@/lib/relative-time';
+import { knownCount } from '@/lib/sync-age';
 import { cn } from '@/lib/utils';
 import type { DashboardHospital } from '@/types/api';
 
@@ -157,7 +158,12 @@ function HospitalName({ hospital: h, asLink }: { hospital: DashboardHospital; as
   );
 }
 
-const dash = (n: number) => (n > 0 ? n.toLocaleString('en-US') : '—');
+/** A count, or "not known" when no data came in for a day: that is not zero. */
+function CountCell({ count, hospital }: { count: number; hospital: DashboardHospital }) {
+  const known = knownCount(count, hospital.lastSyncAt);
+  if (known === null) return <span className="font-normal text-ink-muted">ไม่ทราบ</span>;
+  return known > 0 ? known.toLocaleString('en-US') : <span className="text-ink-muted">0</span>;
+}
 
 const ROSTER_COLUMNS: DataTableColumn<DashboardHospital>[] = [
   {
@@ -166,8 +172,18 @@ const ROSTER_COLUMNS: DataTableColumn<DashboardHospital>[] = [
     className: 'min-w-[160px]',
     cell: (h) => <HospitalName hospital={h} asLink />,
   },
-  { key: 'anc', header: 'ANC', numeric: true, cell: (h) => dash(h.ancCounts.total) },
-  { key: 'labor', header: 'ห้องคลอด', numeric: true, cell: (h) => dash(h.counts.total) },
+  {
+    key: 'anc',
+    header: 'ANC',
+    numeric: true,
+    cell: (h) => <CountCell count={h.ancCounts.total} hospital={h} />,
+  },
+  {
+    key: 'labor',
+    header: 'ห้องคลอด',
+    numeric: true,
+    cell: (h) => <CountCell count={h.counts.total} hospital={h} />,
+  },
   { key: 'parto', header: 'พาร์โทกราฟ', numeric: true, cell: (h) => <PartoCell hospital={h} /> },
   { key: 'sync', header: 'ซิงค์ล่าสุด', cell: (h) => <SyncCell hospital={h} /> },
 ];
@@ -192,10 +208,16 @@ function RosterCard({
       <HospitalName hospital={h} asLink={false} />
       <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-label text-ink-muted">
         <span>
-          ANC <b className="tabular-nums text-ink">{dash(h.ancCounts.total)}</b>
+          ANC{' '}
+          <b className="tabular-nums text-ink">
+            <CountCell count={h.ancCounts.total} hospital={h} />
+          </b>
         </span>
         <span>
-          ห้องคลอด <b className="tabular-nums text-ink">{dash(h.counts.total)}</b>
+          ห้องคลอด{' '}
+          <b className="tabular-nums text-ink">
+            <CountCell count={h.counts.total} hospital={h} />
+          </b>
         </span>
         <span className="inline-flex items-center gap-1">
           พาร์โทกราฟ <PartoCell hospital={h} />
