@@ -92,16 +92,16 @@ function rowsOf({ glucose: g, down: d }: ScreeningOverview): { glucose: Row[]; d
       { label: GLUCOSE_STATUS_TH.clear, count: g.clear },
     ],
     down: [
-      // No list: opening one would tell every hospital whose result it is.
+      // No lists: opening one would tell every hospital whose result it is.
       {
         label: 'เสี่ยงสูงหรือโครโมโซมผิดปกติ',
-        count: d.high_risk + d.abnormal,
+        count: d.high,
         tone: 'text-danger-text',
       },
-      { label: DOWN_STATUS_TH.no_result, count: d.no_result, cohort: 'down_untested' },
-      { label: 'รอผล หรือระบบอ่านผลไม่ได้', count: d.pending + d.unclear },
+      { label: DOWN_STATUS_TH.no_result, count: d.none },
+      { label: 'รอผล หรือระบบอ่านผลไม่ได้', count: d.waiting },
       { label: 'ยังไม่ถึงช่วงตรวจ', count: d.not_due },
-      { label: 'เสี่ยงต่ำหรือโครโมโซมปกติ', count: d.low_risk + d.normal },
+      { label: 'เสี่ยงต่ำหรือโครโมโซมปกติ', count: d.low },
     ],
   };
 }
@@ -126,7 +126,7 @@ export function ScreeningSection({ screening }: { screening: ScreeningOverview |
             </div>
           </div>
           <p className="mt-3 text-caption text-ink-muted">
-            ไม่มีผลในระบบ อาจตรวจแล้วแต่โรงพยาบาลยังไม่ได้ส่งผล รายชื่อผู้ที่ผลดาวน์ซินโดรมเสี่ยงสูงดูได้เฉพาะโรงพยาบาลที่ดูแล
+            ไม่มีผลในระบบ อาจตรวจแล้วแต่โรงพยาบาลยังไม่ได้ส่งผล รายชื่อเรื่องดาวน์ซินโดรมแต่ละโรงพยาบาลเห็นเฉพาะรายที่ตนดูแล
             ที่หน้าฝากครรภ์
           </p>
         </>

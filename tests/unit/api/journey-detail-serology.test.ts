@@ -29,8 +29,16 @@ const REFERRED_TO = { id: '00000000-0000-4000-8000-0000000000d3', hcode: '99923'
 const VISITED = { id: '00000000-0000-4000-8000-0000000000d4', hcode: '99924' };
 const HIV_SECRET = 'Reactive-hiv-secret';
 const VDRL_SECRET = 'Reactive-vdrl-secret';
-const SEROLOGY_RULES = ['hr2_hiv', 'hr2_syphilis', 'รายการเสี่ยงรหัส 23', 'รายการเสี่ยงรหัส 24'];
-const OTHER_RULES = ['hr2_hbsag', 'เบาหวาน'];
+const SEROLOGY_RULES = [
+  'hr2_hiv',
+  'hr2_syphilis',
+  'hr3_nipt',
+  'รายการเสี่ยงรหัส 23',
+  'รายการเสี่ยงรหัส 24',
+  'รายการเสี่ยงรหัส 26',
+];
+// An earlier baby's chromosomes are history, not a result of this pregnancy.
+const OTHER_RULES = ['hr2_hbsag', 'hr2_chromosomal', 'เบาหวาน'];
 
 const sse = { broadcast(): void {} } as unknown as SseManager;
 
@@ -229,6 +237,9 @@ describe('GET /api/journeys/[journeyId] — HIV and syphilis visibility', () => 
 
     it.each([
       ['B20'],
+      ['O28.5'],
+      ['O35.1'],
+      ['Q90.9'],
       ['B24'],
       ['b20.9'],
       ['Z21'],

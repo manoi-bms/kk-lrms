@@ -173,15 +173,6 @@ export function makeScreeningOverview(): ScreeningOverview {
       not_due: 400,
       clear: 89,
     },
-    down: {
-      abnormal: 1,
-      high_risk: 1,
-      unclear: 1,
-      pending: 2,
-      no_result: 1150,
-      not_due: 100,
-      low_risk: 10,
-      normal: 2,
-    },
+    down: { high: 2, none: 1150, waiting: 3, not_due: 100, low: 12 },
   };
 }

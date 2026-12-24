@@ -13,7 +13,7 @@
  */
 import type { DatabaseAdapter } from '@/db/adapter';
 import { isHospitalAncLabel } from '@/config/anc-classifying-canon';
-import { ANC_SEROLOGY_RISK_KEYS, isRestrictedDiagnosisCode } from '@/config/anc-risk-rules';
+import { ANC_RESTRICTED_RISK_KEYS, isRestrictedDiagnosisCode } from '@/config/anc-risk-rules';
 import { listJourneyLabResults, type JourneyLabResult } from '@/services/anc-lab-results';
 import { getJourneyDetail, listJourneys, type JourneyListFilters } from '@/services/journey-list';
 import {
@@ -114,10 +114,11 @@ async function journeysWithFullAccess(
   return new Set(rows.map((row) => row.id));
 }
 
-const SEROLOGY_RULE_TEXT_RE = /\b(hiv|syphilis|vdrl|rpr)\b|ซิฟิลิส|เอชไอวี/i;
+const RESTRICTED_RULE_TEXT_RE =
+  /\b(hiv|syphilis|vdrl|rpr|nipt|cfdna|quad test|trisomy)\b|ซิฟิลิส|เอชไอวี|ดาวน์/i;
 
-function isSerologyRule(rule: string): boolean {
-  return ANC_SEROLOGY_RISK_KEYS.has(rule) || SEROLOGY_RULE_TEXT_RE.test(rule);
+function isRestrictedRule(rule: string): boolean {
+  return ANC_RESTRICTED_RISK_KEYS.has(rule) || RESTRICTED_RULE_TEXT_RE.test(rule);
 }
 
 function hasRestrictedCode(referral: { diagnosisCode: string | null }): boolean {
@@ -193,7 +194,7 @@ const LOCAL_RISK_ITEM_TH = 'รายการเสี่ยงที่โร�
 
 function withholdRules(rules: readonly string[]): string[] {
   const kept = rules
-    .filter((rule) => !isSerologyRule(rule))
+    .filter((rule) => !isRestrictedRule(rule))
     .map((rule) => (isHospitalAncLabel(rule) ? LOCAL_RISK_ITEM_TH : rule));
   return [...new Set(kept)];
 }
@@ -243,8 +244,8 @@ export async function readJourneyDetailForHospital(
 
 /**
  * The only way the pregnancy board reads its list. The board is province-wide,
- * but a list or a count of high-risk Down results would give each one away, so
- * both hold only the women this hospital has full access to.
+ * but a list or a count by Down syndrome result would give each one away, so
+ * those hold only the women this hospital has full access to.
  */
 export async function readJourneyListForHospital(
   db: DatabaseAdapter,

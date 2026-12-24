@@ -92,24 +92,28 @@ export const HOSXP_RISK_TO_LAB_FLAGS: Record<
   26: 'niptHighRisk',
 };
 
+const RESTRICTED_LAB_FLAGS = ['syphilisPositive', 'hivPositive', 'niptHighRisk'];
+
 /**
- * Entries in cached_anc_risks.triggered_rules that state HIV or syphilis status.
- * The polling path stores rule ids; the webhook path stores labels, and an item
+ * Entries in cached_anc_risks.triggered_rules that state HIV or syphilis status,
+ * or a Down syndrome result of this pregnancy. The polling path stores rule ids; the webhook path stores labels, and an item
  * outside the canon gets a placeholder label carrying its code.
  */
-export const ANC_SEROLOGY_RISK_KEYS: ReadonlySet<string> = new Set([
+export const ANC_RESTRICTED_RISK_KEYS: ReadonlySet<string> = new Set([
   'hr2_syphilis',
   'hr2_hiv',
+  'hr3_nipt',
   ...Object.entries(HOSXP_RISK_TO_LAB_FLAGS)
-    .filter(([, flag]) => flag === 'syphilisPositive' || flag === 'hivPositive')
+    .filter(([, flag]) => RESTRICTED_LAB_FLAGS.includes(flag))
     .map(([id]) => ancClassifyingFallbackLabel(Number(id))),
 ]);
 
 /**
- * ICD-10 codes that state HIV or syphilis, matched without the dot: HIV disease
- * B20-B24, Z21, R75, Z20.6, Z71.7 and O98.7; syphilis A50-A53 and O98.1.
+ * ICD-10 codes that state a restricted result, matched without the dot: HIV
+ * B20-B24, Z21, R75, Z20.6, Z71.7 and O98.7; syphilis A50-A53 and O98.1; the
+ * baby's chromosomes O28.5, O35.1 and Q90-Q99.
  */
-const SEROLOGY_ICD10 = /^(B2[0-4]|Z21|R75|Z206|Z717|O98[17]|A5[0-3])/;
+const RESTRICTED_ICD10 = /^(B2[0-4]|Z21|R75|Z206|Z717|O98[17]|A5[0-3]|O285|O351|Q9)/;
 
 /** One code and nothing else; the field is unchecked text at every write path. */
 const SINGLE_ICD10 = /^[A-Z]\d{2}(\.?\d{0,4}[A-Z]?)$/;
@@ -117,7 +121,7 @@ const SINGLE_ICD10 = /^[A-Z]\d{2}(\.?\d{0,4}[A-Z]?)$/;
 /** Fails closed: a value that is not one clean code could be hiding a listed one. */
 export function isRestrictedDiagnosisCode(code: string): boolean {
   const normalised = code.trim().toUpperCase();
-  return !SINGLE_ICD10.test(normalised) || SEROLOGY_ICD10.test(normalised.replace('.', ''));
+  return !SINGLE_ICD10.test(normalised) || RESTRICTED_ICD10.test(normalised.replace('.', ''));
 }
 
 export const ANC_RISK_LEVEL_ORDER: Record<AncRiskLevel, number> = {

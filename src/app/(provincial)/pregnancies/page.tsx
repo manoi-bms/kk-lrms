@@ -287,6 +287,10 @@ const WATCH_COHORTS: CohortDef<JourneyWatchCounts>[] = [
   },
 ];
 
+// A Down syndrome result is only for the hospitals that look after her.
+const OWN_HOSPITAL_TH = 'โรงพยาบาลของท่าน';
+const OWN_WOMEN_TH = `นับเฉพาะรายที่ฝากครรภ์กับ${OWN_HOSPITAL_TH} หรือส่งต่อมาที่${OWN_HOSPITAL_TH}`;
+
 const SCREENING_COHORTS: CohortDef<JourneyScreeningCounts>[] = [
   {
     testId: 'kpi-glucose-high',
@@ -334,22 +338,22 @@ const SCREENING_COHORTS: CohortDef<JourneyScreeningCounts>[] = [
   {
     testId: 'kpi-down-high',
     cohort: 'down_high',
-    label: DOWN_HIGH_TH,
+    label: `${DOWN_HIGH_TH} (${OWN_HOSPITAL_TH})`,
     value: (s) => s.downHigh,
     toneWhenPositive: 'high',
     hint: {
       title: DOWN_HIGH_TH,
-      body: 'นับเฉพาะรายที่ฝากครรภ์กับโรงพยาบาลของท่าน หรือส่งต่อมาที่โรงพยาบาลของท่าน เป็นผลคัดกรอง ต้องตรวจยืนยัน',
+      body: `${OWN_WOMEN_TH} เป็นผลคัดกรอง ต้องตรวจยืนยัน`,
     },
   },
   {
     testId: 'kpi-down-untested',
     cohort: 'down_untested',
-    label: 'ยังไม่มีผลคัดกรองดาวน์ซินโดรม',
+    label: `ยังไม่มีผลคัดกรองดาวน์ซินโดรม (${OWN_HOSPITAL_TH})`,
     value: (s) => s.downUntested,
     hint: {
       title: 'ยังไม่มีผลคัดกรองดาวน์ซินโดรม',
-      body: `อายุครรภ์ตั้งแต่ ${DOWN_SCREEN_WEEKS.from} สัปดาห์ (ช่วงตรวจ ${DOWN_WINDOW_TH}) และไม่มีผลในระบบ อาจตรวจแล้วแต่โรงพยาบาลยังไม่ได้ส่งผล`,
+      body: `${OWN_WOMEN_TH} อายุครรภ์ตั้งแต่ ${DOWN_SCREEN_WEEKS.from} สัปดาห์ (ช่วงตรวจ ${DOWN_WINDOW_TH}) และไม่มีผลในระบบ อาจตรวจแล้วแต่ยังไม่ได้ส่งผล`,
     },
   },
 ];

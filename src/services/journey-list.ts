@@ -63,8 +63,8 @@ const WATCH_COHORTS = {
 interface BoardScreening {
   hospitalId: string;
   glucose: GlucoseStatus;
+  /** Both are only ever true for a viewer who may read the result itself. */
   downUntested: boolean;
-  /** Only ever true for a viewer who may read the result itself. */
   downHigh: boolean;
 }
 
@@ -88,16 +88,15 @@ async function boardScreening(
   now: Date,
 ): Promise<Map<string, BoardScreening>> {
   const women = await getRegistryScreening(db, now);
-  const high = [...women].filter(([, w]) => isDownHigh(w.down)).map(([id]) => id);
-  const shown = high.length > 0 ? await readable(high) : new Set<string>();
+  const shown = await readable([...women.keys()]);
   return new Map(
     [...women].map(([id, w]) => [
       id,
       {
         hospitalId: w.hospitalId,
         glucose: w.glucose.status,
-        downUntested: w.down.status === 'no_result',
-        downHigh: shown.has(id),
+        downUntested: shown.has(id) && w.down.status === 'no_result',
+        downHigh: shown.has(id) && isDownHigh(w.down),
       },
     ]),
   );

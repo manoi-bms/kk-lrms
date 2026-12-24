@@ -32,7 +32,7 @@ describe('ScreeningSection', () => {
     render(<ScreeningSection screening={makeScreeningOverview()} />);
     expect(rows(/ดาวน์ซินโดรม/)).toEqual([
       ['เสี่ยงสูงหรือโครโมโซมผิดปกติ', '2', null],
-      ['ยังไม่มีผลในระบบ', '1,150', '/pregnancies?cohort=down_untested'],
+      ['ยังไม่มีผลในระบบ', '1,150', null],
       ['รอผล หรือระบบอ่านผลไม่ได้', '3', null],
       ['ยังไม่ถึงช่วงตรวจ', '100', null],
       ['เสี่ยงต่ำหรือโครโมโซมปกติ', '12', null],

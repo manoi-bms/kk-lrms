@@ -202,8 +202,10 @@ describe('counts and lists', () => {
     return { high, open, partial, untested, fine };
   }
 
-  const listed = async (cohort: string, over = {}) => {
-    const r = await listJourneys(db, { stage: 'PREGNANCY', cohort, ...over }, NOW);
+  /** As seen by the hospital that looks after them. */
+  const listed = async (cohort: string, over = {}, hcode = '99901') => {
+    const filters = { stage: 'PREGNANCY', cohort, ...over };
+    const r = await readJourneyListForHospital(db, filters, hcode, NOW);
     return { ids: r.journeys.map((j) => j.id), total: r.pagination.total, r };
   };
 
@@ -232,7 +234,7 @@ describe('counts and lists', () => {
     expect(o).toMatchObject({
       total: 5,
       glucose: { diabetes: 1, needs_ogtt: 1, needs_review: 1, needs_test: 1, clear: 1 },
-      down: { no_result: 5 },
+      down: { none: 5, high: 0 },
     });
     const sum = (parts: object) => Object.values(parts).reduce((a: number, b: number) => a + b, 0);
     expect(sum(o.glucose)).toBe(o.total);
@@ -243,6 +245,14 @@ describe('counts and lists', () => {
     await register();
     const { r } = await listed('glucose_high', { hospitalId: OTHER });
     expect(r.screeningCounts).toMatchObject({ glucoseHigh: 0, downUntested: 0 });
+  });
+
+  it('another hospital sees the diabetes lists, and nothing about Down screening', async () => {
+    const women = await register();
+    const { ids, r } = await listed('glucose_high', {}, '99902');
+    expect(ids).toEqual([women.high]);
+    expect(r.screeningCounts).toMatchObject({ glucoseHigh: 1, downHigh: 0, downUntested: 0 });
+    expect((await listed('down_untested', {}, '99902')).ids).toEqual([]);
   });
 
   // The list itself would say what the result was.
@@ -262,7 +272,8 @@ describe('counts and lists', () => {
     expect(await seenBy('99901')).toEqual([[id], 1, true]);
     expect(await seenBy('99902')).toEqual([[], 0, false]);
     expect(await seenBy(null)).toEqual([[], 0, false]);
-    expect((await listed('down_high')).ids).toEqual([]);
+    const unnamed = await listJourneys(db, { stage: 'PREGNANCY', cohort: 'down_high' }, NOW);
+    expect(unnamed.journeys).toEqual([]);
   });
 
   it('opens the register without the screening, but not a list asked for by it', async () => {

@@ -11,7 +11,7 @@ import {
   type DownScreenTest,
   type GlucoseScreenTest,
 } from '@/config/anc-lab-canon';
-import { DOWN_STATUSES, type DownStatus } from '@/config/down-screening';
+import type { DownStatus } from '@/config/down-screening';
 import { GLUCOSE_STATUSES, type GlucoseStatus } from '@/config/glucose-screening';
 import { toIsoDate, toIsoString } from '@/lib/dates';
 import { getEncryptionKey } from '@/lib/encryption';
@@ -184,10 +184,24 @@ export async function tryJourneyScreening(
   }
 }
 
+const DOWN_GROUPS = ['high', 'none', 'waiting', 'not_due', 'low'] as const;
+type DownGroup = (typeof DOWN_GROUPS)[number];
+const DOWN_GROUP: Record<DownStatus, DownGroup> = {
+  abnormal: 'high',
+  high_risk: 'high',
+  no_result: 'none',
+  pending: 'waiting',
+  unclear: 'waiting',
+  not_due: 'not_due',
+  low_risk: 'low',
+  normal: 'low',
+};
+
 export interface ScreeningOverview {
   total: number;
   glucose: Record<GlucoseStatus, number>;
-  down: Record<DownStatus, number>;
+  /** Grouped, so a rare result is not counted out one woman at a time. */
+  down: Record<DownGroup, number>;
 }
 
 function tally<K extends string>(keys: readonly K[], found: readonly K[]): Record<K, number> {
@@ -208,8 +222,8 @@ export async function getScreeningOverview(
       women.map((w) => w.glucose.status),
     ),
     down: tally(
-      DOWN_STATUSES,
-      women.map((w) => w.down.status),
+      DOWN_GROUPS,
+      women.map((w) => DOWN_GROUP[w.down.status]),
     ),
   };
 }

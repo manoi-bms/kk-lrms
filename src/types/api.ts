@@ -550,7 +550,7 @@ export interface JourneyScreeningCounts {
   glucoseReview: number;
   /** Due for a sugar test, with no result in the system. */
   glucoseUntested: number;
-  /** Only women whose results this viewer's hospital may read. */
+  /** These two count only women whose results this viewer's hospital may read. */
   downHigh: number;
   /** Week 11 onwards with no result in the system. */
   downUntested: number;
