@@ -184,7 +184,13 @@ describe('Phase 1 Step 3 — PDPA & Cross-Hospital Isolation', () => {
           {
             hospitalCode: HOSP_A.hcode,
             patients: [
-              { an: 'AN-SCR1', hn: 'HN-A1', cid: VALID_CID, name: 'นาง สมหญิง รักษาดี', action: 'delete' },
+              {
+                an: 'AN-SCR1',
+                hn: 'HN-A1',
+                cid: VALID_CID,
+                name: 'นาง สมหญิง รักษาดี',
+                action: 'delete',
+              },
             ],
           } as never,
           sse,

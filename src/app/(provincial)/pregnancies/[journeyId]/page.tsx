@@ -1640,8 +1640,7 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
                           className="font-mono text-caption tracking-[0.04em]"
                           style={{
                             color:
-                              v.presentation &&
-                              /BR|B|BREECH|ก้น|TR|T|OBL|ขวาง/i.test(v.presentation)
+                              v.presentation && /BR|B|BREECH|ก้น|TR|T|OBL|ขวาง/i.test(v.presentation)
                                 ? 'var(--risk-medium)'
                                 : undefined,
                           }}
@@ -1757,8 +1756,8 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
                     ห้ามให้ iron supplement
                   </div>
                   <div className="text-caption leading-snug text-[var(--ink-navy-dim)]">
-                    ผู้ป่วยมี <b>{derived.ironContra}</b> — ต้องงดธาตุเหล็ก (RTCOG OB 66-029
-                    เนื่องจากภาวะ iron overload)
+                    ผู้ป่วยมี <b>{derived.ironContra}</b> — ต้องงดธาตุเหล็ก (RTCOG OB 66-029 เนื่องจากภาวะ
+                    iron overload)
                   </div>
                 </div>
               </div>
@@ -2134,9 +2133,7 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
                   if (!latestT3) {
                     return (
                       <div className="text-caption text-[var(--ink-navy-muted)]">
-                        {(journey.gaWeeks ?? 0) < 28
-                          ? 'ยังไม่ถึง 28 สัปดาห์'
-                          : '— ยังไม่มีข้อมูล —'}
+                        {(journey.gaWeeks ?? 0) < 28 ? 'ยังไม่ถึง 28 สัปดาห์' : '— ยังไม่มีข้อมูล —'}
                       </div>
                     );
                   }
@@ -2464,9 +2461,7 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
                   ไม่ทราบอายุครรภ์ — ประเมินตารางนัดไม่ได้
                 </div>
               ) : (
-                <div className="mt-2 text-caption text-[var(--risk-low)]">
-                  ครบทั้ง 8 contact แล้ว
-                </div>
+                <div className="mt-2 text-caption text-[var(--risk-low)]">ครบทั้ง 8 contact แล้ว</div>
               )}
               {/* RTCOG overdue-investigation list. GA unknown → the service
                   can't determine due-ness at all (overdueInvestigations

@@ -178,14 +178,16 @@ describe('partograph cold-start E2E (blank pglite → live routes)', () => {
     const registerRes = await postWebhook(
       bearerRequest(app.apiKey, {
         hospitalCode: app.hcode,
-        patients: [{
-          hn: 'HN-CS-1',
-          an: 'AN-CS-1',
-          cid: '1234567890123',
-          name: 'นางทดสอบ ระบบ',
-          age: 28,
-          admit_date: '2026-04-19T06:00:00+07:00',
-        }],
+        patients: [
+          {
+            hn: 'HN-CS-1',
+            an: 'AN-CS-1',
+            cid: '1234567890123',
+            name: 'นางทดสอบ ระบบ',
+            age: 28,
+            admit_date: '2026-04-19T06:00:00+07:00',
+          },
+        ],
       }) as never,
     );
     expect(registerRes.status).toBe(200);
@@ -204,15 +206,17 @@ describe('partograph cold-start E2E (blank pglite → live routes)', () => {
       bearerRequest(app.apiKey, {
         type: 'partograph',
         hospitalCode: app.hcode,
-        observations: [{
-          an: 'AN-CS-1',
-          externalObservationId: 'cs-obs-1',
-          observeDatetime: '2026-04-19T08:00:00+07:00',
-          hourNo: 1,
-          fetalHeartRate: 140,
-          cervicalDilationCm: 4,
-          moulding: '+++',
-        }],
+        observations: [
+          {
+            an: 'AN-CS-1',
+            externalObservationId: 'cs-obs-1',
+            observeDatetime: '2026-04-19T08:00:00+07:00',
+            hourNo: 1,
+            fetalHeartRate: 140,
+            cervicalDilationCm: 4,
+            moulding: '+++',
+          },
+        ],
       }) as never,
     );
     expect(obsRes.status).toBe(200);
@@ -229,10 +233,9 @@ describe('partograph cold-start E2E (blank pglite → live routes)', () => {
     expect(sevRows[0].partograph_severity).toBe('CRITICAL');
 
     // ── Step 3: GET /api/patients/[an]/partogram — same call SWR makes ──
-    const getRes = await getPartogram(
-      {} as never,
-      { params: Promise.resolve({ an: `${app.hcode}-AN-CS-1` }) },
-    );
+    const getRes = await getPartogram({} as never, {
+      params: Promise.resolve({ an: `${app.hcode}-AN-CS-1` }),
+    });
     expect(getRes.status).toBe(200);
     const body = (await getRes.json()) as PartogramResponse;
 
@@ -253,8 +256,7 @@ describe('partograph cold-start E2E (blank pglite → live routes)', () => {
       sseEvents.some(
         (e) =>
           e.event === 'patient-update' &&
-          (e.data as Record<string, unknown>).type ===
-            'partograph_severity_changed',
+          (e.data as Record<string, unknown>).type === 'partograph_severity_changed',
       ),
     ).toBe(true);
   });

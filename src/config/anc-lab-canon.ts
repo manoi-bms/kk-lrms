@@ -95,7 +95,8 @@ const RH_POSITIVE: QualitativeResultForm = {
  */
 const RH_RESULT_FORMS: readonly QualitativeResultForm[] = [
   {
-    pattern: /^(?:(?:rh(?:\s*\.?\s*\(d\))?|d)\s*(?:neg|negative|-|\(-\)|ลบ)|neg|negative|\(-\)|ลบ)$/i,
+    pattern:
+      /^(?:(?:rh(?:\s*\.?\s*\(d\))?|d)\s*(?:neg|negative|-|\(-\)|ลบ)|neg|negative|\(-\)|ลบ)$/i,
     interpretation: 'negative',
   },
   RH_POSITIVE,
@@ -329,7 +330,10 @@ export const QUALITATIVE_RESULT_FORMS: readonly QualitativeResultForm[] = [
   { pattern: /^negative(?:\s*[:(]|\s+[^?])/i, interpretation: 'negative' },
   { pattern: /^non[- ]?react/i, interpretation: 'negative' },
   // Weak: neither a clear positive nor a negative, but clinically actionable.
-  { pattern: /^(?:w\+|wr|weak(?:ly)?\s+reactive(?:\s*[:(]|\s+[^?]|$))$/i, interpretation: 'abnormal' },
+  {
+    pattern: /^(?:w\+|wr|weak(?:ly)?\s+reactive(?:\s*[:(]|\s+[^?]|$))$/i,
+    interpretation: 'abnormal',
+  },
   { pattern: /^weak(?:ly)?\s+reactive(?:\s*[:(]|\s+[^?])/i, interpretation: 'abnormal' },
   { pattern: /^(pos|positive|possitive|reactive|r|พบ)$/i, interpretation: 'positive' },
   { pattern: /^pos\b/i, interpretation: 'positive' }, // Pos 1:8
