@@ -2,6 +2,7 @@
 // visit left out, and the one line under her name. Pure and client-safe. The
 // cut-offs are in anc-clinical.ts, the PIH and PPH rules in maternal-watch.ts.
 import { classifyAncFollowup, classifyEdcDue } from '@/config/anc-ops';
+import { GDM_RECORDED_FACTOR_TH } from '@/config/glucose-screening';
 import type { AttentionTone } from '@/config/page-headlines';
 import type { StatusTone } from '@/config/status-tone';
 import { plausibleHbGDl, plausibleHctPct } from '@/config/lab-plausibility';
@@ -187,15 +188,6 @@ const NO_IRON: Partial<Record<string, string>> = {
   BETA_THAL_HB_E: 'β-thalassemia / Hb E',
 };
 
-const GDM_FACTOR_TH: Record<string, string> = {
-  bmi_over_30: 'BMI มากกว่า 30',
-  first_degree_dm: 'ญาติสายตรงเป็นเบาหวาน',
-  pcos: 'PCOS',
-  prior_macrosomia: 'เคยคลอดทารกตัวโต',
-  steroid_use: 'ใช้สเตียรอยด์',
-  prior_igm: 'เคยมีน้ำตาลผิดปกติ',
-};
-
 /** Booking history worth a warning (RTCOG OB 66-029); only what was recorded. */
 export function historyFindings(j: Journey): Finding[] {
   const iron = NO_IRON[j.thalassemiaType ?? ''];
@@ -222,7 +214,7 @@ export function historyFindings(j: Journey): Finding[] {
       `Creatinine ${j.creatinineMgDl} mg/dL`,
     ),
     ...(j.gdmRiskFactors ?? []).map((g): Finding => ({
-      label: `เสี่ยงเบาหวาน: ${GDM_FACTOR_TH[g] ?? g}`,
+      label: `เสี่ยงเบาหวาน: ${GDM_RECORDED_FACTOR_TH[g] ?? g}`,
       tone: 'warn',
     })),
   ];

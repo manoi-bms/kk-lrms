@@ -188,6 +188,7 @@ export const GLUCOSE_SCREEN_TESTS = [
   'OGTT_3H',
   'OGTT_UNSPECIFIED',
 ] as const satisfies readonly AncLabTest[];
+export type GlucoseScreenTest = (typeof GLUCOSE_SCREEN_TESTS)[number];
 
 /** Tests that answer whether the baby was screened for Down syndrome, most
  *  exact first. Trisomy 18 and 13 alone do not answer it. */

@@ -70,6 +70,11 @@ export function isHospitalAncLabel(label: string): boolean {
   return !CANON_LABELS.has(label) && !label.startsWith(FALLBACK_PREFIX) && !RULE_ID.test(label);
 }
 
+/** The stored label of a provincial item. */
+export function ancClassifyingLabel(id: number): string {
+  return BY_ID.get(id)?.labelTh ?? ancClassifyingFallbackLabel(id);
+}
+
 /** True for an id outside the provincial list. */
 export function isLocalAncItem(id: number): boolean {
   return !BY_ID.has(id);
@@ -89,7 +94,7 @@ export function classifyAncItems(
   for (const id of itemIds) {
     const item = BY_ID.get(id);
     const level = item?.level ?? 'HR1';
-    labels.push(item?.labelTh ?? names[id] ?? ancClassifyingFallbackLabel(id));
+    labels.push(item ? item.labelTh : (names[id] ?? ancClassifyingFallbackLabel(id)));
     if (LEVEL_ORDER[level] > LEVEL_ORDER[max]) max = level;
   }
   return { level: max, labels };
