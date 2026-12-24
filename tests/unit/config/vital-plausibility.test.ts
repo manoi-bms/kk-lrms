@@ -8,7 +8,7 @@ describe('vital plausibility', () => {
     expect(plausibleVital('pulse', 411)).toBeNull();
     expect(plausibleVital('spo2', 0)).toBeNull();
     expect(plausibleVital('temperature', Number.NaN)).toBeNull();
-    expect(plausibleVital('bloodLossMl', 0)).toBe(0);
+    expect(plausibleVital('bloodLossMl', 0)).toBeNull();
   });
 
   it('drops both halves of a pressure that contradicts itself', () => {

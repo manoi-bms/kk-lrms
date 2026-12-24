@@ -7,19 +7,19 @@ import type { ContractionEntry } from '@/types/api';
 const sampleContractions: ContractionEntry[] = [
   {
     measuredAt: '2026-01-15T10:00:00Z',
-    intervalMin: 5,
+    per10Min: 5,
     durationSec: 40,
     intensity: 'MILD',
   },
   {
     measuredAt: '2026-01-15T10:10:00Z',
-    intervalMin: 3,
+    per10Min: 3,
     durationSec: 50,
     intensity: 'MODERATE',
   },
   {
     measuredAt: '2026-01-15T10:20:00Z',
-    intervalMin: 2,
+    per10Min: 2,
     durationSec: 60,
     intensity: 'STRONG',
   },
@@ -29,14 +29,14 @@ describe('ContractionTable', () => {
   it('renders table headers', () => {
     render(<ContractionTable contractions={sampleContractions} />);
     expect(screen.getByText('เวลา')).toBeTruthy();
-    expect(screen.getByText('ระยะห่าง (นาที)')).toBeTruthy();
-    expect(screen.getByText('ระยะเวลา (วินาที)')).toBeTruthy();
+    expect(screen.getByText('ครั้งใน 10 นาที')).toBeTruthy();
+    expect(screen.getByText('นานครั้งละ (วินาที)')).toBeTruthy();
     expect(screen.getByText('ความรุนแรง')).toBeTruthy();
   });
 
   it('renders contraction rows with correct data', () => {
     render(<ContractionTable contractions={sampleContractions} />);
-    // Check interval values
+    // Check rate values
     expect(screen.getByText('5')).toBeTruthy();
     expect(screen.getByText('3')).toBeTruthy();
     expect(screen.getByText('2')).toBeTruthy();
@@ -76,14 +76,18 @@ describe('ContractionTable', () => {
     expect(screen.getByText('การหดรัดตัวของมดลูก (UC)')).toBeTruthy();
   });
 
-  it('shows dash for null intervalMin', () => {
-    const nullInterval: ContractionEntry[] = [{
-      measuredAt: '2026-01-15T10:00:00Z',
-      intervalMin: null,
-      durationSec: 40,
-      intensity: 'MILD',
-    }];
-    render(<ContractionTable contractions={nullInterval} />);
-    expect(screen.getByText('-')).toBeTruthy();
+  it('shows a dash for what was not recorded', () => {
+    const partial: ContractionEntry[] = [
+      {
+        measuredAt: '2026-01-15T10:00:00Z',
+        per10Min: null,
+        durationSec: 40,
+        intensity: null,
+      },
+    ];
+    render(<ContractionTable contractions={partial} />);
+    // Neither the rate nor the strength is invented.
+    expect(screen.getAllByText('-')).toHaveLength(2);
+    expect(screen.queryByText('เบา')).toBeNull();
   });
 });

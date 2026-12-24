@@ -7,12 +7,10 @@ import { auditActorFromSession } from '@/lib/audit-actor';
 import { ensureInit } from '@/lib/ensure-init';
 import { parsePatientId } from '@/lib/utils';
 import { logger } from '@/lib/logger';
+import { loadContractions } from '@/services/vital-readings';
 import type { ContractionsResponse } from '@/types/api';
 
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ an: string }> },
-) {
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ an: string }> }) {
   try {
     const session = await requireSession();
     if (session instanceof NextResponse) return session;
@@ -21,7 +19,10 @@ export async function GET(
     const { an: patientId } = await params;
     const parsed = parsePatientId(patientId);
     if (!parsed) {
-      return NextResponse.json({ error: 'Invalid patient ID format', code: 'BAD_REQUEST' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Invalid patient ID format', code: 'BAD_REQUEST' },
+        { status: 400 },
+      );
     }
     const { hcode, an } = parsed;
     const db = await getDatabase();
@@ -39,43 +40,12 @@ export async function GET(
     );
 
     if (patients.length === 0) {
-      return NextResponse.json(
-        { error: 'Patient not found', code: 'NOT_FOUND' },
-        { status: 404 },
-      );
+      return NextResponse.json({ error: 'Patient not found', code: 'NOT_FOUND' }, { status: 404 });
     }
 
-    // Contractions derived from vital signs — measured_at intervals
-    const vitals = await db.query<{
-      measured_at: string;
-      cervix_cm: number | null;
-    }>(
-      'SELECT measured_at, cervix_cm FROM cached_vital_signs WHERE patient_id = ? ORDER BY measured_at ASC',
-      [patients[0].id],
-    );
-
-    // Calculate contractions from consecutive measurements
-    const contractions: ContractionsResponse['contractions'] = [];
-    for (let i = 1; i < vitals.length; i++) {
-      const prev = new Date(vitals[i - 1].measured_at).getTime();
-      const curr = new Date(vitals[i].measured_at).getTime();
-      const intervalMin = Math.round((curr - prev) / 60000);
-
-      // Estimate intensity from cervix progression
-      const cervixDiff = (vitals[i].cervix_cm ?? 0) - (vitals[i - 1].cervix_cm ?? 0);
-      let intensity: 'MILD' | 'MODERATE' | 'STRONG' = 'MILD';
-      if (cervixDiff >= 2) intensity = 'STRONG';
-      else if (cervixDiff >= 1) intensity = 'MODERATE';
-
-      contractions.push({
-        measuredAt: vitals[i].measured_at,
-        intervalMin,
-        durationSec: null, // Not available from HOSxP data
-        intensity,
-      });
-    }
-
-    const response: ContractionsResponse = { contractions };
+    const response: ContractionsResponse = {
+      contractions: await loadContractions(db, patients[0].id),
+    };
     return NextResponse.json(response);
   } catch (error) {
     logger.error('contractions_api_failed', { error });

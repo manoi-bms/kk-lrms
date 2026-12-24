@@ -3,8 +3,9 @@
 import { AlertTriangle } from 'lucide-react';
 import { FactGrid, type Fact } from '@/components/shared/FactGrid';
 import { SectionCard } from '@/components/shared/SectionCard';
-import { LABOUR_PHASE_LABEL_TH } from '@/config/obstetric-display';
+import { CONTRACTION_LABEL_TH, LABOUR_PHASE_LABEL_TH } from '@/config/obstetric-display';
 import { cn } from '@/lib/utils';
+import type { ContractionEntry } from '@/types/api';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -15,13 +16,6 @@ interface PartogramEntry {
   dilationCm: number;
   alertLineCm: number | null;
   actionLineCm: number | null;
-}
-
-interface ContractionEntry {
-  measuredAt: string;
-  intervalMin: number | null;
-  durationSec: number | null;
-  intensity: 'MILD' | 'MODERATE' | 'STRONG';
 }
 
 interface LaborProgressCardProps {
@@ -39,12 +33,6 @@ type Phase = keyof typeof LABOUR_PHASE_LABEL_TH;
 const LATENT_MAX_CM = 3;
 const ACTIVE_MAX_CM = 7;
 const FULL_CM = 10;
-
-const INTENSITY_LABELS: Record<string, string> = {
-  MILD: 'เบา',
-  MODERATE: 'ปานกลาง',
-  STRONG: 'รุนแรง',
-};
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -173,7 +161,8 @@ export function LaborProgressCard({ partogramEntries, contractions }: LaborProgr
     },
     {
       label: 'การหดรัดตัวล่าสุด',
-      value: contraction ? (INTENSITY_LABELS[contraction.intensity] ?? null) : null,
+      value: contraction?.intensity ? CONTRACTION_LABEL_TH[contraction.intensity] : null,
+      ...(contraction?.per10Min != null ? { note: `${contraction.per10Min} ครั้งใน 10 นาที` } : {}),
     },
   ];
 

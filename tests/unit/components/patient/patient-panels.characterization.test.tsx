@@ -55,14 +55,13 @@ describe('LaborProgressCard — characterization', () => {
           { measuredAt: ago(3), dilationCm: 4, alertLineCm: null, actionLineCm: null },
           { measuredAt: ago(1), dilationCm: 6, alertLineCm: 8, actionLineCm: 4 },
         ]}
-        contractions={[
-          { measuredAt: ago(1), intervalMin: 3, durationSec: 45, intensity: 'STRONG' },
-        ]}
+        contractions={[{ measuredAt: ago(1), per10Min: 3, durationSec: 45, intensity: 'STRONG' }]}
       />,
     );
     expect(screen.getByText(COPY.phase.active)).toBeInTheDocument();
     expect(screen.getByText('1.0')).toBeInTheDocument(); // (6 − 4) cm / 2 h
     expect(screen.getByText('รุนแรง')).toBeInTheDocument();
+    expect(screen.getByText('3 ครั้งใน 10 นาที')).toBeInTheDocument();
     expect(screen.getByText('เกินเส้นเตือน — พิจารณาเฝ้าระวังใกล้ชิด')).toBeInTheDocument();
     expect(screen.queryByText('เกินเส้นปฏิบัติ — ควรพิจารณาดำเนินการ')).toBeNull();
   });

@@ -7,12 +7,10 @@ import { auditActorFromSession } from '@/lib/audit-actor';
 import { ensureInit } from '@/lib/ensure-init';
 import { parsePatientId } from '@/lib/utils';
 import { logger } from '@/lib/logger';
+import { loadVitalReadings } from '@/services/vital-readings';
 import type { VitalSignsResponse } from '@/types/api';
 
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ an: string }> },
-) {
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ an: string }> }) {
   try {
     const session = await requireSession();
     if (session instanceof NextResponse) return session;
@@ -21,7 +19,10 @@ export async function GET(
     const { an: patientId } = await params;
     const parsed = parsePatientId(patientId);
     if (!parsed) {
-      return NextResponse.json({ error: 'Invalid patient ID format', code: 'BAD_REQUEST' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Invalid patient ID format', code: 'BAD_REQUEST' },
+        { status: 400 },
+      );
     }
     const { hcode, an } = parsed;
     const db = await getDatabase();
@@ -39,68 +40,27 @@ export async function GET(
     );
 
     if (patients.length === 0) {
-      return NextResponse.json(
-        { error: 'Patient not found', code: 'NOT_FOUND' },
-        { status: 404 },
-      );
+      return NextResponse.json({ error: 'Patient not found', code: 'NOT_FOUND' }, { status: 404 });
     }
 
-    const vitals = await db.query<{
-      measured_at: string;
-      maternal_hr: number | null;
-      fetal_hr: string | null;
-      sbp: number | null;
-      dbp: number | null;
-      pph_amount_ml: number | null;
-    }>(
-      'SELECT measured_at, maternal_hr, fetal_hr, sbp, dbp, pph_amount_ml FROM cached_vital_signs WHERE patient_id = ? ORDER BY measured_at ASC',
-      [patients[0].id],
-    );
-
-    let response: VitalSignsResponse = {
-      vitals: vitals.map((v) => ({
-        measuredAt: v.measured_at,
-        maternalHr: v.maternal_hr,
-        fetalHr: v.fetal_hr,
-        sbp: v.sbp,
-        dbp: v.dbp,
-        pphAmountMl: v.pph_amount_ml,
-      })),
-    };
-
-    // Fallback: when no explicit cached_vital_signs rows exist, derive vitals
-    // from partograph observations. Partograph captures pulse + BP + fetal HR
-    // at every timepoint, which is exactly what the vitals card displays.
-    // This matters for webhook-ingested patients (simulator + non-HOSxP
-    // hospitals) that only write to cached_partograph_observations, not to
-    // cached_vital_signs. No-op when vitals is non-empty so HOSxP hospitals
-    // (which write both tables) keep their explicit per-minute nurse notes.
-    if (response.vitals.length === 0) {
-      const obs = await db.query<{
-        observe_datetime: string;
-        pulse: number | null;
-        bp_systolic: number | null;
-        bp_diastolic: number | null;
-        fetal_heart_rate: number | null;
-      }>(
-        `SELECT observe_datetime, pulse, bp_systolic, bp_diastolic, fetal_heart_rate
-         FROM cached_partograph_observations
-         WHERE patient_id = ?
-         ORDER BY observe_datetime ASC`,
-        [patients[0].id],
-      );
-      response = {
-        vitals: obs.map((o) => ({
-          measuredAt: o.observe_datetime,
-          maternalHr: o.pulse,
-          fetalHr: o.fetal_heart_rate != null ? String(o.fetal_heart_rate) : null,
-          sbp: o.bp_systolic,
-          dbp: o.bp_diastolic,
-          pphAmountMl: null,
+    // Nurse notes and the partograph together. The admission reading has its
+    // own place on the page, so it is not repeated here.
+    const readings = (await loadVitalReadings(db, [patients[0].id])).get(patients[0].id) ?? [];
+    const response: VitalSignsResponse = {
+      vitals: readings
+        .filter((r) => r.source !== 'admission')
+        .map((r) => ({
+          measuredAt: r.at,
+          maternalHr: r.pulse,
+          fetalHr: r.fetalHr,
+          sbp: r.sbp,
+          dbp: r.dbp,
+          pphAmountMl: r.bloodLossMl,
+          respiratoryRate: r.respiratoryRate,
+          temperature: r.temperature,
+          spo2: r.spo2,
         })),
-      };
-    }
-
+    };
     return NextResponse.json(response);
   } catch (error) {
     logger.error('vitals_api_failed', { error });

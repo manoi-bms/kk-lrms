@@ -20,6 +20,8 @@
 // us the SyncProgressRun trail, the auth gate (NextAuth-only, hospital from
 // session), and the same code path the Delphi client exercises in prod.
 
+import { intOrNull, numOrNull, strOrNull } from '@/lib/hosxp-row';
+import { pullLaborVitals, type LaborVitalsSection } from '@/lib/labor-vitals-pull';
 import { executeSql } from '@/lib/bms-browser-client';
 import { classifyAncItems } from '@/config/anc-classifying-canon';
 import {
@@ -172,6 +174,8 @@ export interface BrowserPushBody {
     labsTruncated?: boolean;
   };
   partograph?: { observations: BrowserPartographObservation[] };
+  /** Nurse-note vital signs and delivery records of the women in this push. */
+  vitals?: LaborVitalsSection;
   /** Raw HOSxP delivery rows since the server-issued newborn cutoff. */
   newborns?: {
     infants: Record<string, unknown>[];
@@ -207,6 +211,8 @@ export interface BrowserPollResult {
     orderQuery: AncLabOrderQueryStatus;
     ancQueryFailed: boolean;
   };
+  /** Vital signs of admitted women; absent when neither source answered. */
+  vitals?: { read: number; complete: boolean };
   /** Delivery rows read since the server-issued newborn cutoff. */
   newborns?: { infantsRead: number; pregnanciesRead: number };
   /** Referral rows read from the rolling 60-day HOSxP window. */
@@ -573,24 +579,6 @@ const ancClassifyingSql = (): string => `
      AND c.person_anc_id IN (SELECT pa.person_anc_id FROM person_anc pa WHERE ${ancActiveWhere()})`;
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
-
-function strOrNull(v: unknown): string | null {
-  if (v == null) return null;
-  const s = String(v).trim();
-  return s.length > 0 ? s : null;
-}
-
-function intOrNull(v: unknown): number | null {
-  if (v == null || v === '') return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.trunc(n) : null;
-}
-
-function numOrNull(v: unknown): number | null {
-  if (v == null || v === '') return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-}
 
 function isValidCid13(s: string | null): s is string {
   return typeof s === 'string' && /^\d{13}$/.test(s);
@@ -1347,6 +1335,14 @@ export async function runBrowserPoll(opts: RunOptions): Promise<BrowserPollResul
     // unless the row limit was hit (then undefined → server skips).
     const ancActive = ancActiveCids(ancMasters);
 
+    // After the name filter, so a woman it dropped never has vitals read.
+    // Best-effort: a failure costs this cycle's vitals, never the main push.
+    const vitals = await pullLaborVitals(
+      (sql) => runQuery<Record<string, unknown>>(sql, opts),
+      laborPatients.map((p) => p.an),
+    );
+    if (vitals) result.vitals = { read: vitals.readings.length, complete: vitals.complete };
+
     // ─── Newborn deliveries (labour infants + ipt_pregnancy summaries) ────
     // Cutoff comes from the server (GET /api/sync/browser-push) — it self-
     // heals from MAX(born_at) per hospital, so the first cycle backfills a
@@ -1483,6 +1479,7 @@ export async function runBrowserPoll(opts: RunOptions): Promise<BrowserPollResul
     // HOSxP actually returned for this ward.
     if (decision.labor) body.labor = { ...decision.labor, withBirthDate: laborWithBirthDate };
     if (partographs.length > 0) body.partograph = { observations: partographs };
+    if (vitals) body.vitals = vitals;
     if (ancPatients.length > 0 || ancActive !== undefined) {
       body.anc = {
         patients: ancPatients,

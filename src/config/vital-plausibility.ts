@@ -10,7 +10,8 @@ export const VITAL_PLAUSIBLE = {
   respiratoryRate: { min: 4, max: 80 },
   temperature: { min: 30, max: 43 },
   spo2: { min: 40, max: 100 },
-  bloodLossMl: { min: 0, max: 15_000 },
+  /** Every birth loses some blood; 0 is what the form holds when nobody typed. */
+  bloodLossMl: { min: 1, max: 15_000 },
 } as const;
 
 export type VitalName = keyof typeof VITAL_PLAUSIBLE;

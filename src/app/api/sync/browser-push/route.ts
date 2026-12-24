@@ -8,6 +8,11 @@
 // disabled. Each request records a SyncProgressRun (trigger='browser')
 // so admins see browser-driven syncs in the /admin · Sync Status tab
 // and the per-hospital Sync Log.
+import {
+  parseLaborVitals,
+  persistLaborVitals,
+  type PersistVitalsResult,
+} from '@/services/sync/vitals';
 import { createHash } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getDatabase } from '@/db/connection';
@@ -70,6 +75,8 @@ interface BrowserPushBody {
    *  `unknown` — validated by reconcileAncActiveCids before use. */
   anc?: Omit<WebhookAncPayload, 'hospitalCode' | 'type'> & { activeCids?: unknown };
   partograph?: Omit<WebhookPartographPayload, 'hospitalCode' | 'type'>;
+  /** Nurse-note vital signs and delivery records; see parseLaborVitals. */
+  vitals?: unknown;
   /** Raw HOSxP delivery rows (labour infants + ipt_pregnancy summaries)
    *  since the server-issued cutoff — see GET below. */
   newborns?: BrowserNewbornsSection;
@@ -172,6 +179,7 @@ export async function POST(request: NextRequest) {
       };
       ancReconcile?: { closed: number };
       partograph?: { accepted: number; skipped: number };
+      vitals?: PersistVitalsResult;
       newborns?: { upserted: number; journeys: number; failedAns: number };
       referrals?: {
         referouts: BrowserReferoutsResult;
@@ -558,6 +566,39 @@ export async function POST(request: NextRequest) {
           name: 'persist_partograph',
           status: 'warning',
           message: 'Partograph persist failed.',
+          detail: e instanceof Error ? e.message : String(e),
+        });
+      }
+    }
+
+    // Vital signs. After labor, so a woman admitted this cycle has a row.
+    const vitals = body.vitals === undefined ? undefined : parseLaborVitals(body.vitals);
+    if (vitals === null) {
+      hadWarning = true;
+      await appendSyncStep(hospitalId, runId, {
+        name: 'persist_vitals',
+        status: 'warning',
+        message: 'Vital signs section was malformed; not persisted.',
+      });
+    } else if (vitals) {
+      try {
+        const r = await persistLaborVitals(db, hospitalId, vitals);
+        result.vitals = r;
+        await appendSyncStep(hospitalId, runId, {
+          name: 'persist_vitals',
+          status: 'success',
+          message:
+            `${vitals.readings.length} readings for ${vitals.ans.length} women: ` +
+            `${r.written} written, ${r.removed} removed` +
+            (vitals.complete ? '.' : ' (partial pull; nothing erased).'),
+          counts: { readings: vitals.readings.length, ...r },
+        });
+      } catch (e) {
+        hadWarning = true;
+        await appendSyncStep(hospitalId, runId, {
+          name: 'persist_vitals',
+          status: 'warning',
+          message: 'Vital signs persist failed; retried on the next sync.',
           detail: e instanceof Error ? e.message : String(e),
         });
       }

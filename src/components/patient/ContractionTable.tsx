@@ -3,25 +3,20 @@
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { SectionCard } from '@/components/shared/SectionCard';
+import { CONTRACTION_LABEL_TH } from '@/config/obstetric-display';
 import { fmtDateTimeTh } from '@/components/patient/detail/format';
 import type { ContractionEntry } from '@/types/api';
-
-const INTENSITY_LABEL_TH: Record<string, string> = {
-  MILD: 'เบา',
-  MODERATE: 'ปานกลาง',
-  STRONG: 'รุนแรง',
-};
 
 type Row = ContractionEntry & { id: string };
 
 const COLUMNS: DataTableColumn<Row>[] = [
   { key: 'time', header: 'เวลา', cell: (c) => fmtDateTimeTh(c.measuredAt) },
-  { key: 'interval', header: 'ระยะห่าง (นาที)', numeric: true, cell: (c) => c.intervalMin ?? '-' },
-  { key: 'duration', header: 'ระยะเวลา (วินาที)', numeric: true, cell: (c) => c.durationSec ?? '-' },
+  { key: 'rate', header: 'ครั้งใน 10 นาที', numeric: true, cell: (c) => c.per10Min ?? '-' },
+  { key: 'duration', header: 'นานครั้งละ (วินาที)', numeric: true, cell: (c) => c.durationSec ?? '-' },
   {
     key: 'intensity',
     header: 'ความรุนแรง',
-    cell: (c) => INTENSITY_LABEL_TH[c.intensity] ?? INTENSITY_LABEL_TH.MILD,
+    cell: (c) => (c.intensity ? CONTRACTION_LABEL_TH[c.intensity] : '-'),
   },
 ];
 
@@ -34,7 +29,7 @@ export function ContractionTable({ contractions }: { contractions: ContractionEn
       {rows.length === 0 ? (
         <EmptyState
           title="ยังไม่มีข้อมูลการหดรัดตัว"
-          description="จะแสดงเมื่อบันทึกการหดรัดตัวใน HOSxP และซิงค์รอบถัดไป"
+          description="จะแสดงเมื่อบันทึกการหดรัดตัวใน partograph ของ HOSxP และซิงค์รอบถัดไป"
         />
       ) : (
         <DataTable columns={COLUMNS} rows={rows} rowKey={(c) => c.id} maxHeight={560} />

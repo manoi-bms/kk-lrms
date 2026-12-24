@@ -61,3 +61,9 @@ export const LABOUR_STATUS_LABEL_TH: Record<string, string> = {
   DISCHARGED: 'จำหน่าย',
   TRANSFERRED: 'ส่งต่อ',
 };
+
+export const CONTRACTION_LABEL_TH = {
+  MILD: 'เบา',
+  MODERATE: 'ปานกลาง',
+  STRONG: 'รุนแรง',
+} as const;

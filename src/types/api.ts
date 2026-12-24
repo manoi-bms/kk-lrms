@@ -200,6 +200,10 @@ export interface VitalSignEntry {
   sbp: number | null;
   dbp: number | null;
   pphAmountMl: number | null;
+  /** From nurse notes; absent on readings taken from the partograph alone. */
+  respiratoryRate?: number | null;
+  temperature?: number | null;
+  spo2?: number | null;
 }
 
 export interface VitalSignsResponse {
@@ -290,11 +294,12 @@ export interface SsePartographSeverityChangedEvent {
 }
 
 // Contractions
+/** One partograph reading of the contractions, as recorded. */
 export interface ContractionEntry {
   measuredAt: string;
-  intervalMin: number | null;
+  per10Min: number | null;
   durationSec: number | null;
-  intensity: 'MILD' | 'MODERATE' | 'STRONG';
+  intensity: 'MILD' | 'MODERATE' | 'STRONG' | null;
 }
 
 export interface ContractionsResponse {

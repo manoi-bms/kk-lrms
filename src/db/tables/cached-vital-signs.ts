@@ -20,6 +20,11 @@ export const cachedVitalSignsTable: TableDefinition = {
     { name: 'station', type: 'string', maxLength: 10, nullable: true },
     { name: 'hct', type: 'decimal', nullable: true },
     { name: 'pph_amount_ml', type: 'integer', nullable: true },
+    { name: 'respiratory_rate', type: 'integer', nullable: true },
+    { name: 'temperature', type: 'decimal', nullable: true },
+    { name: 'spo2', type: 'integer', nullable: true },
+    // 'nurse_note' or 'delivery' (HOSxP). Null: not synced, so a sync never removes it.
+    { name: 'source', type: 'string', maxLength: 20, nullable: true },
     { name: 'synced_at', type: 'datetime' },
     { name: 'created_at', type: 'datetime' },
   ],
