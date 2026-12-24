@@ -142,6 +142,9 @@ Each says what is shipped today and what to decide.
       "เบาหวาน". That item does not separate diabetes that began before the
       pregnancy. On 2026-12-24: 105 of 1,267 women, 78 of them from this mark. —
       Keep as one number?
+    - One hospital also records "2hr.PG" and "PG Fasting". They are not counted,
+      because the name does not say whether glucose was given. — Is this the
+      75 g OGTT?
     - Everyone is due at 24-28 weeks. An earlier normal result has to be
       repeated. A woman with a risk factor is due from her first visit.
     - Risk factors read: age 35 or more, earlier baby over 4 kg, high blood
@@ -161,9 +164,11 @@ Each says what is shipped today and what to decide.
     - The result is restricted like HIV: only hospitals that look after her see
       it. Others see "จำกัดสิทธิ์". The dashboard shows provincial totals with no
       list of names.
-    - No hospital has sent a result yet, so test names (NIPT, Quad, ดาวน์) come
-      from the terms in use, not from data. — HOSxP data owner: which lab item
-      names do your hospitals use?
+    - One hospital's results have arrived, as lab item "Trisomy 21". A text that
+      names both low and high risk is shown as "ระบบอ่านผลไม่ได้", never as one
+      of them. — Compare a few with HOSxP.
+    - Other names (NIPT, Quad, ดาวน์) are the terms in use, not from data. —
+      HOSxP data owner: which lab item names do the other hospitals use?
 
 18. **Visits made elsewhere (added 2026-12-24, asked for by the owner).** Visits
     a hospital typed into HOSxP as made at another facility now count in the

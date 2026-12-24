@@ -154,6 +154,12 @@ const THAL_RESULT_ID: AncLabResultShape = {
 const FETAL_CHROMOSOME: AncLabResultShape = {
   kind: 'qualitative',
   forms: [
+    // Both answers in one text, often the laboratory's reference note.
+    {
+      pattern:
+        /^(?=[\s\S]*(?:low[\s-]*risk|เสี่ยงต่ำ))(?=[\s\S]*(?:high[\s-]*risk|เสี่ยงสูง))|detected[\s\S]*detected/i,
+      interpretation: 'unknown',
+    },
     {
       pattern:
         /^(?:(?:screen(?:ing)?\s*)?neg(?:ative)?|(?:no|not)\b.*detected|normal|ปกติ|ไม่พบ(?:ความผิดปกติ)?|(?:low[\s-]*risk|(?:ความ)?เสี่ยงต่ำ)\b.*|(?:ความ)?เสี่ยงต่ำ.*)$/i,
@@ -310,7 +316,7 @@ export const ANC_LAB_NAME_RULES: readonly AncLabNameRule[] = [
   { pattern: PLAIN_SUGAR, test: 'OGTT_2H', requireAncLabName: /ogtt.*\b2\s*(hr|hour|ชม)/ },
   { pattern: PLAIN_SUGAR, test: 'OGTT_3H', requireAncLabName: /ogtt.*\b3\s*(hr|hour|ชม)/ },
   { pattern: PLAIN_SUGAR, test: 'OGTT_UNSPECIFIED', requireAncLabName: /ogtt/ },
-  // No hospital had sent one of these when the names were written (2026-12-24).
+  // Seen so far: "Trisomy 21". The other names are the terms in use.
   { pattern: /\bnip[ts]?\b|cf\s*-?\s*dna|non.?invasive prenatal/, test: 'DOWN_NIPT' },
   {
     pattern: /\bquad(ruple)?\b|triple (test|marker)|first trimester screen/,

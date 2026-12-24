@@ -167,6 +167,20 @@ describe('classifyAncLab — names', () => {
     expect(ancLab(name, 'Low risk').canonicalTest).toBe(test);
   });
 
+  // A laboratory's reference note can name both; picking one could mislabel her.
+  it.each([
+    ['High risk > 1:250, Low risk < 1:250'],
+    ['Low risk (cut-off for high risk 1:250)'],
+    ['เสี่ยงต่ำ (เสี่ยงสูง เมื่อมากกว่า 1:250)'],
+    ['ความเสี่ยงสูง 1:250 ความเสี่ยงต่ำ 1:1000'],
+    ['No trisomy 18 detected, trisomy 21 detected'],
+  ])('a chromosome result that says both is not read: %s', (result) => {
+    expect(ancLab('Trisomy 21', result)).toMatchObject({
+      canonicalTest: 'DOWN_SCREEN',
+      interpretation: 'unknown',
+    });
+  });
+
   it.each([
     ['Low risk', 'negative'],
     ['ความเสี่ยงต่ำ', 'negative'],
