@@ -19,13 +19,19 @@ import { ComplicationsTab } from '@/components/maternity/tabs/ComplicationsTab';
 import { InfantTab } from '@/components/maternity/tabs/InfantTab';
 import { BedTab } from '@/components/maternity/tabs/BedTab';
 import { DischargeTab } from '@/components/maternity/tabs/DischargeTab';
+import { FactGrid, type Fact } from '@/components/shared/FactGrid';
+import { FlagChip } from '@/components/shared/FlagChip';
+import { WatchChips } from '@/components/shared/WatchChips';
+import type { StatusTone } from '@/config/status-tone';
 import { allergyStatus } from '@/config/ward-display';
+import { ADMISSION_FACT_LABELS, bedTileFacts, bedWatch, type BedFact } from '@/lib/bed-tile-facts';
+import { formatHosxpDateTime } from '@/lib/hosxp-date';
 
-const ALLERGY_BADGE: Record<ReturnType<typeof allergyStatus>['kind'], string> = {
-  allergy: 'border-danger bg-danger text-white',
-  none: 'border-ok bg-ok-tint text-ok-text',
-  unknown: 'border-warn bg-warn-tint text-warn-text',
-};
+const ALLERGY_TONE = {
+  allergy: 'danger',
+  none: 'neutral',
+  unknown: 'warn',
+} as const satisfies Record<ReturnType<typeof allergyStatus>['kind'], StatusTone>;
 
 export interface PatientDrawerProps {
   open: boolean;
@@ -65,271 +71,79 @@ function fullName(o: BedOccupancy): string {
   return maskName(raw);
 }
 
-function hasValue<T>(value: T | null | undefined): value is T {
-  return value !== null && value !== undefined && value !== '';
+/** When the values in the header were taken. */
+function recordedAt(o: BedOccupancy): string | null {
+  return o.last_assess_date
+    ? formatHosxpDateTime(o.last_assess_date, o.last_assess_time)
+    : formatHosxpDateTime(o.last_observation_at);
 }
 
-function compactDate(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const [datePart] = value.split('T');
-  const [y, m, d] = datePart.split('-').map(Number);
-  if (!y || !m || !d) return null;
-  return `${d}/${m}/${y + 543}`;
-}
-
-function compactTime(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const [hh, mm] = value.split(':');
-  if (!hh || !mm) return null;
-  return `${hh}:${mm}`;
-}
-
-function formatAdmit(occupant: BedOccupancy): string {
-  const date = compactDate(occupant.regdate);
-  const time = compactTime(occupant.regtime);
-  return [date, time].filter(Boolean).join(' ') || '—';
-}
-
-function formatLatestObservation(occupant: BedOccupancy): string | null {
-  if (occupant.last_assess_date) {
-    return [compactDate(occupant.last_assess_date), compactTime(occupant.last_assess_time)]
-      .filter(Boolean)
-      .join(' ');
-  }
-  if (!occupant.last_observation_at) return null;
-  const [datePart, timePart] = occupant.last_observation_at.split('T');
-  return [compactDate(datePart), compactTime(timePart)].filter(Boolean).join(' ');
-}
-
-function formatNumber(value: number | null | undefined, fractionDigits = 0): string | null {
-  if (value === null || value === undefined || Number.isNaN(value)) return null;
-  return fractionDigits > 0
-    ? value.toFixed(fractionDigits).replace(/\.0+$/, '')
-    : String(Math.round(value));
-}
-
-function formatBp(sys: number | null | undefined, dia: number | null | undefined): string | null {
-  return sys !== null && sys !== undefined && dia !== null && dia !== undefined
-    ? `${Math.round(sys)}/${Math.round(dia)}`
-    : null;
-}
-
-function formatRoom(occupant: BedOccupancy): string {
-  return occupant.roomname || occupant.roomno || '—';
-}
-
-function display(value: string | number | null | undefined): string {
-  return hasValue(value) ? String(value) : '—';
-}
-
-function InfoField({
-  label,
-  value,
-  className,
-}: {
-  label: string;
-  value: string | number | null | undefined;
-  className?: string;
-}) {
-  return (
-    <div className={cn('min-w-0', className)}>
-      <div className="text-caption font-semibold text-ink-muted">{label}</div>
-      <div className="mt-0.5 whitespace-normal break-words text-caption font-semibold leading-tight text-ink">
-        {display(value)}
-      </div>
-    </div>
-  );
-}
-
-function VitalCell({
-  label,
-  value,
-  tone = 'default',
-}: {
-  label: string;
-  value: string | number | null | undefined;
-  tone?: 'default' | 'vital' | 'labour' | 'warning';
-}) {
-  return (
-    <div
-      className={cn(
-        'min-h-[42px] rounded border bg-surface-card px-2 py-1.5',
-        tone === 'warning' && 'border-warn/40',
-        tone !== 'warning' && 'border-border',
-      )}
-    >
-      <div
-        className={cn(
-          'text-caption font-bold',
-          tone === 'warning' && 'text-warn-text',
-          tone !== 'warning' && 'text-ink-muted',
-        )}
-      >
-        {label}
-      </div>
-      <div className="mt-0.5 whitespace-nowrap text-caption font-bold leading-none tabular-nums text-ink">
-        {display(value)}
-      </div>
-    </div>
-  );
+function InlineFacts({ facts }: { facts: readonly BedFact[] }) {
+  return facts.map(({ label, value }) => (
+    <span key={label}>
+      <span>{label}</span> <span className="text-ink">{value}</span>
+    </span>
+  ));
 }
 
 function PatientHeader({ occupant }: { occupant: BedOccupancy }) {
   const age = safeAge(occupant.birthday);
-  const name = fullName(occupant);
-  const {
-    an,
-    hn,
-    gravida,
-    ga,
-    bedno,
-    ward,
-    incharge_doctor_name: doctor,
-    blood_grp,
-    allergy_count,
-    pttype_name,
-    prediag,
-    admit_bw_kg,
-    patient_height,
-    last_bp_sys,
-    last_bp_dia,
-    last_temp,
-    last_pulse,
-    last_rr,
-    last_spo2,
-    last_spo2_o2,
-    last_weight,
-    last_height,
-    last_bsa,
-    last_cervix_cm,
-    last_pain,
-  } = occupant;
-  const latestObservation = formatLatestObservation(occupant);
-  const allergy = allergyStatus(allergy_count);
-  const bp = formatBp(last_bp_sys, last_bp_dia);
-  const displayWeight = formatNumber(last_weight ?? admit_bw_kg, 1);
-  const displayHeight = formatNumber(last_height ?? patient_height);
-  const bodyMetrics =
-    [
-      displayWeight ? `${displayWeight} kg` : null,
-      displayHeight ? `${displayHeight} cm` : null,
-      last_bsa ? `BSA ${formatNumber(last_bsa, 2)}` : null,
-    ]
-      .filter(Boolean)
-      .join(' · ') || '—';
-  const demographics =
-    [
-      age !== null ? `${age} ปี` : null,
-      gravida !== null ? `G${gravida}` : null,
-      ga !== null ? `GA ${ga}` : null,
-    ]
-      .filter(Boolean)
-      .join(' · ') || '—';
+  const allergy = allergyStatus(occupant.allergy_count);
+  const now = new Date();
+  // Her shock index stands beside her pulse, so it is not a chip as well.
+  const { pih, meows } = bedWatch(occupant, now);
+  const { main, details } = bedTileFacts(occupant, now);
+  const vitals: Fact[] = [
+    { label: 'ปากมดลูก', value: occupant.last_cervix_cm, unit: 'ซม.' },
+    ...main.map(({ label, value, note, noteTone }) => ({ label, value, note, tone: noteTone })),
+  ];
+  const admission = details.filter((f) => ADMISSION_FACT_LABELS.has(f.label));
+  const otherReadings = details.filter((f) => !ADMISSION_FACT_LABELS.has(f.label));
+  const room = occupant.roomname || occupant.roomno;
+  const taken = recordedAt(occupant);
+  const identity = [
+    occupant.bedno?.trim() && `เตียง ${occupant.bedno.trim()}`,
+    room && `ห้อง ${room}`,
+    age !== null && `อายุ ${age} ปี`,
+    occupant.gravida !== null && `G${occupant.gravida}`,
+    occupant.ga !== null && `${occupant.ga} สัปดาห์`,
+    occupant.blood_grp ? `หมู่เลือด ${occupant.blood_grp}` : 'ไม่ทราบหมู่เลือด',
+  ].filter((v): v is string => !!v);
 
   return (
-    <div className="border-b border-border bg-surface-card px-4 py-2.5">
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
-        <div className="min-w-0">
-          <div className="grid gap-2 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.35fr)] md:items-start">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption font-semibold text-ink-muted">
-                <span className="text-ink">AN {an}</span>
-                <span>HN {hn}</span>
-                <span>วอร์ด {ward}</span>
-              </div>
-              <div className="mt-0.5 whitespace-normal break-words text-body-lg font-semibold leading-tight text-ink">
-                {name}
-              </div>
-              <div className="mt-0.5 text-caption font-medium text-ink">{demographics}</div>
-            </div>
-
-            <div className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-1.5 border-t border-border pt-2 md:border-l md:border-t-0 md:pl-3 md:pt-0">
-              <InfoField label="รับเข้า" value={formatAdmit(occupant)} />
-              <InfoField label="แพทย์" value={doctor} />
-              <InfoField label="สิทธิ" value={pttype_name} />
-              <InfoField label="ร่างกาย" value={bodyMetrics} />
-            </div>
-          </div>
-
-          <div className="mt-2 grid gap-1.5 border-t border-border pt-2 md:grid-cols-[minmax(0,1fr)_220px] md:items-center">
-            <InfoField label="อาการแรกรับ" value={prediag} />
-            <InfoField label="บันทึกล่าสุด" value={latestObservation} />
-          </div>
+    <div className="space-y-4 px-5 pb-4 pt-5">
+      <div className="space-y-1.5 pr-12">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <h2 className="text-title text-ink">{fullName(occupant)}</h2>
+          <FlagChip tone={ALLERGY_TONE[allergy.kind]} title={allergy.titleTh}>
+            {allergy.kind === 'allergy' ? `แพ้ยา ${occupant.allergy_count} รายการ` : allergy.labelTh}
+          </FlagChip>
+          <WatchChips watch={{ pih, meows }} />
         </div>
-
-        <div className="grid grid-cols-[auto_auto] gap-2 lg:justify-end">
-          <div className="grid grid-cols-2 overflow-hidden rounded border border-border bg-surface-muted text-center">
-            <div className="border-r border-border px-2.5 py-1.5">
-              <div className="text-caption font-bold text-ink-muted">เตียง</div>
-              <div className="text-body font-bold leading-none text-ink">
-                {bedno?.trim() || '—'}
-              </div>
-            </div>
-            <div className="px-2.5 py-1.5">
-              <div className="text-caption font-bold text-ink-muted">
-                ห้อง
-              </div>
-              <div className="text-body font-bold leading-none text-ink">
-                {formatRoom(occupant)}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex min-w-[118px] flex-col gap-1">
-            <span
-              title={allergy.titleTh}
-              className={cn('rounded border px-2 py-1 text-center text-caption font-bold', ALLERGY_BADGE[allergy.kind])}
-            >
-              {allergy.kind === 'allergy' ? `แพ้ยา ${allergy_count} รายการ` : allergy.labelTh}
-            </span>
-            <span className="rounded border border-border bg-surface-card px-2 py-1 text-center text-caption font-bold text-ink">
-              หมู่เลือด {blood_grp || '—'}
-            </span>
-          </div>
-        </div>
+        <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-body text-ink">
+          {identity.map((part) => (
+            <span key={part}>{part}</span>
+          ))}
+        </p>
+        <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-label tabular-nums text-ink-muted">
+          <span>
+            AN <span>{occupant.an}</span>
+          </span>
+          <span>
+            HN <span>{occupant.hn}</span>
+          </span>
+          <span>
+            รับไว้ {formatHosxpDateTime(occupant.regdate, occupant.regtime) ?? 'ไม่ทราบเวลา'}
+          </span>
+          <InlineFacts facts={admission} />
+        </p>
       </div>
-
-      <div className="mt-2 rounded-md border border-border bg-surface-muted p-2">
-        <div className="grid grid-cols-5 gap-1.5 lg:grid-cols-10">
-          <VitalCell label="BP" value={bp} tone="vital" />
-          <VitalCell
-            label="T"
-            value={last_temp != null ? `${formatNumber(last_temp, 1)} °C` : null}
-            tone="vital"
-          />
-          <VitalCell
-            label="P"
-            value={last_pulse != null ? `${Math.round(last_pulse)}/นาที` : null}
-            tone="vital"
-          />
-          <VitalCell
-            label="R"
-            value={last_rr != null ? `${Math.round(last_rr)}/นาที` : null}
-            tone="vital"
-          />
-          <VitalCell
-            label="SpO₂ RA"
-            value={last_spo2 != null ? `${Math.round(last_spo2)}%` : null}
-            tone="vital"
-          />
-          <VitalCell
-            label="O₂"
-            value={last_spo2_o2 != null ? `${Math.round(last_spo2_o2)}%` : null}
-            tone="vital"
-          />
-          <VitalCell
-            label="Cx"
-            value={last_cervix_cm != null ? `${last_cervix_cm} ซม.` : null}
-            tone="labour"
-          />
-          <VitalCell
-            label="ปวด"
-            value={last_pain != null ? `${last_pain}/10` : null}
-            tone="warning"
-          />
-          <VitalCell label="GA" value={ga != null ? `${ga} สัปดาห์` : null} tone="labour" />
-          <VitalCell label="G" value={gravida != null ? gravida : null} tone="labour" />
-        </div>
+      <div className="space-y-2">
+        <FactGrid facts={vitals} className="grid-cols-3 md:grid-cols-5" />
+        <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-label tabular-nums text-ink-muted">
+          <InlineFacts facts={otherReadings} />
+          <span>{taken ? `บันทึกล่าสุด ${taken}` : 'ยังไม่มีบันทึกการตรวจตั้งแต่รับไว้'}</span>
+        </p>
       </div>
     </div>
   );
@@ -364,12 +178,7 @@ export function PatientDrawer({ open, occupant, onClose }: PatientDrawerProps) {
   if (!open) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="ข้อมูลผู้ป่วย"
-      className="fixed inset-0 z-50 flex"
-    >
+    <div role="dialog" aria-modal="true" aria-label="ข้อมูลผู้ป่วย" className="fixed inset-0 z-50 flex">
       {/* Backdrop — click outside to close. Not a button so screen readers don't
           announce a duplicate close affordance; the X button handles that. */}
       <div
@@ -387,108 +196,103 @@ export function PatientDrawer({ open, occupant, onClose }: PatientDrawerProps) {
           inside, and the bottom of the active tab falls below the dialog. */}
       <div
         className={cn(
-          'flex h-full max-h-screen min-h-0 w-full flex-col bg-surface-card shadow-xl',
+          'relative flex h-full max-h-screen min-h-0 w-full flex-col bg-surface-card shadow-xl',
           'max-w-[1100px] md:w-[85vw] lg:w-[70vw] xl:w-[60vw]',
           'animate-in slide-in-from-right',
         )}
       >
-        <div className="flex items-start justify-between">
-          <div className="flex-1 min-w-0">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="ปิด"
+          className="absolute right-2 top-1 z-20 inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface-card text-ink-muted outline-none transition-colors hover:bg-surface-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-brand md:right-3 md:top-3"
+        >
+          <X className="h-5 w-5" aria-hidden />
+        </button>
+        {/* On a phone the header is taller than half the screen, so all of it
+            scrolls and only the tabs stay; from md up the open tab scrolls. */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain md:overflow-hidden">
+          <div className="border-b border-border">
             {occupant ? (
               <PatientHeader occupant={occupant} />
             ) : (
-              <div
-                className="flex flex-col gap-2 border-b border-border px-4 py-3"
-                aria-busy="true"
-              >
-                {/* 3 skeleton rows mimic the AN/name/details lines while data
-                    arrives. The visually-hidden text keeps the existing
-                    "กำลังโหลด" / "Loading" assertion happy. */}
+              <div className="space-y-2 px-5 py-5" aria-busy="true">
                 <div
-                  className="h-3 w-32 animate-pulse rounded bg-surface-muted"
                   aria-hidden="true"
+                  className="h-6 w-56 animate-pulse rounded bg-surface-muted"
                 />
                 <div
-                  className="h-4 w-48 animate-pulse rounded bg-surface-muted"
                   aria-hidden="true"
-                />
-                <div
-                  className="h-3 w-24 animate-pulse rounded bg-surface-muted"
-                  aria-hidden="true"
+                  className="h-4 w-80 animate-pulse rounded bg-surface-muted"
                 />
                 <span className="sr-only">กำลังโหลดข้อมูลผู้คลอด…</span>
               </div>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="ปิด"
-            className={cn(
-              'm-2 inline-flex h-8 w-8 items-center justify-center rounded-md',
-              'text-ink-muted hover:bg-surface-muted hover:text-ink',
-              'focus:outline-none focus:ring-2 focus:ring-brand',
-            )}
-          >
-            <X className="h-4 w-4" aria-hidden />
-            <span className="sr-only">ปิด</span>
-          </button>
-        </div>
 
-        {occupant && (
-          // min-h-0 here for the same flexbox-shrink reason as on the panel:
-          // without it, the wrapper expands to fit the active Tabs's content
-          // and the inner scroller never receives a bounded height.
-          <div className="min-h-0 flex-1 overflow-hidden">
-            <Tabs
-              defaultValue={PATIENT_DRAWER_TABS[0].value}
-              className="flex h-full min-h-0 flex-col gap-2 px-4 py-3"
-            >
-              <TabsList variant="line" className="h-auto flex-wrap justify-start gap-1">
-                {PATIENT_DRAWER_TABS.map((t) => (
-                  <TabsTrigger key={t.value} value={t.value}>
-                    {t.label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-              {/* min-h-0 is the critical bit: without it, the flex child
+          {occupant && (
+            // min-h-0 here for the same flexbox-shrink reason as on the panel:
+            // without it, the wrapper expands to fit the active Tabs's content
+            // and the inner scroller never receives a bounded height.
+            <div className="md:min-h-0 md:flex-1 md:overflow-hidden">
+              <Tabs
+                defaultValue={PATIENT_DRAWER_TABS[0].value}
+                className="flex min-h-0 flex-col gap-0 md:h-full"
+              >
+                {/* Ten tabs do not fit a phone: the row scrolls sideways. */}
+                <TabsList
+                  variant="line"
+                  className="sticky top-0 z-10 w-full shrink-0 justify-start gap-0 overflow-x-auto overflow-y-hidden border-b border-border bg-surface-card py-0 pl-3 pr-14 group-data-horizontal/tabs:h-12 md:static md:pr-3"
+                >
+                  {PATIENT_DRAWER_TABS.map((t) => (
+                    <TabsTrigger
+                      key={t.value}
+                      value={t.value}
+                      className="h-full flex-none rounded-none px-3 text-body text-ink-muted after:bg-brand hover:text-ink data-active:font-semibold data-active:text-brand group-data-horizontal/tabs:after:bottom-0"
+                    >
+                      {t.label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+                {/* min-h-0 is the critical bit: without it, the flex child
                   grows to fit its tallest tab's content rather than capping
                   at the parent's height, so overflow-auto has nothing to
                   scroll. The Discharge tab (4 sections) was the first to
                   surface this since other tabs fit within ~80vh. */}
-              <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
-                {PATIENT_DRAWER_TABS.map((t) => (
-                  <TabsContent key={t.value} value={t.value}>
-                    {t.value === 'partograph' ? (
-                      <PartographTab an={occupant.an} occupant={occupant} />
-                    ) : t.value === 'vitals' ? (
-                      <VitalsTab an={occupant.an} />
-                    ) : t.value === 'prelabour' ? (
-                      <PreLabourTab an={occupant.an} />
-                    ) : t.value === 'stage' ? (
-                      <StageTab an={occupant.an} />
-                    ) : t.value === 'medications' ? (
-                      <MedicationsTab an={occupant.an} />
-                    ) : t.value === 'stage-med' ? (
-                      <StageMedTab an={occupant.an} />
-                    ) : t.value === 'complications' ? (
-                      <ComplicationsTab an={occupant.an} />
-                    ) : t.value === 'infant' ? (
-                      <InfantTab an={occupant.an} />
-                    ) : t.value === 'bed' ? (
-                      <BedTab occupant={occupant} />
-                    ) : (
-                      // Terminal branch — the only remaining tab is 'discharge'.
-                      // Every PATIENT_DRAWER_TABS value now has a real branch, so
-                      // there is no placeholder fallback to render.
-                      <DischargeTab occupant={occupant} />
-                    )}
-                  </TabsContent>
-                ))}
-              </div>
-            </Tabs>
-          </div>
-        )}
+                <div className="px-1 py-1 md:min-h-0 md:flex-1 md:overflow-auto md:overscroll-contain">
+                  {PATIENT_DRAWER_TABS.map((t) => (
+                    <TabsContent key={t.value} value={t.value}>
+                      {t.value === 'partograph' ? (
+                        <PartographTab an={occupant.an} occupant={occupant} />
+                      ) : t.value === 'vitals' ? (
+                        <VitalsTab an={occupant.an} />
+                      ) : t.value === 'prelabour' ? (
+                        <PreLabourTab an={occupant.an} />
+                      ) : t.value === 'stage' ? (
+                        <StageTab an={occupant.an} />
+                      ) : t.value === 'medications' ? (
+                        <MedicationsTab an={occupant.an} />
+                      ) : t.value === 'stage-med' ? (
+                        <StageMedTab an={occupant.an} />
+                      ) : t.value === 'complications' ? (
+                        <ComplicationsTab an={occupant.an} />
+                      ) : t.value === 'infant' ? (
+                        <InfantTab an={occupant.an} />
+                      ) : t.value === 'bed' ? (
+                        <BedTab occupant={occupant} />
+                      ) : (
+                        // Terminal branch — the only remaining tab is 'discharge'.
+                        // Every PATIENT_DRAWER_TABS value now has a real branch, so
+                        // there is no placeholder fallback to render.
+                        <DischargeTab occupant={occupant} />
+                      )}
+                    </TabsContent>
+                  ))}
+                </div>
+              </Tabs>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

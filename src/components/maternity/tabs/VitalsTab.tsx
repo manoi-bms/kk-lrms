@@ -14,6 +14,9 @@ import type { NurseNoteRow } from '@/types/maternity-ward';
 import { VitalSignChart } from '@/components/maternity/vitals/VitalSignChart';
 import { VitalSignEntryDialog } from '@/components/maternity/VitalSignEntryDialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { AddButton, FormButton, NoRecords, RecordTable, TabStatus } from '../shared/DrawerForm';
+import { hosxpWriteErrorText } from '@/lib/actionable-errors';
+import { formatHosxpDateTime } from '@/lib/hosxp-date';
 
 type DialogState =
   | { open: false }
@@ -29,13 +32,10 @@ export function VitalsTab({ an }: { an: string }) {
 
   const [dialog, setDialog] = useState<DialogState>({ open: false });
   const [saving, setSaving] = useState(false);
+  const [writeError, setWriteError] = useState<string | null>(null);
 
-  if (!config) {
-    return <div className="p-4 text-slate-500">ไม่พร้อมใช้งาน (ไม่มี BMS session)</div>;
-  }
-  if (isLoading) return <div className="p-4 text-slate-500">กำลังโหลด…</div>;
-  if (error) {
-    return <div className="p-4 text-danger-text">โหลดไม่สำเร็จ: {(error as Error).message}</div>;
+  if (!config || isLoading || error) {
+    return <TabStatus hasSession={!!config} error={error as Error | undefined} />;
   }
 
   const hcode = userInfo?.hospcode ?? '';
@@ -43,10 +43,12 @@ export function VitalsTab({ an }: { an: string }) {
   const isEmpty = rows.length === 0;
 
   function openAdd() {
+    setWriteError(null);
     setDialog({ open: true, mode: 'add', row: null });
   }
   function openEdit(row: NurseNoteRow) {
     if (row.nurse_note_id === undefined) return;
+    setWriteError(null);
     setDialog({ open: true, mode: 'edit', row });
   }
   function closeDialog() {
@@ -56,10 +58,14 @@ export function VitalsTab({ an }: { an: string }) {
   async function handleSave(payload: Partial<NurseNoteRow>) {
     if (!config || !userInfo) return;
     setSaving(true);
+    setWriteError(null);
     try {
       await upsertNurseNote(config, userInfo, an, payload, hcode);
       await mutate();
       closeDialog();
+    } catch (e) {
+      setWriteError(hosxpWriteErrorText('บันทึกสัญญาณชีพ', e));
+      void mutate();
     } finally {
       setSaving(false);
     }
@@ -68,10 +74,14 @@ export function VitalsTab({ an }: { an: string }) {
   async function handleDelete(id: number) {
     if (!config || !userInfo) return;
     setSaving(true);
+    setWriteError(null);
     try {
       await deleteNurseNote(config, userInfo, id, hcode);
       await mutate();
       closeDialog();
+    } catch (e) {
+      setWriteError(hosxpWriteErrorText('ลบสัญญาณชีพ', e));
+      void mutate();
     } finally {
       setSaving(false);
     }
@@ -85,14 +95,9 @@ export function VitalsTab({ an }: { an: string }) {
             <TabsTrigger value="chart">กราฟ</TabsTrigger>
             <TabsTrigger value="table">ตาราง</TabsTrigger>
           </TabsList>
-          <button
-            type="button"
-            onClick={openAdd}
-            disabled={dialog.open}
-            className="ml-auto rounded bg-ok-text px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
-          >
-            + เพิ่มข้อมูลใหม่
-          </button>
+          <AddButton onClick={openAdd} disabled={dialog.open} className="ml-auto">
+            เพิ่มข้อมูลใหม่
+          </AddButton>
         </div>
 
         <TabsContent value="chart">
@@ -103,54 +108,49 @@ export function VitalsTab({ an }: { an: string }) {
 
         <TabsContent value="table">
           {isEmpty ? (
-            <div className="p-4 text-slate-500">ไม่พบข้อมูล</div>
+            <NoRecords>
+              กดปุ่ม <strong>เพิ่มข้อมูลใหม่</strong> ด้านบนเพื่อบันทึกครั้งแรก
+            </NoRecords>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-xs text-slate-500">
-                    <th className="py-2">วันที่/เวลา</th>
-                    <th>Pulse</th>
-                    <th>BP</th>
-                    <th>Temp</th>
-                    <th>RR</th>
-                    <th>SpO₂</th>
-                    <th className="text-right">การจัดการ</th>
+            <RecordTable
+              columns={[
+                { label: 'วันที่และเวลา' },
+                { label: 'ชีพจร' },
+                { label: 'ความดัน' },
+                { label: 'อุณหภูมิ' },
+                { label: 'หายใจ' },
+                { label: 'SpO₂' },
+                { label: 'การจัดการ', end: true },
+              ]}
+            >
+              {rows.map((row, i) => {
+                const id = row.nurse_note_id;
+                return (
+                  <tr key={id ?? i}>
+                    <td className="tabular-nums">
+                      {formatHosxpDateTime(row.note_date, row.note_time) ?? '—'}
+                    </td>
+                    <td>{row.pulse ?? '—'}</td>
+                    <td>
+                      {row.bp_systolic ?? '—'}/{row.bp_diastolic ?? '—'}
+                    </td>
+                    <td>{row.temperature ?? '—'}</td>
+                    <td>{row.respiratory_rate ?? '—'}</td>
+                    <td>{row.spo2_ra ?? '—'}</td>
+                    <td className="text-right">
+                      <FormButton
+                        small
+                        onClick={() => openEdit(row)}
+                        disabled={dialog.open || id === undefined}
+                        title={id === undefined ? 'รายการนี้ไม่มีรหัสจาก HOSxP จึงแก้ไขที่นี่ไม่ได้' : ''}
+                      >
+                        แก้ไข
+                      </FormButton>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row, i) => {
-                    const id = row.nurse_note_id;
-                    return (
-                      <tr key={id ?? i} className="border-b">
-                        <td className="py-2 tabular-nums">
-                          {row.note_date ?? '-'}
-                          {row.note_time ? ` ${String(row.note_time).slice(0, 5)}` : ''}
-                        </td>
-                        <td>{row.pulse ?? '-'}</td>
-                        <td>
-                          {row.bp_systolic ?? '-'}/{row.bp_diastolic ?? '-'}
-                        </td>
-                        <td>{row.temperature ?? '-'}</td>
-                        <td>{row.respiratory_rate ?? '-'}</td>
-                        <td>{row.spo2_ra ?? '-'}</td>
-                        <td className="text-right">
-                          <button
-                            type="button"
-                            onClick={() => openEdit(row)}
-                            disabled={dialog.open || id === undefined}
-                            title={id === undefined ? 'รายการนี้ไม่มี PK ไม่สามารถแก้ไข' : ''}
-                            className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 disabled:opacity-50"
-                          >
-                            แก้ไข
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                );
+              })}
+            </RecordTable>
           )}
         </TabsContent>
       </Tabs>
@@ -162,6 +162,7 @@ export function VitalsTab({ an }: { an: string }) {
           mode={dialog.mode}
           initialRow={dialog.mode === 'edit' ? dialog.row : null}
           saving={saving}
+          writeError={writeError}
           onSave={(payload) => void handleSave(payload)}
           onDelete={(id) => void handleDelete(id)}
           onCancel={closeDialog}

@@ -276,6 +276,23 @@ describe('PartographTab entry dialog — Batch 1', () => {
     expect(within(dlg).getByRole('button', { name: /^ลบ$/ })).toBeInTheDocument();
   });
 
+  it('a save or delete that fails says so inside the dialog', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    mockDelete.mockRejectedValue(new Error('rest 500'));
+    mockUpsert.mockRejectedValue(new Error('rest 501'));
+    await openTable([makeRow({ contraction_duration_sec: 40, contraction_strength: 'Moderate' })]);
+    await waitFor(() => expect(screen.getByText('140')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /^แก้ไข$/ }));
+    const dlg = await screen.findByRole('dialog');
+    fireEvent.click(within(dlg).getByRole('button', { name: /^ลบ$/ }));
+    expect(await within(dlg).findByRole('alert')).toHaveTextContent(/ลบ.*ไม่สำเร็จ.*rest 500/);
+    fireEvent.click(within(dlg).getByRole('button', { name: /^บันทึก$/ }));
+    await waitFor(() =>
+      expect(within(dlg).getByRole('alert')).toHaveTextContent(/บันทึก.*ไม่สำเร็จ.*rest 501/),
+    );
+    confirm.mockRestore();
+  });
+
   it('delete inside dialog calls deletePartograph after confirm', async () => {
     const origConfirm = window.confirm;
     window.confirm = vi.fn().mockReturnValue(true);
@@ -379,7 +396,7 @@ describe('PartographTab — status panel (Batch 2)', () => {
     ]);
     const panel = within(dlg).getByTestId('partograph-status');
     expect(panel).toHaveTextContent(/2 รายการ/);
-    expect(panel).toHaveTextContent(/LATENT/);
+    expect(panel).toHaveTextContent(/ระยะแฝง/);
   });
 
   it('flips to ACTIVE phase when the current dilation is ≥4', async () => {
@@ -388,7 +405,7 @@ describe('PartographTab — status panel (Batch 2)', () => {
       target: { value: '5' },
     });
     const panel = within(dlg).getByTestId('partograph-status');
-    expect(panel).toHaveTextContent(/ACTIVE/);
+    expect(panel).toHaveTextContent(/ระยะเร่ง/);
   });
 });
 

@@ -78,10 +78,9 @@ describe('ComplicationsTab', () => {
       },
     ]);
     render(<ComplicationsTab an="AN1" />, { wrapper });
-    await waitFor(
-      () => expect(screen.getByText('Postpartum hemorrhage')).toBeInTheDocument(),
-      { timeout: 2000 },
-    );
+    await waitFor(() => expect(screen.getByText('Postpartum hemorrhage')).toBeInTheDocument(), {
+      timeout: 2000,
+    });
     expect(screen.getByText('PPH treated')).toBeInTheDocument();
   });
 
@@ -96,7 +95,9 @@ describe('ComplicationsTab', () => {
     });
     mockGetComps.mockResolvedValue([]);
     render(<ComplicationsTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText(/ไม่พบข้อมูล/)).toBeInTheDocument(), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByText(/ไม่พบข้อมูล/)).toBeInTheDocument(), {
+      timeout: 2000,
+    });
   });
 
   it('renders error state when fetch fails', async () => {
@@ -110,14 +111,18 @@ describe('ComplicationsTab', () => {
     });
     mockGetComps.mockRejectedValue(new Error('BMS down'));
     render(<ComplicationsTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText(/โหลดไม่สำเร็จ.*BMS down/)).toBeInTheDocument(), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByText(/โหลดไม่สำเร็จ.*BMS down/)).toBeInTheDocument(), {
+      timeout: 2000,
+    });
   });
 
   it('shows empty when labour record missing (no ipt_labour_id, no complications fetched)', async () => {
     mockBmsSession.mockReturnValue({ config: cfg });
     mockGetLabour.mockResolvedValue(null);
     render(<ComplicationsTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText(/ไม่พบข้อมูล/)).toBeInTheDocument(), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByText(/ไม่พบข้อมูล/)).toBeInTheDocument(), {
+      timeout: 2000,
+    });
     expect(mockGetComps).not.toHaveBeenCalled();
   });
 });
@@ -161,6 +166,20 @@ describe('ComplicationsTab CRUD', () => {
       ipt_labour_complication_id: 1,
       complication_note: 'updated',
     });
+  });
+
+  it('a delete that fails says so and keeps the row', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    mockBmsSession.mockReturnValue({ config: cfg, userInfo });
+    mockGetLabour.mockResolvedValue(labourRow);
+    mockGetComps.mockResolvedValue([compRow]);
+    mockDelete.mockRejectedValue(new Error('rest 500'));
+    render(<ComplicationsTab an="AN1" />, { wrapper });
+    await waitFor(() => expect(screen.getByText('Postpartum hemorrhage')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /ลบ/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/ลบ.*ไม่สำเร็จ.*rest 500/);
+    expect(screen.getByText('Postpartum hemorrhage')).toBeInTheDocument();
+    confirm.mockRestore();
   });
 
   it('delete calls deleteComplication after confirm', async () => {

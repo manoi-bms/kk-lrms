@@ -7,17 +7,13 @@
 // PartographCDSBeforePost + DoSoftConfirmations from the Delphi unit.
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { useMemo, useState } from 'react';
 import type { PartographRow } from '@/types/maternity-ward';
-import { cn, formatRelativeTime } from '@/lib/utils';
-import { ChipRow, type ChipTone } from './shared/DraggableChips';
-import { BeDateTimeInput } from './shared/BeDateTimeInputs';
+import { LABOUR_PHASE_LABEL_TH } from '@/config/obstetric-display';
+import { formatRelativeTime } from '@/lib/utils';
+import type { ChipTone } from './shared/DraggableChips';
+import { FoldedSection, FormButton, FormSection } from './shared/DrawerForm';
+import { EntryDialog, EntryField } from './shared/EntryDialog';
 
 type Mode = 'add' | 'edit';
 
@@ -29,6 +25,8 @@ export interface PartographEntryDialogProps {
   /** All observations for this AN (used for prev-row / hour_no / soft-confirm). */
   observations: PartographRow[];
   saving: boolean;
+  /** Why the last save or delete failed. What was typed stays in the form. */
+  writeError: string | null;
   onSave: (payload: Partial<PartographRow>) => void;
   onDelete: (id: number) => void;
   onCancel: () => void;
@@ -165,9 +163,7 @@ function buildPayload(draft: DraftState): Partial<PartographRow> {
   return {
     // Re-serialize the local datetime back to ISO-ish so the server stays
     // timezone-agnostic (BMS stores naive datetimes).
-    observe_datetime: draft.observe_datetime
-      ? `${draft.observe_datetime}:00`
-      : undefined,
+    observe_datetime: draft.observe_datetime ? `${draft.observe_datetime}:00` : undefined,
     hour_no: toIntOrNull(draft.hour_no),
     fetal_heart_rate: toIntOrNull(draft.fetal_heart_rate),
     amniotic_fluid: toStrOrNull(draft.amniotic_fluid),
@@ -240,10 +236,7 @@ function hasClinicalValue(payload: Partial<PartographRow>): boolean {
 
 // BeforePost port — returns a Thai error string when the payload is
 // semantically invalid, or null when it's OK to proceed.
-function beforePostValidation(
-  payload: Partial<PartographRow>,
-  nowMs: number,
-): string | null {
+function beforePostValidation(payload: Partial<PartographRow>, nowMs: number): string | null {
   if (payload.observe_datetime) {
     const obsMs = Date.parse(payload.observe_datetime);
     if (Number.isFinite(obsMs) && obsMs > nowMs) {
@@ -253,14 +246,14 @@ function beforePostValidation(
   const hasUml = payload.oxytocin_uml !== null && payload.oxytocin_uml !== undefined;
   const hasDrops = payload.oxytocin_drops_min !== null && payload.oxytocin_drops_min !== undefined;
   if (hasUml !== hasDrops) {
-    return 'Oxytocin U/mL และ หยด/นาที ต้องกรอกทั้งคู่ หรือปล่อยว่างทั้งคู่';
+    return 'กรอกความเข้มข้นและอัตราหยดของ Oxytocin ให้ครบทั้งสองช่อง หรือปล่อยว่างทั้งคู่';
   }
   const per10 = payload.contraction_per_10min;
   if (per10 !== null && per10 !== undefined && per10 > 0) {
     const dur = payload.contraction_duration_sec;
     const str = payload.contraction_strength;
     if (dur === null || dur === undefined || !str) {
-      return 'เมื่อระบุการหดรัดตัวของมดลูก > 0 ต้องระบุระยะเวลาและความแรงด้วย';
+      return 'เมื่อมีการหดรัดตัวของมดลูก ต้องระบุว่านานครั้งละกี่วินาทีและแรงแค่ไหนด้วย';
     }
   }
   return null;
@@ -313,7 +306,7 @@ function softConfirmations(
       hour: '2-digit',
       minute: '2-digit',
     });
-    msgs.push(`มีข้อมูล partograph ภายใน 5 นาทีที่เวลา ${time} ต้องการบันทึกต่อหรือไม่ ?`);
+    msgs.push(`มีบันทึกพาร์โทกราฟเวลา ${time} อยู่แล้ว ห่างกันไม่เกิน 5 นาที ต้องการบันทึกต่อหรือไม่`);
   }
 
   const newest = priors[0];
@@ -328,157 +321,16 @@ function softConfirmations(
     curDil > 0 &&
     curDil < prevDil
   ) {
-    msgs.push(
-      `Cervical dilation ลดลงจาก ${prevDil} cm เป็น ${curDil} cm ต้องการบันทึกต่อหรือไม่ ?`,
-    );
+    msgs.push(`ปากมดลูกลดลงจาก ${prevDil} ซม. เป็น ${curDil} ซม. ต้องการบันทึกต่อหรือไม่`);
   }
 
   if ((obsMs - newest._ms) / 3_600_000 > 2) {
-    msgs.push('ข้อมูลล่าสุดเก่ากว่า 2 ชั่วโมง ต้องการบันทึกต่อหรือไม่ ?');
+    msgs.push('บันทึกครั้งล่าสุดห่างไปเกิน 2 ชั่วโมง ต้องการบันทึกต่อหรือไม่');
   }
   return msgs;
 }
 
-// Categorical clinical palette — mirrors the v2 ward bed-tile color system so
-// section identity carries through from the at-a-glance grid into the entry
-// dialog. Each tone is a (foreground, soft background, ring) trio.
-type SectionTone =
-  | 'fhr'       // rose / heart
-  | 'labour'    // indigo / partograph progress
-  | 'cont'      // violet / contractions
-  | 'vitals'    // cyan / nurse-note vitals
-  | 'interv'    // emerald / IV / Oxytocin
-  | 'urine'     // amber
-  | 'pps'       // sky / postpartum
-  | 'biometric' // amber
-  | 'pv'        // indigo
-  | 'pe'        // emerald
-  | 'icu'       // rose
-  | 'fluid'     // sky
-  | 'slate';    // neutral
-
-const TONE_TOKENS: Record<
-  SectionTone,
-  { ink: string; bar: string; bg: string; ring: string }
-> = {
-  // categorical, not risk — allowlisted (section tones keep their own hues)
-  fhr:       { ink: 'text-rose-700',     bar: 'bg-rose-500',     bg: 'bg-rose-50/40',     ring: 'ring-rose-200/60' },
-  labour:    { ink: 'text-indigo-700',   bar: 'bg-indigo-500',   bg: 'bg-indigo-50/40',   ring: 'ring-indigo-200/60' },
-  cont:      { ink: 'text-violet-700',   bar: 'bg-violet-500',   bg: 'bg-violet-50/40',   ring: 'ring-violet-200/60' },
-  vitals:    { ink: 'text-cyan-700',     bar: 'bg-cyan-500',     bg: 'bg-cyan-50/40',     ring: 'ring-cyan-200/60' },
-  interv:    { ink: 'text-emerald-700',  bar: 'bg-emerald-500',  bg: 'bg-emerald-50/40',  ring: 'ring-emerald-200/60' },
-  urine:     { ink: 'text-amber-700',    bar: 'bg-amber-500',    bg: 'bg-amber-50/40',    ring: 'ring-amber-200/60' },
-  pps:       { ink: 'text-sky-700',      bar: 'bg-sky-500',      bg: 'bg-sky-50/40',      ring: 'ring-sky-200/60' },
-  biometric: { ink: 'text-amber-700',    bar: 'bg-amber-500',    bg: 'bg-amber-50/40',    ring: 'ring-amber-200/60' },
-  pv:        { ink: 'text-indigo-700',   bar: 'bg-indigo-500',   bg: 'bg-indigo-50/40',   ring: 'ring-indigo-200/60' },
-  pe:        { ink: 'text-emerald-700',  bar: 'bg-emerald-500',  bg: 'bg-emerald-50/40',  ring: 'ring-emerald-200/60' },
-  icu:       { ink: 'text-rose-700',     bar: 'bg-rose-500',     bg: 'bg-rose-50/40',     ring: 'ring-rose-200/60' },
-  fluid:     { ink: 'text-sky-700',      bar: 'bg-sky-500',      bg: 'bg-sky-50/40',      ring: 'ring-sky-200/60' },
-  slate:     { ink: 'text-slate-600',    bar: 'bg-slate-400',    bg: 'bg-slate-50/60',    ring: 'ring-slate-200/60' },
-};
-
-type SectionProps = {
-  title: string;
-  /** Tailwind grid-cols classes for the inner field grid. */
-  cols?: string;
-  /** Quick-pick chip row to render between the heading and the fields. */
-  chips?: React.ReactNode;
-  /** Categorical clinical color — sets the left bar + heading + tinted background. */
-  tone?: SectionTone;
-  children: React.ReactNode;
-};
-// Section: a colored 3px left bar carries categorical identity (matches the
-// v2 ward bed-tile color system), a mono caps title in the same hue, and a
-// dense field grid below. The optional `chips` slot renders quick-pick rows
-// between the heading and the field grid.
-function Section({
-  title,
-  cols = 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4',
-  chips,
-  tone = 'slate',
-  children,
-}: SectionProps) {
-  const t = TONE_TOKENS[tone];
-  return (
-    <section className={cn('relative overflow-hidden rounded-lg bg-white shadow-sm ring-1', t.ring)}>
-      <span aria-hidden className={cn('absolute left-0 top-0 bottom-0 w-1', t.bar)} />
-      <h4
-        className={cn(
-          'flex items-center gap-2 border-b border-slate-100 px-5 py-3 text-body font-bold tracking-tight',
-          t.ink,
-          t.bg,
-        )}
-      >
-        {title}
-      </h4>
-      {chips && <div className="border-b border-slate-100 bg-slate-50/40 px-5 py-3">{chips}</div>}
-      <div className={cn('grid gap-x-4 gap-y-3.5 p-5', cols)}>{children}</div>
-    </section>
-  );
-}
-
-// Controlled-state collapsible — children always render so fireEvent.change
-// in jsdom still updates state when the section is closed. Visibility is
-// CSS-only (`hidden`).
-function CollapsibleSection({
-  title,
-  cols = 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4',
-  defaultOpen = false,
-  badge,
-  chips,
-  tone = 'slate',
-  children,
-}: SectionProps & { defaultOpen?: boolean; badge?: string }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const t = TONE_TOKENS[tone];
-  return (
-    <section className={cn('relative overflow-hidden rounded-lg bg-white shadow-sm ring-1', t.ring)}>
-      <span aria-hidden className={cn('absolute left-0 top-0 bottom-0 w-1', t.bar)} />
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className={cn(
-          'flex w-full items-center justify-between border-b border-slate-100 px-5 py-3 text-body font-bold tracking-tight transition-colors hover:bg-slate-50',
-          t.ink,
-          t.bg,
-        )}
-      >
-        <span className="flex items-center gap-2.5">
-          <span
-            aria-hidden
-            className={cn('inline-block text-caption transition-transform', open && 'rotate-90')}
-          >
-            ▸
-          </span>
-          {title}
-          {badge && (
-            <span className="text-caption font-normal text-slate-500">
-              · {badge}
-            </span>
-          )}
-        </span>
-        {!open && (
-          <span className="text-caption font-medium text-slate-400">
-            คลิกเพื่อขยาย
-          </span>
-        )}
-      </button>
-      <div className={cn(!open && 'hidden')}>
-        {chips && <div className="border-b border-slate-100 bg-slate-50/40 px-5 py-3">{chips}</div>}
-        <div className={cn('grid gap-x-4 gap-y-3.5 p-5', cols)}>{children}</div>
-      </div>
-    </section>
-  );
-}
-
-// DraggableChip / ChipRow / ChipTone live in ./shared/DraggableChips so every
-// numeric helper chip across maternity tabs + dialogs behaves identically.
-
-// Quick-pick chip catalogues. Per-chip `tone` color-codes clinical zone:
-// ok=green (normal), warn=amber (borderline), crit=red (abnormal),
-// default=neutral cyan. Categorical chips (Strength/Descent/Amniotic) keep
-// the neutral default since their values aren't on a severity axis.
+// Values nurses pick most often. `tone` marks the clinical zone of each.
 const FHR_CHIPS = [
   { value: '130', label: '130', tone: 'ok' as ChipTone },
   { value: '140', label: '140', tone: 'ok' as ChipTone },
@@ -487,11 +339,11 @@ const FHR_CHIPS = [
   { value: '155', label: '155', tone: 'ok' as ChipTone },
 ];
 const CX_CHIPS = [
-  { value: '0',  label: '0' },
-  { value: '2',  label: '2' },
-  { value: '4',  label: '4' },  // active phase begins
-  { value: '6',  label: '6' },
-  { value: '8',  label: '8' },
+  { value: '0', label: '0' },
+  { value: '2', label: '2' },
+  { value: '4', label: '4' }, // active phase begins
+  { value: '6', label: '6' },
+  { value: '8', label: '8' },
   { value: '10', label: '10' }, // fully dilated
 ];
 const DESCENT_CHIPS = [
@@ -503,15 +355,15 @@ const DESCENT_CHIPS = [
   { value: '0/5', label: '0/5' },
 ];
 const STRENGTH_CHIPS = [
-  { value: 'Mild',     label: 'Mild' },
+  { value: 'Mild', label: 'Mild' },
   { value: 'Moderate', label: 'Moderate' },
-  { value: 'Strong',   label: 'Strong' },
+  { value: 'Strong', label: 'Strong' },
 ];
 const CONTR_FREQ_CHIPS = [
   { value: '1', label: '1' },
   { value: '2', label: '2' },
-  { value: '3', label: '3', tone: 'ok'   as ChipTone },
-  { value: '4', label: '4', tone: 'ok'   as ChipTone },
+  { value: '3', label: '3', tone: 'ok' as ChipTone },
+  { value: '4', label: '4', tone: 'ok' as ChipTone },
   { value: '5', label: '5', tone: 'warn' as ChipTone }, // tachysystole border
 ];
 const CONTR_DUR_CHIPS = [
@@ -521,34 +373,34 @@ const CONTR_DUR_CHIPS = [
   { value: '60', label: '60', tone: 'ok' as ChipTone },
 ];
 const PULSE_CHIPS = [
-  { value: '60',  label: '60',  tone: 'ok' as ChipTone },
-  { value: '70',  label: '70',  tone: 'ok' as ChipTone },
-  { value: '80',  label: '80',  tone: 'ok' as ChipTone },
-  { value: '90',  label: '90',  tone: 'ok' as ChipTone },
+  { value: '60', label: '60', tone: 'ok' as ChipTone },
+  { value: '70', label: '70', tone: 'ok' as ChipTone },
+  { value: '80', label: '80', tone: 'ok' as ChipTone },
+  { value: '90', label: '90', tone: 'ok' as ChipTone },
   { value: '100', label: '100', tone: 'ok' as ChipTone },
 ];
 const BP_SYS_CHIPS = [
-  { value: '100', label: '100', tone: 'ok'   as ChipTone },
-  { value: '110', label: '110', tone: 'ok'   as ChipTone },
-  { value: '120', label: '120', tone: 'ok'   as ChipTone },
+  { value: '100', label: '100', tone: 'ok' as ChipTone },
+  { value: '110', label: '110', tone: 'ok' as ChipTone },
+  { value: '120', label: '120', tone: 'ok' as ChipTone },
   { value: '130', label: '130', tone: 'warn' as ChipTone },
   { value: '140', label: '140', tone: 'crit' as ChipTone },
 ];
 const BP_DIA_CHIPS = [
-  { value: '60', label: '60', tone: 'ok'   as ChipTone },
-  { value: '70', label: '70', tone: 'ok'   as ChipTone },
-  { value: '80', label: '80', tone: 'ok'   as ChipTone },
+  { value: '60', label: '60', tone: 'ok' as ChipTone },
+  { value: '70', label: '70', tone: 'ok' as ChipTone },
+  { value: '80', label: '80', tone: 'ok' as ChipTone },
   { value: '90', label: '90', tone: 'crit' as ChipTone },
 ];
 const TEMP_CHIPS = [
-  { value: '36.5', label: '36.5', tone: 'ok'   as ChipTone },
-  { value: '37.0', label: '37.0', tone: 'ok'   as ChipTone },
-  { value: '37.5', label: '37.5', tone: 'ok'   as ChipTone },
+  { value: '36.5', label: '36.5', tone: 'ok' as ChipTone },
+  { value: '37.0', label: '37.0', tone: 'ok' as ChipTone },
+  { value: '37.5', label: '37.5', tone: 'ok' as ChipTone },
   { value: '38.0', label: '38.0', tone: 'warn' as ChipTone },
   { value: '38.5', label: '38.5', tone: 'crit' as ChipTone },
 ];
 const OXY_UML_CHIPS = [
-  { value: '5',  label: '5' },
+  { value: '5', label: '5' },
   { value: '10', label: '10' },
   { value: '15', label: '15' },
   { value: '20', label: '20' },
@@ -560,176 +412,13 @@ const OXY_DROPS_CHIPS = [
   { value: '40', label: '40' },
 ];
 
-// Compact "label + chips" row used inside Section `chips` slots. Aligns the
-// label column across stacked rows so vertical scan stays readable.
-function ChipLabelRow({
-  label,
-  options,
-  selected,
-  onPick,
-  ariaLabel,
-}: {
-  label: string;
-  options: ReadonlyArray<{ value: string; label: string }>;
-  selected: string;
-  onPick: (v: string) => void;
-  ariaLabel?: string;
-}) {
-  return (
-    <div className="flex items-center gap-3">
-      <span className="w-20 shrink-0 text-caption font-semibold text-slate-700">
-        {label}
-      </span>
-      <ChipRow
-        options={options}
-        selected={selected}
-        onPick={onPick}
-        ariaLabel={ariaLabel ?? label}
-      />
-    </div>
-  );
-}
-
-interface FieldProps {
-  name: AnyEditableField;
-  label: string;
-  hint?: string;
-  value: string;
-  onChange: (v: string) => void;
-  type?: 'int' | 'float' | 'text' | 'datetime' | 'textarea';
-  options?: readonly string[];
-  colSpan?: 'full';
-  abnormal?: boolean;
-  abnormalHint?: string;
-  /** Quick-pick chip presets rendered INLINE below the input. Tap → onChange(value).
-   *  Each chip can carry a `tone` to color-code clinical zone (normal=green,
-   *  borderline=amber, abnormal=red) or VAS severity ladder (Pain). */
-  chips?: ReadonlyArray<{ value: string; label: string; tone?: ChipTone }>;
-  /** Min/max bounds for chip drag-adjust. The DraggableChip clamps the
-   *  previewed value to [min, max] and shows an amber edge-pinned ring when
-   *  the drag tries to push past either end — the nurse sees they've hit the
-   *  legal range. Required for any field that uses `chips` with numeric
-   *  values; categorical chips ('Mild' / '5/5') ignore the range and don't
-   *  drag at all. */
-  chipRange?: { min: number; max: number };
-}
-
-function Field({
-  name,
-  label,
-  hint,
-  value,
-  onChange,
-  type = 'int',
-  options,
-  colSpan,
-  abnormal,
-  chips,
-  chipRange,
-}: FieldProps) {
-  const inputId = `pf-${name}`;
-  // Numeric fields render in IBM Plex Mono with tabular-nums so columns align
-  // visually across stacked rows (matches the v2 ward tile typography).
-  const isNumeric = type === 'int' || type === 'float';
-  const baseCls =
-    'h-11 w-full rounded-md border bg-white px-3.5 text-body text-slate-900 shadow-sm transition-colors focus:outline-none focus:ring-2';
-  const numericCls = isNumeric ? 'font-semibold tabular-nums' : '';
-  const normalCls = 'border-slate-200 hover:border-slate-300 focus:border-cyan-500 focus:ring-cyan-500/20';
-  const abnormalCls =
-    'border-danger bg-danger-tint/40 font-semibold text-danger-text focus:border-danger focus:ring-danger/30';
-  const inputCls = cn(baseCls, numericCls, abnormal ? abnormalCls : normalCls);
-  // colSpan-full is kept for the note textarea; everything else rides the
-  // section's default grid template for maximum density.
-  return (
-    <div
-      className={cn(
-        'flex flex-col gap-1',
-        colSpan === 'full' && 'col-span-full',
-      )}
-    >
-      <label
-        htmlFor={inputId}
-        className="flex items-baseline gap-2 text-caption font-semibold text-slate-800"
-      >
-        <span className="truncate">{label}</span>
-        {hint && (
-          <span className="text-caption font-normal text-slate-500">
-            {hint}
-          </span>
-        )}
-        {abnormal && (
-          <span
-            data-testid={`abnormal-${name}`}
-            className="ml-auto rounded bg-danger px-2 py-0.5 text-caption font-bold uppercase tracking-wider text-white shadow-sm"
-            title="ผิดปกติ — แจ้งแพทย์"
-          >
-            ผิดปกติ
-          </span>
-        )}
-      </label>
-      {options ? (
-        <select
-          id={inputId}
-          aria-label={name}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className={inputCls}
-        >
-          {options.map((opt) => (
-            <option key={opt} value={opt}>
-              {opt === '' ? '—' : opt}
-            </option>
-          ))}
-        </select>
-      ) : type === 'textarea' ? (
-        <textarea
-          id={inputId}
-          aria-label={name}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          rows={2}
-          className={cn(inputCls, 'h-auto py-1 leading-snug')}
-        />
-      ) : type === 'datetime' ? (
-        <BeDateTimeInput
-          id={inputId}
-          aria-label={name}
-          value={value}
-          onChange={onChange}
-          className={inputCls}
-        />
-      ) : (
-        <input
-          id={inputId}
-          aria-label={name}
-          type="text"
-          inputMode={type === 'text' ? 'text' : type === 'float' ? 'decimal' : 'numeric'}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className={inputCls}
-        />
-      )}
-      {chips && chips.length > 0 && (
-        <ChipRow
-          ariaLabel={`${name} quick picks`}
-          options={chips}
-          selected={value}
-          onPick={onChange}
-          step={type === 'float' ? 0.1 : 1}
-          isFloat={type === 'float'}
-          range={chipRange}
-        />
-      )}
-    </div>
-  );
-}
-
 export function PartographEntryDialog({
   open,
   mode,
   initialRow,
   observations,
   saving,
+  writeError,
   onSave,
   onDelete,
   onCancel,
@@ -769,8 +458,8 @@ export function PartographEntryDialog({
   const prevDil = prevRow?.cervical_dilation_cm ?? null;
   const phase =
     (dilationNow !== null && dilationNow >= 4) || (prevDil !== null && prevDil >= 4)
-      ? 'ACTIVE'
-      : 'LATENT';
+      ? 'active'
+      : 'latent';
   const lastEntry = prevRow?.observe_datetime ?? null;
 
   function set(field: AnyEditableField, value: string) {
@@ -805,7 +494,7 @@ export function PartographEntryDialog({
       hour_no: draft._hourNoTouched ? draft.hour_no : String(autoHourNo ?? ''),
     });
     if (!hasClinicalValue(payload)) {
-      setError('กรุณากรอกข้อมูลอย่างน้อย 1 ฟิลด์ทางคลินิก');
+      setError('กรุณากรอกข้อมูลอย่างน้อย 1 ช่องก่อนบันทึก');
       return;
     }
     const validationError = beforePostValidation(payload, Date.now());
@@ -829,306 +518,273 @@ export function PartographEntryDialog({
   }
 
   return (
-    <Dialog
+    <EntryDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next) onCancel();
-      }}
-    >
-      <DialogContent
-        className="sm:max-w-5xl max-h-[92vh] overflow-y-auto gap-3 bg-slate-50 p-4"
-        showCloseButton={false}
-      >
-        {/* Title strip — clinical-blue brand mark + live status pills */}
-        <DialogHeader className="flex-row items-center justify-between gap-3 border-b-2 border-slate-900 pb-4">
-          <div className="flex items-center gap-3">
-            <span aria-hidden className="block h-1.5 w-8 bg-cyan-600" />
-            <DialogTitle className="text-title font-bold tracking-tight text-slate-900">
-              {mode === 'add' ? 'เพิ่มบันทึก Partograph' : 'แก้ไขบันทึก Partograph'}
-            </DialogTitle>
-          </div>
-          <div
-            data-testid="partograph-status"
-            className="flex flex-wrap items-center gap-2 text-caption text-slate-600"
-          >
-            <span className="rounded-md bg-white px-2.5 py-1 font-medium ring-1 ring-slate-200">
-              <span className="font-bold text-slate-900 tabular-nums">{obsCount}</span> รายการ
-            </span>
-            <span className="rounded-md bg-white px-2.5 py-1 font-medium ring-1 ring-slate-200">
-              ล่าสุด <span className="tabular-nums font-bold text-slate-900">{lastEntry ? formatRelativeTime(lastEntry) : '—'}</span>
-            </span>
-            <span
-              className={cn(
-                'rounded-md px-2.5 py-1 text-caption font-bold uppercase tracking-wide ring-1',
-                phase === 'ACTIVE'
-                  ? 'bg-ok-text text-white ring-ok'
-                  : 'bg-slate-200 text-slate-700 ring-slate-300',
-              )}
-            >
-              {phase === 'ACTIVE' ? 'ACTIVE PHASE' : 'LATENT PHASE'}
-            </span>
-          </div>
-        </DialogHeader>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSave();
-          }}
-          className="flex flex-col gap-3"
+      title={mode === 'add' ? 'เพิ่มบันทึกพาร์โทกราฟ' : 'แก้ไขบันทึกพาร์โทกราฟ'}
+      status={
+        <p data-testid="partograph-status" className="text-label text-ink-muted">
+          <span className="font-semibold text-ink">{LABOUR_PHASE_LABEL_TH[phase]}</span>
+          {lastEntry
+            ? ` บันทึกแล้ว ${obsCount} รายการ ล่าสุด ${formatRelativeTime(lastEntry)}`
+            : ' ยังไม่มีบันทึกก่อนหน้านี้'}
+        </p>
+      }
+      saving={saving}
+      error={error ?? writeError}
+      onSubmit={handleSave}
+      onCancel={onCancel}
+      onDelete={mode === 'edit' ? handleDelete : undefined}
+      actions={
+        <FormButton
+          onClick={handleCopyPrev}
+          disabled={!prevRow || saving}
+          title="คัดลอกสัญญาณชีพและปัสสาวะจากครั้งก่อน"
         >
-          {/* Timestamp + hour-no — compact strip with mono numerics. */}
-          <section className="grid grid-cols-2 gap-3 rounded-lg bg-white p-3 shadow-sm ring-1 ring-slate-200 sm:grid-cols-4">
-            <Field
-              name="observe_datetime"
-              label="เวลาสังเกต"
-              type="datetime"
-              value={draft.observe_datetime}
-              onChange={(v) => set('observe_datetime', v)}
-            />
-            <Field
-              name="hour_no"
-              label="ชั่วโมงที่"
-              hint={
-                draft._hourNoTouched
-                  ? autoHourNo !== null
-                    ? `· auto: ${autoHourNo}`
-                    : undefined
-                  : '· auto'
-              }
-              value={effectiveHourNo}
-              onChange={(v) => set('hour_no', v)}
-            />
-          </section>
+          คัดลอกครั้งก่อน
+        </FormButton>
+      }
+    >
+      <FormSection title="เวลาที่ตรวจ" cols="grid-cols-1 sm:grid-cols-[2fr_1fr_1fr]">
+        <EntryField
+          name="observe_datetime"
+          label="วันที่และเวลา"
+          type="datetime"
+          value={draft.observe_datetime}
+          onChange={(v) => set('observe_datetime', v)}
+        />
+        <EntryField
+          name="hour_no"
+          label="ชั่วโมงที่"
+          hint={
+            !draft._hourNoTouched
+              ? 'คำนวณให้'
+              : autoHourNo !== null
+                ? `ระบบคำนวณได้ ${autoHourNo}`
+                : undefined
+          }
+          value={effectiveHourNo}
+          onChange={(v) => set('hour_no', v)}
+        />
+      </FormSection>
 
-          {/* ── Priority sections (always visible, ordered by entry frequency
-                in active labour: fetal → progress → contractions → maternal
-                vitals). Each top section has tap-friendly chip rows above the
-                relevant input so common values are reachable without typing. */}
+      <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
+        <FormSection title="ทารกในครรภ์" cols="grid-cols-3">
+          <EntryField
+            name="fetal_heart_rate"
+            label="หัวใจทารก"
+            hint="ปกติ 110–160"
+            value={draft.fetal_heart_rate}
+            onChange={(v) => set('fetal_heart_rate', v)}
+            abnormal={abnormal.fetal_heart_rate}
+            chips={FHR_CHIPS}
+            chipRange={{ min: 60, max: 220 }}
+          />
+          <EntryField
+            name="amniotic_fluid"
+            label="น้ำคร่ำ"
+            value={draft.amniotic_fluid}
+            options={AMNIOTIC_OPTIONS}
+            onChange={(v) => set('amniotic_fluid', v)}
+          />
+          <EntryField
+            name="moulding"
+            label="กะโหลกเกยกัน"
+            value={draft.moulding}
+            options={MOULDING_OPTIONS}
+            onChange={(v) => set('moulding', v)}
+          />
+        </FormSection>
 
-          <div className="grid gap-2 lg:grid-cols-2">
-            <Section title="ทารกในครรภ์" tone="fhr" cols="grid-cols-3">
-              <Field
-                name="fetal_heart_rate"
-                label="FHR"
-                hint="110–160"
-                value={draft.fetal_heart_rate}
-                onChange={(v) => set('fetal_heart_rate', v)}
-                abnormal={abnormal.fetal_heart_rate}
-                chips={FHR_CHIPS}
-                chipRange={{ min: 60, max: 220 }}
-              />
-              <Field name="amniotic_fluid" label="น้ำคร่ำ" value={draft.amniotic_fluid} options={AMNIOTIC_OPTIONS} onChange={(v) => set('amniotic_fluid', v)} />
-              <Field name="moulding" label="Moulding" value={draft.moulding} options={MOULDING_OPTIONS} onChange={(v) => set('moulding', v)} />
-            </Section>
+        <FormSection title="ความก้าวหน้าของการคลอด" cols="grid-cols-2">
+          <EntryField
+            name="cervical_dilation_cm"
+            label="ปากมดลูก"
+            hint="ซม. 0–10"
+            type="float"
+            value={draft.cervical_dilation_cm}
+            onChange={(v) => set('cervical_dilation_cm', v)}
+            chips={CX_CHIPS}
+            chipRange={{ min: 0, max: 10 }}
+          />
+          <EntryField
+            name="descent_of_head"
+            label="ระดับศีรษะทารก"
+            value={draft.descent_of_head}
+            options={DESCENT_OPTIONS}
+            onChange={(v) => set('descent_of_head', v)}
+            chips={DESCENT_CHIPS}
+          />
+        </FormSection>
+      </div>
 
-            <Section title="ความก้าวหน้าของการคลอด" tone="labour" cols="grid-cols-2">
-              <Field
-                name="cervical_dilation_cm"
-                label="ปากมดลูก (ซม)"
-                hint="0–10"
-                type="float"
-                value={draft.cervical_dilation_cm}
-                onChange={(v) => set('cervical_dilation_cm', v)}
-                chips={CX_CHIPS}
-                chipRange={{ min: 0, max: 10 }}
-              />
-              <Field
-                name="descent_of_head"
-                label="Descent"
-                value={draft.descent_of_head}
-                options={DESCENT_OPTIONS}
-                onChange={(v) => set('descent_of_head', v)}
-                chips={DESCENT_CHIPS}
-              />
-            </Section>
-          </div>
+      <FormSection title="การหดรัดตัวของมดลูก" cols="grid-cols-3">
+        <EntryField
+          name="contraction_per_10min"
+          label="จำนวนครั้ง"
+          hint="ใน 10 นาที"
+          value={draft.contraction_per_10min}
+          onChange={(v) => set('contraction_per_10min', v)}
+          chips={CONTR_FREQ_CHIPS}
+          chipRange={{ min: 0, max: 10 }}
+        />
+        <EntryField
+          name="contraction_duration_sec"
+          label="นานครั้งละ"
+          hint="วินาที"
+          value={draft.contraction_duration_sec}
+          onChange={(v) => set('contraction_duration_sec', v)}
+          chips={CONTR_DUR_CHIPS}
+          chipRange={{ min: 10, max: 120 }}
+        />
+        <EntryField
+          name="contraction_strength"
+          label="ความแรง"
+          value={draft.contraction_strength}
+          options={CONTRACTION_STRENGTH_OPTIONS}
+          onChange={(v) => set('contraction_strength', v)}
+          chips={STRENGTH_CHIPS}
+        />
+      </FormSection>
+      <FormSection title="สัญญาณชีพมารดา" cols="grid-cols-2 sm:grid-cols-4">
+        <EntryField
+          name="pulse"
+          label="ชีพจร"
+          hint="ปกติ 60–100"
+          value={draft.pulse}
+          onChange={(v) => set('pulse', v)}
+          abnormal={abnormal.pulse}
+          chips={PULSE_CHIPS}
+          chipRange={{ min: 30, max: 200 }}
+        />
+        <EntryField
+          name="bp_systolic"
+          label="ความดันตัวบน"
+          hint="ปกติต่ำกว่า 140"
+          value={draft.bp_systolic}
+          onChange={(v) => set('bp_systolic', v)}
+          abnormal={abnormal.bp_systolic}
+          chips={BP_SYS_CHIPS}
+          chipRange={{ min: 60, max: 220 }}
+        />
+        <EntryField
+          name="bp_diastolic"
+          label="ความดันตัวล่าง"
+          hint="ปกติต่ำกว่า 90"
+          value={draft.bp_diastolic}
+          onChange={(v) => set('bp_diastolic', v)}
+          abnormal={abnormal.bp_diastolic}
+          chips={BP_DIA_CHIPS}
+          chipRange={{ min: 30, max: 130 }}
+        />
+        <EntryField
+          name="temperature"
+          label="อุณหภูมิ"
+          hint="°C ปกติต่ำกว่า 38"
+          type="float"
+          value={draft.temperature}
+          onChange={(v) => set('temperature', v)}
+          abnormal={abnormal.temperature}
+          chips={TEMP_CHIPS}
+          chipRange={{ min: 34, max: 42 }}
+        />
+      </FormSection>
 
-          <Section title="การหดรัดตัวของมดลูก" tone="cont" cols="grid-cols-3">
-            <Field
-              name="contraction_per_10min"
-              label="ครั้ง/10นาที"
-              value={draft.contraction_per_10min}
-              onChange={(v) => set('contraction_per_10min', v)}
-              chips={CONTR_FREQ_CHIPS}
-              chipRange={{ min: 0, max: 10 }}
-            />
-            <Field
-              name="contraction_duration_sec"
-              label="ระยะเวลา (วิ)"
-              value={draft.contraction_duration_sec}
-              onChange={(v) => set('contraction_duration_sec', v)}
-              chips={CONTR_DUR_CHIPS}
-              chipRange={{ min: 10, max: 120 }}
-            />
-            <Field
-              name="contraction_strength"
-              label="ความแรง"
-              value={draft.contraction_strength}
-              options={CONTRACTION_STRENGTH_OPTIONS}
-              onChange={(v) => set('contraction_strength', v)}
-              chips={STRENGTH_CHIPS}
-            />
-          </Section>
+      <FoldedSection
+        title="ยาและสารน้ำ"
 
-          {/* Maternal vitals — moved up before drugs because pulse/BP are
-              checked every 30 min during active labour vs. drugs adjusted only
-              when augmenting. */}
-          <Section title="สัญญาณชีพมารดา" tone="vitals" cols="grid-cols-2 sm:grid-cols-4">
-            <Field
-              name="pulse"
-              label="Pulse"
-              hint="60–100"
-              value={draft.pulse}
-              onChange={(v) => set('pulse', v)}
-              abnormal={abnormal.pulse}
-              chips={PULSE_CHIPS}
-              chipRange={{ min: 30, max: 200 }}
-            />
-            <Field
-              name="bp_systolic"
-              label="BP Sys"
-              hint="<140"
-              value={draft.bp_systolic}
-              onChange={(v) => set('bp_systolic', v)}
-              abnormal={abnormal.bp_systolic}
-              chips={BP_SYS_CHIPS}
-              chipRange={{ min: 60, max: 220 }}
-            />
-            <Field
-              name="bp_diastolic"
-              label="BP Dia"
-              hint="<90"
-              value={draft.bp_diastolic}
-              onChange={(v) => set('bp_diastolic', v)}
-              abnormal={abnormal.bp_diastolic}
-              chips={BP_DIA_CHIPS}
-              chipRange={{ min: 30, max: 130 }}
-            />
-            <Field
-              name="temperature"
-              label="Temp °C"
-              hint="<38"
-              type="float"
-              value={draft.temperature}
-              onChange={(v) => set('temperature', v)}
-              abnormal={abnormal.temperature}
-              chips={TEMP_CHIPS}
-              chipRange={{ min: 34, max: 42 }}
-            />
-          </Section>
+        cols="grid-cols-3"
+        defaultOpen={
+          draft.oxytocin_uml !== '' ||
+          draft.oxytocin_drops_min !== '' ||
+          draft.drugs_iv_fluids !== ''
+        }
+        note="เมื่อให้ยาหรือสารน้ำ"
+      >
+        <EntryField
+          name="oxytocin_uml"
+          label="Oxytocin"
+          hint="ยูนิต/มล."
+          type="float"
+          value={draft.oxytocin_uml}
+          onChange={(v) => set('oxytocin_uml', v)}
+          chips={OXY_UML_CHIPS}
+          chipRange={{ min: 0, max: 100 }}
+        />
+        <EntryField
+          name="oxytocin_drops_min"
+          label="อัตราหยด Oxytocin"
+          hint="หยด/นาที"
+          value={draft.oxytocin_drops_min}
+          onChange={(v) => set('oxytocin_drops_min', v)}
+          chips={OXY_DROPS_CHIPS}
+          chipRange={{ min: 0, max: 100 }}
+        />
+        <EntryField
+          name="drugs_iv_fluids"
+          label="สารน้ำและยาอื่น"
+          type="text"
+          value={draft.drugs_iv_fluids}
+          onChange={(v) => set('drugs_iv_fluids', v)}
+        />
+      </FoldedSection>
 
-          {/* ── Below-fold sections (default-collapsed unless the row being
-                edited has data in them). Adjust on demand: drugs only when
-                augmenting, urine only at void, note only when needed. */}
+      <FoldedSection
+        title="ปัสสาวะ"
 
-          <CollapsibleSection
-            title="ยาและสารน้ำ"
-            tone="interv"
-            cols="grid-cols-3"
-            defaultOpen={
-              draft.oxytocin_uml !== '' ||
-              draft.oxytocin_drops_min !== '' ||
-              draft.drugs_iv_fluids !== ''
-            }
-            badge="เมื่อมีการให้ยา/สารน้ำ"
-          >
-            <Field
-              name="oxytocin_uml"
-              label="Oxy U/mL"
-              type="float"
-              value={draft.oxytocin_uml}
-              onChange={(v) => set('oxytocin_uml', v)}
-              chips={OXY_UML_CHIPS}
-              chipRange={{ min: 0, max: 100 }}
-            />
-            <Field
-              name="oxytocin_drops_min"
-              label="Oxy หยด/นาที"
-              value={draft.oxytocin_drops_min}
-              onChange={(v) => set('oxytocin_drops_min', v)}
-              chips={OXY_DROPS_CHIPS}
-              chipRange={{ min: 0, max: 100 }}
-            />
-            <Field name="drugs_iv_fluids" label="IV / ยา" type="text" value={draft.drugs_iv_fluids} onChange={(v) => set('drugs_iv_fluids', v)} />
-          </CollapsibleSection>
+        cols="grid-cols-2 sm:grid-cols-4"
+        defaultOpen={
+          draft.urine_volume_ml !== '' ||
+          draft.urine_protein !== '' ||
+          draft.urine_acetone !== '' ||
+          draft.urine_glucose !== ''
+        }
+        note="ทุกครั้งที่ปัสสาวะ"
+      >
+        <EntryField
+          name="urine_volume_ml"
+          label="ปริมาตร"
+          hint="มล."
+          value={draft.urine_volume_ml}
+          onChange={(v) => set('urine_volume_ml', v)}
+        />
+        <EntryField
+          name="urine_protein"
+          label="โปรตีน"
+          value={draft.urine_protein}
+          options={URINE_DIPSTICK_OPTIONS}
+          onChange={(v) => set('urine_protein', v)}
+        />
+        <EntryField
+          name="urine_acetone"
+          label="อะซิโตน"
+          value={draft.urine_acetone}
+          options={URINE_DIPSTICK_OPTIONS}
+          onChange={(v) => set('urine_acetone', v)}
+        />
+        <EntryField
+          name="urine_glucose"
+          label="น้ำตาล"
+          value={draft.urine_glucose}
+          options={URINE_DIPSTICK_OPTIONS}
+          onChange={(v) => set('urine_glucose', v)}
+        />
+      </FoldedSection>
 
-          <CollapsibleSection
-            title="ปัสสาวะ"
-            tone="urine"
-            cols="grid-cols-2 sm:grid-cols-4"
-            defaultOpen={
-              draft.urine_volume_ml !== '' ||
-              draft.urine_protein !== '' ||
-              draft.urine_acetone !== '' ||
-              draft.urine_glucose !== ''
-            }
-            badge="ทุกการ void"
-          >
-            <Field name="urine_volume_ml" label="ปริมาตร (ml)" value={draft.urine_volume_ml} onChange={(v) => set('urine_volume_ml', v)} />
-            <Field name="urine_protein" label="Protein" value={draft.urine_protein} options={URINE_DIPSTICK_OPTIONS} onChange={(v) => set('urine_protein', v)} />
-            <Field name="urine_acetone" label="Acetone" value={draft.urine_acetone} options={URINE_DIPSTICK_OPTIONS} onChange={(v) => set('urine_acetone', v)} />
-            <Field name="urine_glucose" label="Glucose" value={draft.urine_glucose} options={URINE_DIPSTICK_OPTIONS} onChange={(v) => set('urine_glucose', v)} />
-          </CollapsibleSection>
+      <FoldedSection
+        title="บันทึกเพิ่มเติม"
 
-          <CollapsibleSection
-            title="บันทึกเพิ่มเติม"
-            tone="slate"
-            cols="grid-cols-1"
-            defaultOpen={draft.note !== ''}
-          >
-            <Field name="note" label="Note" type="textarea" value={draft.note} onChange={(v) => set('note', v)} colSpan="full" />
-          </CollapsibleSection>
-
-          {error && (
-            <div
-              role="alert"
-              className="rounded-lg border border-danger/40 bg-danger-tint px-3 py-2 font-mono text-caption font-semibold uppercase tracking-[0.08em] text-danger-text shadow-sm"
-            >
-              {error}
-            </div>
-          )}
-
-          <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-wrap items-center gap-2 border-t-2 border-slate-900 bg-white/95 px-4 py-3 backdrop-blur">
-            <button
-              type="button"
-              onClick={handleCopyPrev}
-              disabled={!prevRow || saving}
-              className="rounded-md border border-slate-300 bg-white px-4 py-2.5 text-label font-semibold text-slate-700 transition-colors hover:border-cyan-400 hover:text-cyan-700 disabled:opacity-40"
-              title="คัดลอกสัญญาณชีพและปัสสาวะจากครั้งก่อน"
-            >
-              คัดลอกครั้งก่อน
-            </button>
-            {mode === 'edit' && (
-              <button
-                type="button"
-                onClick={handleDelete}
-                disabled={saving}
-                className="rounded-md border border-danger/40 bg-white px-4 py-2.5 text-label font-semibold text-danger-text transition-colors hover:bg-danger-tint disabled:opacity-40"
-              >
-                ลบ
-              </button>
-            )}
-            <div className="ml-auto flex gap-2">
-              <button
-                type="button"
-                onClick={onCancel}
-                disabled={saving}
-                className="rounded-md border border-slate-300 bg-white px-4 py-2.5 text-label font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
-              >
-                ยกเลิก
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="rounded-md border-2 border-cyan-700 bg-cyan-700 px-6 py-2.5 text-label font-bold text-white transition-colors hover:bg-cyan-800 disabled:opacity-40"
-              >
-                {saving ? 'กำลังบันทึก…' : 'บันทึก'}
-              </button>
-            </div>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+        cols="grid-cols-1"
+        defaultOpen={draft.note !== ''}
+      >
+        <EntryField
+          name="note"
+          label="บันทึก"
+          type="textarea"
+          value={draft.note}
+          onChange={(v) => set('note', v)}
+          wide
+        />
+      </FoldedSection>
+    </EntryDialog>
   );
 }

@@ -3,6 +3,9 @@
 // poisons any MAX(date)-based sync cutoff, so every HOSxP event date passes
 // through here before it is cached.
 
+import { formatBangkokDate, formatBangkokStamp } from '@/lib/bangkok-time';
+import { formatDurationTh } from '@/lib/relative-time';
+
 /** Convert a leading Buddhist-Era year (>2400) to Gregorian; null-safe. */
 export function normalizeHosxpDate(value: string | null | undefined): string | null {
   if (value == null) return null;
@@ -37,4 +40,32 @@ export function withThaiOffset(value: string | null | undefined): string | null 
   if (value == null) return null;
   const m = value.trim().match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/);
   return m ? `${m[1]}T${m[2]}+07:00` : value;
+}
+
+/** A HOSxP date (with its time in a second column, or in the same value) as
+ *  "19 เม.ย. 2569 10:05 น."; the date alone when no time was recorded. */
+export function formatHosxpDateTime(
+  date: string | null | undefined,
+  time?: string | null,
+): string | null {
+  const m = normalizeHosxpDate(date)?.match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/);
+  if (!m) return null;
+  const clock = time === undefined ? m[2] : time?.match(/^\d{2}:\d{2}/)?.[0];
+  const at = new Date(`${m[1]}T${clock ?? '00:00'}:00+07:00`);
+  if (Number.isNaN(at.getTime())) return null;
+  return clock ? formatBangkokStamp(at) : formatBangkokDate(at);
+}
+
+/** How long from an admission to a later moment (now, or a discharge): "2 วัน 3 ชม.".
+ *  Null when either is unknown or they are the wrong way round. */
+export function formatStay(
+  regdate: string | null | undefined,
+  regtime: string | null | undefined,
+  until: Date = new Date(),
+): string | null {
+  const day = normalizeHosxpDate(regdate)?.slice(0, 10);
+  if (!day) return null;
+  const from = withThaiOffset(`${day}T${regtime || '00:00:00'}`);
+  // Also false for an unreadable date on either side.
+  return Date.parse(from) <= until.getTime() ? formatDurationTh(from, until.getTime()) : null;
 }

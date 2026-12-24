@@ -49,7 +49,7 @@ describe('BedTab', () => {
     expect(screen.getByText(/LR1/)).toBeInTheDocument();
     expect(screen.getByText(/ห้องคลอด 1/)).toBeInTheDocument();
     expect(screen.getByText('Labor')).toBeInTheDocument();
-    expect(screen.getByText(/2026-04-19/)).toBeInTheDocument();
+    expect(screen.getByText(/19 เม\.ย\. 2569/)).toBeInTheDocument();
   });
 
   it('shows ไม่พบข้อมูล when occupant is null', () => {

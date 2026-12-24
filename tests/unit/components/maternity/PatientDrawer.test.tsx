@@ -56,13 +56,13 @@ describe('PatientDrawer', () => {
 
   it('renders informative header with HOSxP admit identity, risk flags, vitals, and labour status', () => {
     render(<PatientDrawer open occupant={occupant} onClose={() => {}} />);
-    expect(screen.getByText(/AN1/)).toBeInTheDocument();
-    expect(screen.getByText(/HN HN1/)).toBeInTheDocument();
+    expect(screen.getByText('AN1')).toBeInTheDocument();
+    expect(screen.getByText('HN1')).toBeInTheDocument();
     // Name is masked for PDPA display (maskName) → "นาง ทดสอบ ร.".
     expect(screen.getByText(/นาง ทดสอบ ร\./)).toBeInTheDocument();
     expect(screen.getByText(/30 ปี/)).toBeInTheDocument(); // age
     expect(screen.getByText(/G2/)).toBeInTheDocument();
-    expect(screen.getByText(/GA 38/)).toBeInTheDocument();
+    expect(screen.getByText('38 สัปดาห์')).toBeInTheDocument();
     expect(screen.getByText(/เตียง 01|bedno 01|01/)).toBeInTheDocument();
     expect(screen.getByText('แพทย์')).toBeInTheDocument();
     expect(screen.getByText('ดร.X')).toBeInTheDocument();
@@ -72,12 +72,45 @@ describe('PatientDrawer', () => {
     expect(screen.getByText(/เจ็บครรภ์คลอด/)).toBeInTheDocument();
     expect(screen.getByText('120/80')).toBeInTheDocument();
     expect(screen.getByText('37.2 °C')).toBeInTheDocument();
-    expect(screen.getByText('4 ซม.')).toBeInTheDocument();
+    expect(screen.getByText('ปากมดลูก').closest('[data-fact]')).toHaveTextContent('4 ซม.');
+  });
+
+  it('shows her shock index beside the pulse, like the bed tile she was opened from', () => {
+    const now = new Date();
+    const local = new Date(now.getTime() + 7 * 3_600_000).toISOString();
+    const o = {
+      ...occupant,
+      last_bp_sys: 92,
+      last_bp_dia: 58,
+      last_pulse: 118,
+      last_assess_date: local.slice(0, 10),
+      last_assess_time: local.slice(11, 19),
+    };
+    render(<PatientDrawer open occupant={o} onClose={() => {}} />);
+    expect(screen.getByText('Shock index 1.28')).toBeInTheDocument();
+  });
+
+  it('keeps every tab on one line; the row scrolls instead of wrapping over the form', () => {
+    render(<PatientDrawer open occupant={occupant} onClose={() => {}} />);
+    const list = screen.getByRole('tablist');
+    expect(list.className).toContain('overflow-x-auto');
+    expect(list.className).not.toContain('flex-wrap');
   });
 
   it('renders all 10 tab buttons', () => {
     render(<PatientDrawer open occupant={occupant} onClose={() => {}} />);
-    for (const label of ['พาร์โทกราฟ', 'สัญญาณชีพ', 'ก่อนคลอด', 'ระยะคลอด', 'ยา', 'ยาห้องคลอด', 'ภาวะแทรกซ้อน', 'ทารก', 'เตียง', 'จำหน่าย']) {
+    for (const label of [
+      'พาร์โทกราฟ',
+      'สัญญาณชีพ',
+      'ก่อนคลอด',
+      'ระยะคลอด',
+      'ยา',
+      'ยาห้องคลอด',
+      'ภาวะแทรกซ้อน',
+      'ทารก',
+      'เตียง',
+      'จำหน่าย',
+    ]) {
       expect(screen.getByRole('tab', { name: label })).toBeInTheDocument();
     }
   });
@@ -105,7 +138,9 @@ describe('PatientDrawer', () => {
 
 describe('PatientDrawer — allergy status (fix wave minor 9)', () => {
   it('a missing allergy count reads "unknown", never "no allergy history"', () => {
-    render(<PatientDrawer open occupant={{ ...occupant, allergy_count: null }} onClose={() => {}} />);
+    render(
+      <PatientDrawer open occupant={{ ...occupant, allergy_count: null }} onClose={() => {}} />,
+    );
     expect(screen.getByText('ไม่ทราบประวัติแพ้ยา')).toBeInTheDocument();
     expect(screen.queryByText('ไม่มีประวัติแพ้ยา')).toBeNull();
   });

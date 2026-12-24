@@ -437,13 +437,13 @@ export type IpdVitalSignChartResponse =
  * Map a GetIPDVitalSignChart app-level MessageCode to actionable Thai copy.
  * Known codes (per the API spec §5): 400 empty an · 401 auth · 404 wrong
  * method/empty name · 500 missing key / render error (AN not found, no vital
- * data) · 501 lite build (unsupported). Unknown codes fall back to the raw
- * server Message, then a generic message.
+ * data) · 501 lite build (unsupported). Any other answer gets a general message that
+ * quotes the server's own.
  */
 function describeVitalSignChartError(messageCode: number | null, rawMessage: string): string {
   switch (messageCode) {
     case 400:
-      return 'ไม่พบเลขที่รับผู้ป่วยใน (AN) — ไม่สามารถสร้างกราฟได้';
+      return 'ไม่พบเลขที่รับผู้ป่วยใน (AN) จึงสร้างกราฟไม่ได้';
     case 401:
       return 'เซสชันหมดอายุ กรุณาเชื่อมต่อระบบใหม่อีกครั้ง';
     case 404:
@@ -453,7 +453,7 @@ function describeVitalSignChartError(messageCode: number | null, rawMessage: str
     case 501:
       return 'เซิร์ฟเวอร์ HOSxP รุ่นนี้ไม่รองรับการสร้างกราฟสัญญาณชีพ';
     default:
-      return rawMessage || 'สร้างกราฟสัญญาณชีพไม่สำเร็จ กรุณาลองใหม่อีกครั้ง';
+      return `สร้างกราฟสัญญาณชีพไม่สำเร็จ กรุณาลองใหม่อีกครั้ง หรือดูที่แท็บตาราง (รายละเอียด: ${rawMessage || `รหัส ${messageCode ?? 'ไม่ทราบ'}`})`;
   }
 }
 

@@ -198,7 +198,7 @@ export function BeTimeInput({
           commit((e.target as HTMLInputElement).value);
         }
       }}
-      placeholder="HH:mm"
+      placeholder="ชช:นน"
       maxLength={5}
       disabled={disabled}
       readOnly={readOnly}

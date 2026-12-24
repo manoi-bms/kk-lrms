@@ -24,12 +24,6 @@ import {
   upsertPregnancy,
 } from '@/services/maternity-ward';
 import type { LabourRecord, PregnancyRecord } from '@/types/maternity-ward';
-import { cn } from '@/lib/utils';
-import {
-  BeDateInput,
-  BeTimeInput,
-  _isoToBE,
-} from '@/components/maternity/shared/BeDateTimeInputs';
 
 interface DraftState {
   // ipt_pregnancy
@@ -37,13 +31,13 @@ interface DraftState {
   anc_complete: string;
   labor_date: string;
   // ipt_labour
-  g: string;       // gravida
-  t: string;       // term
-  p: string;       // pre-term
-  a: string;       // abortion
-  l: string;       // living
-  ga: string;      // GA weeks
-  ga_day: string;  // GA days
+  g: string; // gravida
+  t: string; // term
+  p: string; // pre-term
+  a: string; // abortion
+  l: string; // living
+  ga: string; // GA weeks
+  ga_day: string; // GA days
   preg_no: string; // pregnancy number
   anc_count: string;
   lmp: string;
@@ -53,10 +47,21 @@ interface DraftState {
 
 function blankDraft(): DraftState {
   return {
-    preg_number: '', anc_complete: '', labor_date: '',
-    g: '', t: '', p: '', a: '', l: '',
-    ga: '', ga_day: '', preg_no: '', anc_count: '',
-    lmp: '', edc: '', lmp_from_us: '',
+    preg_number: '',
+    anc_complete: '',
+    labor_date: '',
+    g: '',
+    t: '',
+    p: '',
+    a: '',
+    l: '',
+    ga: '',
+    ga_day: '',
+    preg_no: '',
+    anc_count: '',
+    lmp: '',
+    edc: '',
+    lmp_from_us: '',
   };
 }
 
@@ -97,142 +102,33 @@ function toStrOrNull(v: string): string | null {
   return v === '' ? null : v;
 }
 
-// ─── UI primitives ────────────────────────────────────────────────────────
-
-interface FieldProps {
-  label: string;
-  ariaLabel?: string;
-  value: string;
-  onChange?: (v: string) => void;
-  type?: 'text' | 'date' | 'time' | 'number';
-  hint?: string;
-  readOnly?: boolean;
-  options?: ReadonlyArray<{ value: string; label: string }>;
-}
-
-function Field({
-  label, ariaLabel, value, onChange, type = 'text', hint, readOnly, options,
-}: FieldProps) {
-  const inputCls =
-    'h-11 w-full rounded-md border border-slate-200 bg-white px-3 text-body text-slate-900 shadow-sm transition-colors hover:border-slate-300 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20';
-  const numericCls = type === 'number' ? 'font-semibold tabular-nums' : '';
-
-  // Display mode renders value as plain text (no <input>) so the readonly
-  // tab shows static data — and so getByText() finds the value while
-  // getByLabelText() does NOT (matches the existing test expectations and
-  // keeps the visual tighter when not editing).
-  if (readOnly) {
-    const formatted = type === 'date' ? _isoToBE(value) : value;
-    const display = formatted === '' || formatted === undefined || formatted === null ? '—' : formatted;
-    return (
-      <div className="flex flex-col gap-1">
-        <span className="flex items-baseline gap-2 text-caption font-semibold text-slate-800">
-          <span className="truncate">{label}</span>
-          {hint && <span className="text-caption font-normal text-slate-500">{hint}</span>}
-        </span>
-        <span
-          className={cn(
-            'min-h-[44px] flex items-center text-body font-medium text-slate-900',
-            type === 'number' && 'tabular-nums font-semibold',
-          )}
-        >
-          {display}
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-1">
-      <label className="flex items-baseline gap-2 text-caption font-semibold text-slate-800">
-        <span className="truncate">{label}</span>
-        {hint && <span className="text-caption font-normal text-slate-500">{hint}</span>}
-      </label>
-      {options ? (
-        <select
-          aria-label={ariaLabel ?? label}
-          value={value}
-          onChange={(e) => onChange?.(e.target.value)}
-          className={inputCls}
-        >
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      ) : type === 'date' ? (
-        <BeDateInput
-          aria-label={ariaLabel ?? label}
-          value={value}
-          onChange={(v) => onChange?.(v)}
-          className={inputCls}
-        />
-      ) : type === 'time' ? (
-        <BeTimeInput
-          aria-label={ariaLabel ?? label}
-          value={value}
-          onChange={(v) => onChange?.(v)}
-          className={cn(inputCls, 'tabular-nums font-semibold')}
-        />
-      ) : (
-        <input
-          type={type === 'number' ? 'text' : type}
-          inputMode={type === 'number' ? 'numeric' : undefined}
-          aria-label={ariaLabel ?? label}
-          value={value}
-          onChange={(e) => onChange?.(e.target.value)}
-          className={cn(inputCls, numericCls)}
-        />
-      )}
-    </div>
-  );
-}
-
-interface SectionProps {
-  title: string;
-  tone: 'pregnancy' | 'labour' | 'gtpal';
-  children: React.ReactNode;
-  cols?: string;
-}
-
-const TONE_TOKENS = {
-  pregnancy: { ink: 'text-sky-700',    bar: 'bg-sky-500',    bg: 'bg-sky-50/40',    ring: 'ring-sky-200/60' },
-  labour:    { ink: 'text-indigo-700', bar: 'bg-indigo-500', bg: 'bg-indigo-50/40', ring: 'ring-indigo-200/60' },
-  gtpal:     { ink: 'text-violet-700', bar: 'bg-violet-500', bg: 'bg-violet-50/40', ring: 'ring-violet-200/60' },
-};
-
-function Section({ title, tone, children, cols = 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4' }: SectionProps) {
-  const t = TONE_TOKENS[tone];
-  return (
-    <section className={cn('relative overflow-hidden rounded-lg bg-white shadow-sm ring-1', t.ring)}>
-      <span aria-hidden className={cn('absolute left-0 top-0 bottom-0 w-1', t.bar)} />
-      <h4 className={cn('flex items-center gap-2 border-b border-slate-100 px-5 py-3 text-body font-bold tracking-tight', t.ink, t.bg)}>
-        {title}
-      </h4>
-      <div className={cn('grid gap-x-4 gap-y-3.5 p-5', cols)}>{children}</div>
-    </section>
-  );
-}
-
 const ANC_COMPLETE_OPTIONS = [
   { value: '', label: '—' },
-  { value: 'Y', label: 'Y · ครบ' },
-  { value: 'N', label: 'N · ไม่ครบ' },
+  { value: 'Y', label: 'ครบ' },
+  { value: 'N', label: 'ไม่ครบ' },
 ];
 const YN_OPTIONS = [
   { value: '', label: '—' },
-  { value: 'Y', label: 'Y' },
-  { value: 'N', label: 'N' },
+  { value: 'Y', label: 'ใช่' },
+  { value: 'N', label: 'ไม่ใช่' },
 ];
+import {
+  EditActions,
+  FormError,
+  FormField,
+  FormNotice,
+  FormSection,
+  TabStatus,
+  TabTitle,
+} from '../shared/DrawerForm';
+import { hosxpWriteErrorText } from '@/lib/actionable-errors';
 
 // ─── Main ──────────────────────────────────────────────────────────────────
 
 export function PreLabourTab({ an }: { an: string }) {
   const { config, userInfo } = useBmsSession();
-  const labour = useSWR<LabourRecord | null>(
-    config ? ['labour', config.apiUrl, an] : null,
-    () => getPatientLabour(config!, an),
+  const labour = useSWR<LabourRecord | null>(config ? ['labour', config.apiUrl, an] : null, () =>
+    getPatientLabour(config!, an),
   );
   const pregnancy = useSWR<PregnancyRecord | null>(
     config ? ['pregnancy', config.apiUrl, an] : null,
@@ -259,15 +155,9 @@ export function PreLabourTab({ an }: { an: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [labourReady, pregnancyReady, pregnancy.data, labour.data]);
 
-  if (!config) {
-    return <div className="p-4 text-slate-500">ไม่พร้อมใช้งาน (ไม่มี BMS session)</div>;
-  }
-  if (labour.isLoading || pregnancy.isLoading) {
-    return <div className="p-4 text-slate-500">กำลังโหลด…</div>;
-  }
-  const err = labour.error ?? pregnancy.error;
-  if (err) {
-    return <div className="p-4 text-danger-text">โหลดไม่สำเร็จ: {(err as Error).message}</div>;
+  const err = (labour.error ?? pregnancy.error) as Error | undefined;
+  if (!config || labour.isLoading || pregnancy.isLoading || err) {
+    return <TabStatus hasSession={!!config} error={err} />;
   }
 
   const hcode = userInfo?.hospcode ?? '';
@@ -305,7 +195,7 @@ export function PreLabourTab({ an }: { an: string }) {
           pregnancyExists,
         );
       } catch (e) {
-        setSaveError(`บันทึก ipt_pregnancy ไม่สำเร็จ: ${(e as Error).message}`);
+        setSaveError(hosxpWriteErrorText('บันทึกข้อมูลการตั้งครรภ์', e));
         return;
       }
       try {
@@ -330,16 +220,9 @@ export function PreLabourTab({ an }: { an: string }) {
         if (labourExists && labour.data?.ipt_labour_id !== undefined) {
           labourFields.ipt_labour_id = labour.data.ipt_labour_id;
         }
-        await upsertLabour(
-          config,
-          userInfo,
-          an,
-          labourFields,
-          hcode,
-          labourExists,
-        );
+        await upsertLabour(config, userInfo, an, labourFields, hcode, labourExists);
       } catch (e) {
-        setSaveError(`บันทึก ipt_pregnancy สำเร็จ แต่ ipt_labour ไม่สำเร็จ: ${(e as Error).message}`);
+        setSaveError(`ข้อมูลการตั้งครรภ์บันทึกแล้ว แต่${hosxpWriteErrorText('บันทึกข้อมูลการคลอด', e)}`);
         return;
       }
       await Promise.all([labour.mutate(), pregnancy.mutate()]);
@@ -354,97 +237,163 @@ export function PreLabourTab({ an }: { an: string }) {
   return (
     <div className="space-y-4 p-4">
       {/* Title + action bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-900 pb-3">
-        <div className="flex items-center gap-3">
-          <span aria-hidden className="block h-1.5 w-8 bg-cyan-600" />
-          <h2 className="text-title font-bold tracking-tight text-slate-900">
-            ข้อมูลก่อนคลอด
-          </h2>
-        </div>
-        {!editing ? (
-          <button
-            type="button"
-            onClick={startEdit}
-            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-label font-semibold text-slate-700 transition-colors hover:border-cyan-400 hover:text-cyan-700"
-          >
-            แก้ไข
-          </button>
-        ) : (
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={cancel}
-              disabled={saving}
-              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-label font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
-            >
-              ยกเลิก
-            </button>
-            <button
-              type="button"
-              onClick={save}
-              disabled={saving}
-              className="rounded-md border-2 border-cyan-700 bg-cyan-700 px-6 py-2 text-label font-bold text-white transition-colors hover:bg-cyan-800 disabled:opacity-40"
-            >
-              {saving ? 'กำลังบันทึก…' : 'บันทึก'}
-            </button>
-          </div>
-        )}
-      </div>
+      <TabTitle title="ข้อมูลก่อนคลอด">
+        <EditActions
+          editing={editing}
+          saving={saving}
+          onEdit={startEdit}
+          onCancel={cancel}
+          onSave={save}
+        />
+      </TabTitle>
 
       {/* Empty-state banner when no rows exist yet — phrase "ไม่พบข้อมูล"
            is intentional: the existing tests + clinical Thai conventions
            expect that exact phrase, and pairing it with a call-to-action
            keeps the banner informative rather than a dead-end. */}
       {noRowsYet && editing && (
-        <div className="rounded-lg border-2 border-cyan-200 bg-cyan-50 px-4 py-3 text-caption text-cyan-900">
-          ไม่พบข้อมูลก่อนคลอดสำหรับ AN <span className="font-mono font-bold">{an}</span> — กรอกฟอร์มด้านล่างแล้วกด <strong>บันทึก</strong> เพื่อสร้างข้อมูลใหม่
-        </div>
+        <FormNotice>
+          ไม่พบข้อมูลก่อนคลอดของผู้คลอดรายนี้ กรอกด้านล่างแล้วกด <strong>บันทึก</strong> เพื่อเริ่มบันทึก
+        </FormNotice>
       )}
 
-      {saveError && (
-        <div role="alert" className="rounded-lg border border-danger/40 bg-danger-tint px-3 py-2 text-caption font-semibold text-danger-text shadow-sm">
-          {saveError}
-        </div>
-      )}
+      <FormError>{saveError}</FormError>
 
       {/* GTPAL — gravida / term / pre-term / abortion / living */}
-      <Section title="GTPAL" tone="gtpal" cols="grid-cols-2 sm:grid-cols-5">
-        <Field label="G · ครรภ์" ariaLabel="labour_g" type="number" value={draft.g} onChange={(v) => setDraft((d) => ({ ...d, g: v }))} readOnly={!editing} />
-        <Field label="T · Term" ariaLabel="labour_t" type="number" value={draft.t} onChange={(v) => setDraft((d) => ({ ...d, t: v }))} readOnly={!editing} />
-        <Field label="P · Preterm" ariaLabel="labour_p" type="number" value={draft.p} onChange={(v) => setDraft((d) => ({ ...d, p: v }))} readOnly={!editing} />
-        <Field label="A · Abortion" ariaLabel="labour_a" type="number" value={draft.a} onChange={(v) => setDraft((d) => ({ ...d, a: v }))} readOnly={!editing} />
-        <Field label="L · Living" ariaLabel="labour_l" type="number" value={draft.l} onChange={(v) => setDraft((d) => ({ ...d, l: v }))} readOnly={!editing} />
-      </Section>
+      <FormSection title="ประวัติการตั้งครรภ์และการคลอด" cols="grid-cols-2 sm:grid-cols-5">
+        <FormField
+          label="ตั้งครรภ์ (G)"
+          ariaLabel="labour_g"
+          type="number"
+          value={draft.g}
+          onChange={(v) => setDraft((d) => ({ ...d, g: v }))}
+          readOnly={!editing}
+        />
+        <FormField
+          label="คลอดครบกำหนด (T)"
+          ariaLabel="labour_t"
+          type="number"
+          value={draft.t}
+          onChange={(v) => setDraft((d) => ({ ...d, t: v }))}
+          readOnly={!editing}
+        />
+        <FormField
+          label="คลอดก่อนกำหนด (P)"
+          ariaLabel="labour_p"
+          type="number"
+          value={draft.p}
+          onChange={(v) => setDraft((d) => ({ ...d, p: v }))}
+          readOnly={!editing}
+        />
+        <FormField
+          label="แท้ง (A)"
+          ariaLabel="labour_a"
+          type="number"
+          value={draft.a}
+          onChange={(v) => setDraft((d) => ({ ...d, a: v }))}
+          readOnly={!editing}
+        />
+        <FormField
+          label="บุตรมีชีวิต (L)"
+          ariaLabel="labour_l"
+          type="number"
+          value={draft.l}
+          onChange={(v) => setDraft((d) => ({ ...d, l: v }))}
+          readOnly={!editing}
+        />
+      </FormSection>
 
       {/* Pregnancy data — ipt_pregnancy */}
-      <Section title="Pregnancy · ipt_pregnancy" tone="pregnancy" cols="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
-        <Field label="ครรภ์ที่ (preg_no)" ariaLabel="preg_no" type="number" value={draft.preg_no} onChange={(v) => setDraft((d) => ({ ...d, preg_no: v }))} readOnly={!editing} hint="1–20" />
-        <Field label="Preg # (legacy)" ariaLabel="preg_number" type="number" value={draft.preg_number} onChange={(v) => setDraft((d) => ({ ...d, preg_number: v }))} readOnly={!editing} />
-        <Field label="ฝากครรภ์ครบ" ariaLabel="anc_complete" value={draft.anc_complete} onChange={(v) => setDraft((d) => ({ ...d, anc_complete: v }))} readOnly={!editing} options={ANC_COMPLETE_OPTIONS} />
-        <Field label="วันคลอด" ariaLabel="labor_date" type="date" value={draft.labor_date} onChange={(v) => setDraft((d) => ({ ...d, labor_date: v }))} readOnly={!editing} />
-      </Section>
+      <FormSection title="การตั้งครรภ์ครั้งนี้" cols="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+        <FormField
+          label="ครรภ์ที่"
+          ariaLabel="preg_no"
+          type="number"
+          value={draft.preg_no}
+          onChange={(v) => setDraft((d) => ({ ...d, preg_no: v }))}
+          readOnly={!editing}
+          hint="1–20"
+        />
+        <FormField
+          label="ครรภ์ที่ (ช่องเดิม)"
+          ariaLabel="preg_number"
+          type="number"
+          value={draft.preg_number}
+          onChange={(v) => setDraft((d) => ({ ...d, preg_number: v }))}
+          readOnly={!editing}
+        />
+        <FormField
+          label="ฝากครรภ์ครบ"
+          ariaLabel="anc_complete"
+          value={draft.anc_complete}
+          onChange={(v) => setDraft((d) => ({ ...d, anc_complete: v }))}
+          readOnly={!editing}
+          options={ANC_COMPLETE_OPTIONS}
+        />
+        <FormField
+          label="วันคลอด"
+          ariaLabel="labor_date"
+          type="date"
+          value={draft.labor_date}
+          onChange={(v) => setDraft((d) => ({ ...d, labor_date: v }))}
+          readOnly={!editing}
+        />
+      </FormSection>
 
       {/* Labour record — ipt_labour */}
-      <Section title="Labour · ipt_labour" tone="labour" cols="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
-        <Field label="GA · สัปดาห์" ariaLabel="labour_ga" type="number" value={draft.ga} onChange={(v) => setDraft((d) => ({ ...d, ga: v }))} readOnly={!editing} hint="weeks" />
-        <Field label="GA · วัน" ariaLabel="ga_day" type="number" value={draft.ga_day} onChange={(v) => setDraft((d) => ({ ...d, ga_day: v }))} readOnly={!editing} hint="0–6" />
-        <Field label="LMP" ariaLabel="lmp" type="date" value={draft.lmp} onChange={(v) => setDraft((d) => ({ ...d, lmp: v }))} readOnly={!editing} hint="last menstrual period" />
-        <Field label="EDC" ariaLabel="edc" type="date" value={draft.edc} onChange={(v) => setDraft((d) => ({ ...d, edc: v }))} readOnly={!editing} hint="expected delivery" />
-        <Field label="EDC จาก U/S" ariaLabel="lmp_from_us" value={draft.lmp_from_us} onChange={(v) => setDraft((d) => ({ ...d, lmp_from_us: v }))} readOnly={!editing} options={YN_OPTIONS} />
-        <Field label="จำนวนฝากครรภ์" ariaLabel="anc_count" type="number" value={draft.anc_count} onChange={(v) => setDraft((d) => ({ ...d, anc_count: v }))} readOnly={!editing} hint="visits" />
-        {/* Labour ID — system identifier; read-only system value, shown in
-            display mode only since users never edit the PK directly. */}
-        {labour.data?.ipt_labour_id != null && (
-          <Field
-            label="Labour ID"
-            ariaLabel="ipt_labour_id"
-            type="number"
-            value={String(labour.data.ipt_labour_id)}
-            readOnly
-            hint="system"
-          />
-        )}
-      </Section>
+      <FormSection title="อายุครรภ์และการฝากครรภ์" cols="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+        <FormField
+          label="อายุครรภ์"
+          ariaLabel="labour_ga"
+          type="number"
+          value={draft.ga}
+          onChange={(v) => setDraft((d) => ({ ...d, ga: v }))}
+          readOnly={!editing}
+          hint="สัปดาห์"
+        />
+        <FormField
+          label="เศษวันของอายุครรภ์"
+          ariaLabel="ga_day"
+          type="number"
+          value={draft.ga_day}
+          onChange={(v) => setDraft((d) => ({ ...d, ga_day: v }))}
+          readOnly={!editing}
+          hint="0–6"
+        />
+        <FormField
+          label="ประจำเดือนครั้งสุดท้าย (LMP)"
+          ariaLabel="lmp"
+          type="date"
+          value={draft.lmp}
+          onChange={(v) => setDraft((d) => ({ ...d, lmp: v }))}
+          readOnly={!editing}
+        />
+        <FormField
+          label="กำหนดคลอด (EDC)"
+          ariaLabel="edc"
+          type="date"
+          value={draft.edc}
+          onChange={(v) => setDraft((d) => ({ ...d, edc: v }))}
+          readOnly={!editing}
+        />
+        <FormField
+          label="LMP ได้จากอัลตราซาวด์"
+          ariaLabel="lmp_from_us"
+          value={draft.lmp_from_us}
+          onChange={(v) => setDraft((d) => ({ ...d, lmp_from_us: v }))}
+          readOnly={!editing}
+          options={YN_OPTIONS}
+        />
+        <FormField
+          label="ฝากครรภ์แล้ว"
+          ariaLabel="anc_count"
+          type="number"
+          value={draft.anc_count}
+          onChange={(v) => setDraft((d) => ({ ...d, anc_count: v }))}
+          readOnly={!editing}
+          hint="ครั้ง"
+        />
+      </FormSection>
     </div>
   );
 }

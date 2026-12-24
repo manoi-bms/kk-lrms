@@ -265,6 +265,9 @@ function isBlank(v: unknown): boolean {
 
 /** True only when EVERY field of the group is null/undefined/blank; 0 is a
  *  recorded value. */
-export function isBedTileSectionEmpty(o: BedOccupancyFull, section: BedTileSection): boolean {
+export function isBedTileSectionEmpty(
+  o: Partial<BedOccupancyFull>,
+  section: BedTileSection,
+): boolean {
   return BED_TILE_SECTION_FIELDS[section].every((f) => isBlank(o[f]));
 }

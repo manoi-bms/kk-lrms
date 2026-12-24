@@ -1,113 +1,65 @@
-// BedTab — current location card + bed-move history timeline.
-//
-// Bedmove history matters for the LR audit trail: it shows where the patient
-// has been during this admission, who moved them, and why. This is clinically
-// load-bearing for incident review (e.g. "the partograph desat happened
-// while the patient was in transit between rooms") and operational metrics
-// (LR throughput / bed turnover).
-//
-// Layout:
-//   1. Current location card — bed/room/bedtype + admit timestamp + length
-//      of stay (live-computed from regdate/regtime).
-//   2. Move history — chronological list (newest first) with from → to
-//      transition, reason, and staff who performed the move. Empty state
-//      when iptbedmove has no rows for this AN.
+// BedTab: where she is now, and every bed she has been in this admission. The
+// history matters when an incident is reviewed: it says who moved her and why.
 'use client';
 
 import useSWR from 'swr';
 import { useBmsSession } from '@/hooks/useBmsSession';
+import { formatHosxpDateTime, formatStay } from '@/lib/hosxp-date';
 import { getPatientBedMoves } from '@/services/maternity-ward';
 import type { BedMoveRow, BedOccupancy } from '@/types/maternity-ward';
-import { cn } from '@/lib/utils';
+import { FormError, FormField, FormSection, NoRecords, TabTitle } from '../shared/DrawerForm';
 
-// ─── Helpers ───────────────────────────────────────────────────────────────
-
-function formatRoom(occupant: BedOccupancy): string {
-  if (occupant.roomname && occupant.roomno) {
-    return `${occupant.roomno} — ${occupant.roomname}`;
-  }
-  return occupant.roomname ?? occupant.roomno ?? '—';
+function roomLabel({ roomname, roomno }: BedOccupancy): string {
+  if (roomname && roomno && roomname !== roomno) return `${roomname} (${roomno})`;
+  return roomname || roomno || '';
 }
 
-function formatAdmit(occupant: BedOccupancy): string {
-  if (!occupant.regdate) return '—';
-  return occupant.regtime ? `${occupant.regdate} ${occupant.regtime}` : occupant.regdate;
-}
-
-function admitDateObj(occupant: BedOccupancy): Date | null {
-  if (!occupant.regdate) return null;
-  const date = occupant.regdate.slice(0, 10);
-  const time = (occupant.regtime ?? '00:00:00').slice(0, 8);
-  const d = new Date(`${date}T${time}`);
-  return Number.isFinite(d.getTime()) ? d : null;
-}
-
-// Computes admit duration in human-readable Thai units (days / hours / minutes).
-function lengthOfStay(occupant: BedOccupancy): string {
-  const d = admitDateObj(occupant);
-  if (!d) return '—';
-  const ms = Date.now() - d.getTime();
-  if (ms < 0) return '—';
-  const totalMin = Math.floor(ms / 60_000);
-  const days = Math.floor(totalMin / (24 * 60));
-  const hours = Math.floor((totalMin % (24 * 60)) / 60);
-  const mins = totalMin % 60;
-  if (days > 0) return `${days} วัน ${hours} ชม.`;
-  if (hours > 0) return `${hours} ชม. ${mins} นาที`;
-  return `${mins} นาที`;
-}
-
-function moveTimeLabel(row: BedMoveRow): string {
-  const d = (row.movedate ?? '').slice(0, 10);
-  const t = (row.movetime ?? '').slice(0, 5);
-  if (!d) return '—';
-  return t ? `${d} ${t}` : d;
-}
-
-function locationLabel(
+function place(
   ward: string | null | undefined,
   wardName: string | null | undefined,
   bedno: string | null | undefined,
-  roomno?: string | null | undefined,
+  roomno?: string | null,
 ): string {
-  const parts: string[] = [];
-  const wardLabel = wardName ? `${wardName}` : ward ? `Ward ${ward}` : '';
-  if (wardLabel) parts.push(wardLabel);
-  if (bedno) parts.push(`เตียง ${bedno}`);
-  if (roomno) parts.push(`ห้อง ${roomno}`);
-  return parts.length > 0 ? parts.join(' · ') : '—';
-}
-
-// ─── Field primitive — used inside the current-location card ───────────────
-
-function Field({
-  label,
-  value,
-  hint,
-  emphasis,
-}: {
-  label: string;
-  value: string | number | null | undefined;
-  hint?: string;
-  emphasis?: 'primary' | 'cyan';
-}) {
-  const display = value === null || value === undefined || value === '' ? '—' : String(value);
-  const valueCls =
-    emphasis === 'primary'
-      ? 'text-title font-bold tracking-tight text-slate-900'
-      : emphasis === 'cyan'
-        ? 'text-body font-semibold text-cyan-700'
-        : 'text-label font-medium text-slate-900';
   return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-caption font-semibold uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className={valueCls}>{display}</dd>
-      {hint && <dd className="text-caption text-slate-500">{hint}</dd>}
-    </div>
+    [wardName || (ward && `วอร์ด ${ward}`), roomno && `ห้อง ${roomno}`, bedno && `เตียง ${bedno}`]
+      .filter(Boolean)
+      .join(' ') || 'ไม่ระบุตำแหน่ง'
   );
 }
 
-// ─── Main ──────────────────────────────────────────────────────────────────
+function MoveHistory({ moves }: { moves: BedMoveRow[] }) {
+  return (
+    <ol className="col-span-full divide-y divide-border">
+      {moves.map((row, i) => {
+        const first = !row.oward && !row.obedno;
+        const to = place(row.nward, row.nward_name, row.nbedno, row.nroomno);
+        return (
+          <li
+            key={row.iptbedmove_id ?? i}
+            className="grid gap-x-6 gap-y-1 py-3 first:pt-0 sm:grid-cols-[13rem_minmax(0,1fr)]"
+          >
+            <span className="text-label tabular-nums text-ink-muted">
+              {formatHosxpDateTime(row.movedate, row.movetime) ?? 'ไม่ทราบเวลา'}
+            </span>
+            <div className="min-w-0">
+              <p className="text-body text-ink">
+                {first ? 'รับไว้ที่ ' : `ย้ายจาก ${place(row.oward, row.oward_name, row.obedno)} ไป `}
+                <span className="font-semibold">{to}</span>
+              </p>
+              {(row.movereason || row.staff) && (
+                <p className="text-label text-ink-muted">
+                  {[row.movereason && `เพราะ ${row.movereason}`, row.staff && `โดย ${row.staff}`]
+                    .filter(Boolean)
+                    .join(' ')}
+                </p>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 export function BedTab({ occupant }: { occupant: BedOccupancy | null }) {
   const { config } = useBmsSession();
@@ -117,132 +69,53 @@ export function BedTab({ occupant }: { occupant: BedOccupancy | null }) {
   );
 
   if (!occupant) {
-    return <div className="p-4 text-slate-500">ไม่พบข้อมูล</div>;
+    return (
+      <div className="p-4">
+        <NoRecords>ปิดหน้าต่างนี้แล้วเลือกเตียงจากผังอีกครั้ง</NoRecords>
+      </div>
+    );
   }
 
-  const moveRows = moves.data ?? [];
+  const rows = moves.data ?? [];
 
   return (
-    <div className="space-y-4 p-4">
-      {/* Title bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-900 pb-3">
-        <div className="flex items-center gap-3">
-          <span aria-hidden className="block h-1.5 w-8 bg-cyan-600" />
-          <h2 className="text-title font-bold tracking-tight text-slate-900">เตียง</h2>
-        </div>
-        <span className="rounded-md bg-slate-100 px-2.5 py-1 font-mono text-caption font-semibold text-slate-700">
-          AN {occupant.an}
-        </span>
+    <div className="space-y-5 p-4">
+      <TabTitle title="เตียงปัจจุบัน" />
+      <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+        <FormField readOnly label="เตียง" value={occupant.bedno ?? ''} />
+        <FormField readOnly label="ห้อง" value={roomLabel(occupant)} />
+        <FormField readOnly label="ประเภทเตียง" value={occupant.bedtype ?? ''} />
+        <FormField readOnly label="วอร์ด" value={occupant.ward} />
+        <FormField
+          readOnly
+          label="รับไว้เมื่อ"
+          value={formatHosxpDateTime(occupant.regdate, occupant.regtime) ?? ''}
+        />
+        <FormField
+          readOnly
+          label="อยู่มาแล้ว"
+          value={formatStay(occupant.regdate, occupant.regtime) ?? ''}
+        />
       </div>
 
-      {/* Current location card */}
-      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-3 flex items-center gap-2 text-caption font-bold uppercase tracking-wide text-slate-500">
-          <span className="block h-2 w-2 rounded-full bg-ok" aria-hidden />
-          ตำแหน่งปัจจุบัน
-        </div>
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
-          <Field label="เตียง" value={occupant.bedno} emphasis="primary" />
-          <Field label="ห้อง" value={formatRoom(occupant)} emphasis="cyan" />
-          <Field label="ประเภทเตียง" value={occupant.bedtype} />
-          <Field label="วอร์ด" value={occupant.ward} />
-          <Field label="แอดมิต" value={formatAdmit(occupant)} />
-          <Field label="ระยะเวลานอน" value={lengthOfStay(occupant)} emphasis="cyan" />
-        </dl>
-      </section>
-
-      {/* Move-history timeline */}
-      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-caption font-bold uppercase tracking-wide text-slate-500">
-            <span className="block h-2 w-2 rounded-full bg-violet-500" aria-hidden />
-            ประวัติการย้ายเตียง
-          </div>
-          {moveRows.length > 0 && (
-            <span className="rounded-md bg-slate-100 px-2.5 py-1 text-caption font-semibold text-slate-700">
-              {moveRows.length} ครั้ง
-            </span>
-          )}
-        </div>
-
-        {moves.isLoading ? (
-          <div className="text-caption text-slate-500">กำลังโหลด…</div>
+      <FormSection title="ประวัติการย้ายเตียง" cols="grid-cols-1">
+        {!config ? (
+          <p className="text-label text-ink-muted">
+            ดูประวัติไม่ได้ เพราะยังไม่ได้เชื่อมต่อ HOSxP ให้เปิดระบบนี้จาก HOSxP อีกครั้ง
+          </p>
         ) : moves.error ? (
-          <div className="rounded-md border border-danger/40 bg-danger-tint px-3 py-2 text-caption text-danger-text">
-            โหลดไม่สำเร็จ: {(moves.error as Error).message}
-          </div>
-        ) : moveRows.length === 0 ? (
-          <div className="rounded-md border-2 border-dashed border-slate-200 bg-slate-50/40 p-6 text-center">
-            <div className="text-caption font-medium text-slate-600">ยังไม่มีการย้ายเตียง</div>
-            <div className="mt-1 text-caption text-slate-500">
-              ผู้ป่วยยังคงอยู่ที่ตำแหน่งเดิมตั้งแต่แอดมิต
-            </div>
-          </div>
+          <FormError>
+            โหลดประวัติไม่สำเร็จ ตรวจสอบการเชื่อมต่อ HOSxP แล้วเปิดแท็บนี้อีกครั้ง (รายละเอียด:{' '}
+            {(moves.error as Error).message})
+          </FormError>
+        ) : moves.isLoading ? (
+          <p className="text-label text-ink-muted">กำลังโหลด…</p>
+        ) : rows.length === 0 ? (
+          <p className="text-label text-ink-muted">ยังไม่มีการย้ายเตียงตั้งแต่รับไว้</p>
         ) : (
-          <ol className="relative space-y-3 border-l-2 border-violet-200 pl-5">
-            {moveRows.map((row, idx) => {
-              const fromStr = locationLabel(row.oward, row.oward_name, row.obedno);
-              const toStr = locationLabel(row.nward, row.nward_name, row.nbedno, row.nroomno);
-              const isFirstAdmit = !row.oward && !row.obedno;
-              return (
-                <li
-                  key={row.iptbedmove_id ?? idx}
-                  className="relative rounded-md border border-slate-200 bg-white p-3 shadow-sm"
-                >
-                  <span
-                    className={cn(
-                      'absolute -left-[27px] top-4 block h-3 w-3 rounded-full ring-4 ring-white',
-                      isFirstAdmit ? 'bg-ok' : 'bg-violet-500',
-                    )}
-                    aria-hidden
-                  />
-                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <span className="font-mono text-caption font-bold tabular-nums text-slate-900">
-                      {moveTimeLabel(row)}
-                    </span>
-                    {isFirstAdmit ? (
-                      <span className="rounded-full border border-ok/40 bg-ok-tint px-2 py-0.5 text-caption font-bold uppercase tracking-wide text-ok-text">
-                        แอดมิต
-                      </span>
-                    ) : (
-                      <span className="rounded-full border border-violet-300 bg-violet-50 px-2 py-0.5 text-caption font-bold uppercase tracking-wide text-violet-700">
-                        ย้ายเตียง
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-1.5 text-label text-slate-800">
-                    {isFirstAdmit ? (
-                      <>
-                        <span className="text-slate-500">เข้าเตียงแรก:</span>{' '}
-                        <span className="font-semibold text-slate-900">{toStr}</span>
-                      </>
-                    ) : (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-slate-700">{fromStr}</span>
-                        <span aria-hidden className="text-slate-400">→</span>
-                        <span className="font-semibold text-slate-900">{toStr}</span>
-                      </div>
-                    )}
-                  </div>
-                  {(row.movereason || row.staff) && (
-                    <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-caption">
-                      {row.movereason && (
-                        <span className="text-slate-600">
-                          <span className="text-slate-400">เหตุผล: </span>
-                          <span className="font-medium text-slate-800">{row.movereason}</span>
-                        </span>
-                      )}
-                      {row.staff && (
-                        <span className="font-mono text-slate-500">โดย {row.staff}</span>
-                      )}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
+          <MoveHistory moves={rows} />
         )}
-      </section>
+      </FormSection>
     </div>
   );
 }

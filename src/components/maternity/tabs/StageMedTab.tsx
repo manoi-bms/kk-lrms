@@ -17,7 +17,7 @@
 //     medication_time) — BMS validator also rejects ORDER BY in this query.
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import useSWR from 'swr';
 import { useBmsSession } from '@/hooks/useBmsSession';
 import {
@@ -28,10 +28,22 @@ import {
 } from '@/services/maternity-ward';
 import type { StageMedRow } from '@/types/maternity-ward';
 import type { ConnectionConfig } from '@/types/bms-browser';
-import { cn } from '@/lib/utils';
-import { BeDateInput, BeTimeInput } from '@/components/maternity/shared/BeDateTimeInputs';
 import { ChipRow as DraggableChipRow, type ChipOption } from '../shared/DraggableChips';
-import { AnchoredDropdown } from '../shared/AnchoredDropdown';
+import {
+  AddButton,
+  FieldLabel,
+  FormError,
+  FormInput,
+  NoRecords,
+  RecordTable,
+  RowActions,
+  SaveActions,
+  TabStatus,
+  TabTitle,
+} from '../shared/DrawerForm';
+import { LookupPicker } from '../shared/LookupPicker';
+import { hosxpWriteErrorText } from '@/lib/actionable-errors';
+import { formatHosxpDateTime } from '@/lib/hosxp-date';
 
 // ─── Types & helpers ──────────────────────────────────────────────────────
 
@@ -79,151 +91,6 @@ const QTY_CHIPS: ChipOption[] = [
   { value: '10', label: '10' },
 ];
 
-// ─── LookupPicker — same shape as Medications tab ─────────────────────────
-
-interface LookupItem {
-  primary: string;
-  secondary: string;
-  payload: string;
-}
-
-interface LookupPickerProps {
-  ariaLabel: string;
-  placeholder: string;
-  initialQuery: string;
-  fetch: (q: string) => Promise<LookupItem[]>;
-  onPick: (item: LookupItem) => void;
-}
-
-// TODO(constitution-III): consolidate onto shared/LookupAutocomplete — see
-// docs/superpowers/plans/2026-07-13-robustness-c-concurrency-ops-quality.md C7
-function LookupPicker({ ariaLabel, placeholder, initialQuery, fetch, onPick }: LookupPickerProps) {
-  const [query, setQuery] = useState(initialQuery);
-  const [items, setItems] = useState<LookupItem[]>([]);
-  const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const [lastPicked, setLastPicked] = useState(initialQuery);
-
-  // Derived visible list — search is "active" only when there's a trimmed
-  // query that doesn't equal the last picked value; no effect-driven clear.
-  const trimmed = query.trim();
-  const searchActive = trimmed.length > 0 && trimmed !== lastPicked;
-  const visibleItems = searchActive ? items : [];
-
-  useEffect(() => {
-    if (!searchActive) return;
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      setLoading(true);
-      fetch(trimmed)
-        .then((rows) => {
-          if (!cancelled) setItems(rows);
-        })
-        .catch(() => {
-          if (!cancelled) setItems([]);
-        })
-        .finally(() => {
-          if (!cancelled) setLoading(false);
-        });
-    }, 300);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [trimmed, searchActive, fetch]);
-
-  return (
-    <>
-      <input
-        ref={inputRef}
-        type="text"
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setOpen(true);
-        }}
-        onFocus={() => setOpen(true)}
-        placeholder={placeholder}
-        aria-label={ariaLabel}
-        className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-label text-slate-900 shadow-sm transition-colors hover:border-slate-300 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
-      />
-      <AnchoredDropdown
-        open={open && (visibleItems.length > 0 || loading)}
-        anchorRef={inputRef}
-        onDismiss={() => setOpen(false)}
-      >
-        {loading && visibleItems.length === 0 && (
-          <div className="px-3 py-2 text-caption text-slate-500">กำลังค้นหา…</div>
-        )}
-        {visibleItems.map((it, idx) => (
-          <button
-            key={`${it.payload}-${idx}`}
-            type="button"
-            onClick={() => {
-              onPick(it);
-              setLastPicked(it.primary);
-              setQuery(it.primary);
-              setOpen(false);
-              setItems([]);
-            }}
-            className="flex w-full flex-col gap-0.5 border-b border-slate-100 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-cyan-50/60"
-          >
-            <span className="text-label font-semibold text-slate-900">{it.primary}</span>
-            {it.secondary && (
-              <span className="font-mono text-caption text-slate-500">{it.secondary}</span>
-            )}
-          </button>
-        ))}
-      </AnchoredDropdown>
-    </>
-  );
-}
-
-// ─── Inline input ──────────────────────────────────────────────────────────
-// Chip row primitives now live in shared/DraggableChips so qty chips support
-// click-to-set + click-and-drag micro-adjust like the vital-sign editor.
-
-interface InlineInputProps {
-  ariaLabel: string;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-  type?: 'text' | 'number' | 'date' | 'time';
-}
-function InlineInput({ ariaLabel, value, onChange, placeholder, type = 'text' }: InlineInputProps) {
-  const baseCls =
-    'h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-label text-slate-900 shadow-sm transition-colors hover:border-slate-300 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20';
-  if (type === 'date') {
-    return (
-      <BeDateInput aria-label={ariaLabel} value={value} onChange={onChange} className={baseCls} />
-    );
-  }
-  if (type === 'time') {
-    return (
-      <BeTimeInput
-        aria-label={ariaLabel}
-        value={value}
-        onChange={onChange}
-        className={cn(baseCls, 'font-semibold tabular-nums')}
-      />
-    );
-  }
-  return (
-    <input
-      type={type === 'number' ? 'text' : type}
-      inputMode={type === 'number' ? 'numeric' : undefined}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      aria-label={ariaLabel}
-      className={cn(baseCls, type === 'number' && 'font-semibold tabular-nums')}
-    />
-  );
-}
-
-// ─── EditRow — module-scope so React preserves picker instances ──────────
-
 interface EditRowProps {
   config: ConnectionConfig;
   draft: EditState;
@@ -244,16 +111,14 @@ function EditRow({
   onSave,
 }: EditRowProps) {
   return (
-    <tr className="bg-cyan-50/40">
-      <td colSpan={6} className="px-4 py-4">
-        <div className="space-y-4">
+    <tr>
+      <td colSpan={6}>
+        <div className="space-y-4 rounded-2xl bg-brand-soft p-4">
           {/* DRUG SECTION — name autocomplete + icode display */}
-          <div className="rounded-md border border-cyan-200 bg-white p-3">
+          <div className="rounded-xl bg-surface-card p-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr]">
               <div className="flex flex-col gap-1">
-                <label className="text-caption font-semibold text-slate-700">
-                  ค้นหายา · Drug name
-                </label>
+                <FieldLabel>ค้นหายา</FieldLabel>
                 <LookupPicker
                   ariaLabel="drug_search"
                   placeholder="พิมพ์ชื่อยา เช่น Oxytocin…"
@@ -268,19 +133,17 @@ function EditRow({
                   }}
                   onPick={(it) => setDraft((d) => ({ ...d, icode: it.payload }))}
                 />
-                <div className="text-caption text-slate-500">
-                  พิมพ์ชื่อยาบางส่วน — แตะเลือกจากผลค้นหา
-                </div>
+                <div className="text-caption text-ink-muted">พิมพ์ชื่อยาบางส่วน แล้วเลือกจากผลค้นหา</div>
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-caption font-semibold text-slate-700">รหัสยา · icode</label>
-                <InlineInput
+                <FieldLabel>รหัสยา</FieldLabel>
+                <FormInput
                   ariaLabel="icode"
                   value={draft.icode}
                   onChange={(v) => setDraft((d) => ({ ...d, icode: v }))}
                   placeholder="ระบบเติมเอง"
                 />
-                <div className="text-caption text-slate-500">เลือกจากผลค้นหา หรือพิมพ์เอง</div>
+                <div className="text-caption text-ink-muted">เลือกจากผลค้นหา หรือพิมพ์เอง</div>
               </div>
             </div>
           </div>
@@ -288,8 +151,8 @@ function EditRow({
           {/* TIMING + QTY + SEQUENCE */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_0.8fr_0.8fr_1fr]">
             <div className="flex flex-col gap-1">
-              <label className="text-caption font-semibold text-slate-700">วันที่</label>
-              <InlineInput
+              <FieldLabel>วันที่</FieldLabel>
+              <FormInput
                 ariaLabel="medication_date"
                 value={draft.medication_date}
                 onChange={(v) => setDraft((d) => ({ ...d, medication_date: v }))}
@@ -297,8 +160,8 @@ function EditRow({
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-caption font-semibold text-slate-700">เวลา</label>
-              <InlineInput
+              <FieldLabel>เวลา</FieldLabel>
+              <FormInput
                 ariaLabel="medication_time"
                 value={draft.medication_time}
                 onChange={(v) => setDraft((d) => ({ ...d, medication_time: v }))}
@@ -306,7 +169,7 @@ function EditRow({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-caption font-semibold text-slate-700">จำนวน</label>
+              <FieldLabel>จำนวน</FieldLabel>
               <DraggableChipRow
                 ariaLabel="qty quick picks"
                 options={QTY_CHIPS}
@@ -315,7 +178,7 @@ function EditRow({
                 step={1}
                 range={{ min: 1, max: 99 }}
               />
-              <InlineInput
+              <FormInput
                 ariaLabel="qty"
                 value={draft.qty}
                 onChange={(v) => setDraft((d) => ({ ...d, qty: v }))}
@@ -323,8 +186,8 @@ function EditRow({
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-caption font-semibold text-slate-700">ลำดับ (med #)</label>
-              <InlineInput
+              <FieldLabel>ลำดับ</FieldLabel>
+              <FormInput
                 ariaLabel="med_number"
                 value={draft.med_number}
                 onChange={(v) => setDraft((d) => ({ ...d, med_number: v }))}
@@ -336,8 +199,8 @@ function EditRow({
 
           {/* NOTE */}
           <div className="flex flex-col gap-1">
-            <label className="text-caption font-semibold text-slate-700">หมายเหตุ</label>
-            <InlineInput
+            <FieldLabel>หมายเหตุ</FieldLabel>
+            <FormInput
               ariaLabel="medication_note"
               value={draft.medication_note}
               onChange={(v) => setDraft((d) => ({ ...d, medication_note: v }))}
@@ -345,26 +208,12 @@ function EditRow({
             />
           </div>
 
-          {/* Action bar */}
-          <div className="flex justify-end gap-2 border-t border-cyan-200 pt-3">
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={saving}
-              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-caption font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
-            >
-              ยกเลิก
-            </button>
-            <button
-              type="button"
-              onClick={onSave}
-              disabled={saving || !draft.icode.trim()}
-              className="rounded-md border-2 border-cyan-700 bg-cyan-700 px-5 py-2 text-caption font-bold text-white transition-colors hover:bg-cyan-800 disabled:opacity-40"
-              title={!draft.icode.trim() ? 'ต้องเลือกยาก่อน' : undefined}
-            >
-              {saving ? 'กำลังบันทึก…' : 'บันทึก'}
-            </button>
-          </div>
+          <SaveActions
+            saving={saving}
+            onCancel={onCancel}
+            onSave={onSave}
+            blocked={draft.icode.trim() ? undefined : 'เลือกยาก่อนบันทึก'}
+          />
         </div>
       </td>
     </tr>
@@ -386,12 +235,8 @@ export function StageMedTab({ an }: { an: string }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  if (!config) {
-    return <div className="p-4 text-slate-500">ไม่พร้อมใช้งาน (ไม่มี BMS session)</div>;
-  }
-  if (isLoading) return <div className="p-4 text-slate-500">กำลังโหลด…</div>;
-  if (error) {
-    return <div className="p-4 text-danger-text">โหลดไม่สำเร็จ: {(error as Error).message}</div>;
+  if (!config || isLoading || error) {
+    return <TabStatus hasSession={!!config} error={error as Error | undefined} />;
   }
 
   const hcode = userInfo?.hospcode ?? '';
@@ -449,7 +294,7 @@ export function StageMedTab({ an }: { an: string }) {
       try {
         await upsertStageMedication(config, userInfo, an, payload, hcode);
       } catch (e) {
-        setSaveError(`บันทึกไม่สำเร็จ: ${(e as Error).message}`);
+        setSaveError(hosxpWriteErrorText('บันทึกรายการยา', e));
         return;
       }
       await mutate();
@@ -463,9 +308,12 @@ export function StageMedTab({ an }: { an: string }) {
     if (!config || !userInfo) return;
     if (!window.confirm('ยืนยันการลบรายการนี้หรือไม่?')) return;
     setSaving(true);
+    setSaveError(null);
     try {
       await deleteStageMedication(config, userInfo, id, hcode);
       await mutate();
+    } catch (e) {
+      setSaveError(hosxpWriteErrorText('ลบรายการยา', e));
     } finally {
       setSaving(false);
     }
@@ -474,147 +322,94 @@ export function StageMedTab({ an }: { an: string }) {
   return (
     <div className="space-y-4 p-4">
       {/* Title + add button */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-900 pb-3">
-        <div className="flex items-center gap-3">
-          <span aria-hidden className="block h-1.5 w-8 bg-cyan-600" />
-          <h2 className="text-title font-bold tracking-tight text-slate-900">
-            บันทึกการให้ยาในห้องคลอด
-          </h2>
-          {rows.length > 0 && (
-            <span className="rounded-md bg-slate-100 px-2.5 py-1 text-caption font-semibold text-slate-700">
-              {rows.length} รายการ
-            </span>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={startAdd}
-          disabled={editingId !== null}
-          className="rounded-md border-2 border-cyan-700 bg-cyan-700 px-4 py-2 text-label font-bold text-white transition-colors hover:bg-cyan-800 disabled:opacity-40"
-        >
-          + เพิ่มรายการยา
-        </button>
-      </div>
+      <TabTitle
+        title="บันทึกการให้ยาในห้องคลอด"
+        note={rows.length > 0 ? `${rows.length} รายการ` : undefined}
+      >
+        <AddButton onClick={startAdd} disabled={editingId !== null}>
+          เพิ่มรายการยา
+        </AddButton>
+      </TabTitle>
 
-      {saveError && (
-        <div
-          role="alert"
-          className="rounded-lg border border-danger/40 bg-danger-tint px-3 py-2 font-mono text-caption font-semibold text-danger-text shadow-sm"
-        >
-          {saveError}
-        </div>
-      )}
+      <FormError>{saveError}</FormError>
 
       {isEmpty ? (
-        <div className="rounded-lg border-2 border-dashed border-slate-200 bg-white p-8 text-center">
-          <div className="text-label font-medium text-slate-600">ไม่พบข้อมูล</div>
-          <div className="mt-1 text-caption text-slate-500">
-            กดปุ่ม <strong>+ เพิ่มรายการยา</strong> ด้านบนเพื่อบันทึกยาที่ให้ในห้องคลอด
-          </div>
-        </div>
+        <NoRecords>
+          กดปุ่ม <strong>เพิ่มรายการยา</strong> ด้านบนเพื่อบันทึกยาที่ให้ในห้องคลอด
+        </NoRecords>
       ) : (
-        <div className="overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-slate-200">
-          <table className="w-full text-label">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-left text-caption font-bold uppercase tracking-wide text-slate-600">
-                <th className="px-4 py-3">วันที่ · เวลา</th>
-                <th className="px-4 py-3">ยา</th>
-                <th className="px-4 py-3">ผู้บันทึก</th>
-                <th className="px-4 py-3 text-right">จำนวน</th>
-                <th className="px-4 py-3">หมายเหตุ</th>
-                <th className="px-4 py-3 text-right">การจัดการ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {editingId === 'new' && (
-                <EditRow
-                  config={config}
-                  draft={draft}
-                  setDraft={setDraft}
-                  initialDrugLabel={initialDrugLabel}
-                  saving={saving}
-                  onCancel={cancel}
-                  onSave={save}
-                />
-              )}
-              {rows.map((row) =>
-                editingId === row.labour_stage_medication_id ? (
-                  <EditRow
-                    key={`edit-${row.labour_stage_medication_id}`}
-                    config={config}
-                    draft={draft}
-                    setDraft={setDraft}
-                    initialDrugLabel={initialDrugLabel}
-                    saving={saving}
-                    onCancel={cancel}
-                    onSave={save}
+        <RecordTable
+          columns={[
+            { label: 'วันที่และเวลา' },
+            { label: 'ยา' },
+            { label: 'ผู้บันทึก' },
+            { label: 'จำนวน', end: true },
+            { label: 'หมายเหตุ' },
+            { label: 'การจัดการ', end: true },
+          ]}
+        >
+          {editingId === 'new' && (
+            <EditRow
+              config={config}
+              draft={draft}
+              setDraft={setDraft}
+              initialDrugLabel={initialDrugLabel}
+              saving={saving}
+              onCancel={cancel}
+              onSave={save}
+            />
+          )}
+          {rows.map((row) =>
+            editingId === row.labour_stage_medication_id ? (
+              <EditRow
+                key={`edit-${row.labour_stage_medication_id}`}
+                config={config}
+                draft={draft}
+                setDraft={setDraft}
+                initialDrugLabel={initialDrugLabel}
+                saving={saving}
+                onCancel={cancel}
+                onSave={save}
+              />
+            ) : (
+              <tr key={row.labour_stage_medication_id}>
+                <td>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="font-semibold tabular-nums text-ink">
+                      {formatHosxpDateTime(row.medication_date) ?? '—'}
+                    </span>
+                    <span className="text-caption tabular-nums text-ink-muted">
+                      {row.medication_time ? `${row.medication_time.slice(0, 5)} น.` : '—'}
+                    </span>
+                  </div>
+                </td>
+                <td>
+                  <div className="flex flex-col gap-0.5">
+                    {row.medication_name ? (
+                      <>
+                        <span className="font-semibold text-ink">{row.medication_name}</span>
+                        <span className="tabular-nums text-label text-ink-muted">{row.icode}</span>
+                      </>
+                    ) : (
+                      <span className="tabular-nums font-semibold text-ink">{row.icode}</span>
+                    )}
+                  </div>
+                </td>
+                <td className="text-ink">{row.staff_name ?? row.staff ?? '—'}</td>
+                <td className="text-right font-semibold tabular-nums text-ink">{row.qty ?? '—'}</td>
+                <td className="text-ink">{row.medication_note ?? '—'}</td>
+                <td>
+                  <RowActions
+                    onEdit={() => startEdit(row)}
+                    onDelete={() => remove(row.labour_stage_medication_id)}
+                    editDisabled={editingId !== null}
+                    deleteDisabled={editingId !== null || saving}
                   />
-                ) : (
-                  <tr
-                    key={row.labour_stage_medication_id}
-                    className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/50"
-                  >
-                    <td className="px-4 py-3">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-mono font-semibold tabular-nums text-slate-900">
-                          {row.medication_date ?? '—'}
-                        </span>
-                        <span className="font-mono text-caption tabular-nums text-slate-500">
-                          {row.medication_time ?? '—'}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-col gap-0.5">
-                        {row.medication_name ? (
-                          <>
-                            <span className="font-semibold text-slate-900">
-                              {row.medication_name}
-                            </span>
-                            <span className="font-mono text-caption text-slate-500">
-                              {row.icode}
-                            </span>
-                          </>
-                        ) : (
-                          <span className="font-mono font-semibold text-slate-900">
-                            {row.icode}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-slate-700">
-                      {row.staff_name ?? row.staff ?? '—'}
-                    </td>
-                    <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900">
-                      {row.qty ?? '—'}
-                    </td>
-                    <td className="px-4 py-3 text-slate-700">{row.medication_note ?? '—'}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => startEdit(row)}
-                          disabled={editingId !== null}
-                          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-caption font-semibold text-slate-700 transition-colors hover:border-cyan-400 hover:text-cyan-700 disabled:opacity-40"
-                        >
-                          แก้ไข
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => remove(row.labour_stage_medication_id)}
-                          disabled={editingId !== null || saving}
-                          className="rounded-md border border-danger/40 bg-white px-3 py-1.5 text-caption font-semibold text-danger-text transition-colors hover:bg-danger-tint disabled:opacity-40"
-                        >
-                          ลบ
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ),
-              )}
-            </tbody>
-          </table>
-        </div>
+                </td>
+              </tr>
+            ),
+          )}
+        </RecordTable>
       )}
     </div>
   );

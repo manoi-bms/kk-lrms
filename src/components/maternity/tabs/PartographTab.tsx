@@ -23,13 +23,11 @@ import { maskName } from '@/lib/pii-mask';
 import { analyzePartograph, countBySeverity } from '@/services/partogram';
 import { PartographEntryDialog } from '@/components/maternity/PartographEntryDialog';
 import { PartographForm } from '@/components/maternity/partograph/PartographForm';
-import {
-  Tabs,
-  TabsList,
-  TabsTrigger,
-  TabsContent,
-} from '@/components/ui/tabs';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { AddButton, FormButton, NoRecords, RecordTable, TabStatus } from '../shared/DrawerForm';
+import { hosxpWriteErrorText } from '@/lib/actionable-errors';
+import { formatHosxpDateTime } from '@/lib/hosxp-date';
 
 type DialogState =
   | { open: false }
@@ -87,7 +85,7 @@ function buildFormHeader(an: string, occupant: BedOccupancy | null | undefined) 
   const admitAt =
     occupant.regdate && occupant.regtime
       ? `${occupant.regdate}T${occupant.regtime.length === 5 ? `${occupant.regtime}:00` : occupant.regtime}`
-      : occupant.regdate ?? undefined;
+      : (occupant.regdate ?? undefined);
   return {
     an,
     hn: occupant.hn,
@@ -98,13 +96,7 @@ function buildFormHeader(an: string, occupant: BedOccupancy | null | undefined) 
   };
 }
 
-export function PartographTab({
-  an,
-  occupant,
-}: {
-  an: string;
-  occupant?: BedOccupancy | null;
-}) {
+export function PartographTab({ an, occupant }: { an: string; occupant?: BedOccupancy | null }) {
   const { config, userInfo } = useBmsSession();
   const { data, error, isLoading, mutate } = useSWR<PartographRow[]>(
     config ? ['partograph', config.apiUrl, an] : null,
@@ -113,6 +105,7 @@ export function PartographTab({
 
   const [dialog, setDialog] = useState<DialogState>({ open: false });
   const [saving, setSaving] = useState(false);
+  const [writeError, setWriteError] = useState<string | null>(null);
 
   // Map + CDSS analysis — derived from SWR data so the Chart sub-tab reflects
   // edits without refetching. Memoized so the chart doesn't re-render unless
@@ -132,21 +125,19 @@ export function PartographTab({
     [alerts],
   );
 
-  if (!config) {
-    return <div className="p-4 text-slate-500">ไม่พร้อมใช้งาน (ไม่มี BMS session)</div>;
-  }
-  if (isLoading) return <div className="p-4 text-slate-500">กำลังโหลด…</div>;
-  if (error) {
-    return <div className="p-4 text-danger-text">โหลดไม่สำเร็จ: {(error as Error).message}</div>;
+  if (!config || isLoading || error) {
+    return <TabStatus hasSession={!!config} error={error as Error | undefined} />;
   }
 
   const hcode = userInfo?.hospcode ?? '';
   const isEmpty = rows.length === 0 && !(dialog.open && dialog.mode === 'add');
 
   function openAdd() {
+    setWriteError(null);
     setDialog({ open: true, mode: 'add', row: null });
   }
   function openEdit(row: PartographRow) {
+    setWriteError(null);
     setDialog({ open: true, mode: 'edit', row });
   }
   function closeDialog() {
@@ -156,6 +147,7 @@ export function PartographTab({
   async function handleSave(payload: Partial<PartographRow>) {
     if (!config || !userInfo) return;
     setSaving(true);
+    setWriteError(null);
     try {
       // ipt_labour_partograph.ipt_labour_id is NOT NULL. If we already have at
       // least one observation, every row shares the same labour parent, so we
@@ -171,6 +163,9 @@ export function PartographTab({
       await upsertPartograph(config, userInfo, an, merged, hcode);
       await mutate();
       closeDialog();
+    } catch (e) {
+      setWriteError(hosxpWriteErrorText('บันทึกพาร์โทกราฟ', e));
+      void mutate();
     } finally {
       setSaving(false);
     }
@@ -179,10 +174,14 @@ export function PartographTab({
   async function handleDelete(id: number) {
     if (!config || !userInfo) return;
     setSaving(true);
+    setWriteError(null);
     try {
       await deletePartograph(config, userInfo, id, hcode);
       await mutate();
       closeDialog();
+    } catch (e) {
+      setWriteError(hosxpWriteErrorText('ลบพาร์โทกราฟ', e));
+      void mutate();
     } finally {
       setSaving(false);
     }
@@ -190,13 +189,14 @@ export function PartographTab({
 
   // Compact badge matching the Delphi chart-tab caption — only the most severe
   // bucket is shown (e.g. critical wins over alert). Hidden when empty.
-  const badge = cdssCounts.critical > 0
-    ? { label: `วิกฤต ${cdssCounts.critical}`, cls: 'bg-danger-tint text-danger-text' }
-    : cdssCounts.alert > 0
-      ? { label: `เตือน ${cdssCounts.alert}`, cls: 'bg-warn-tint text-warn-text' }
-      : cdssCounts.warn > 0
-        ? { label: `ระวัง ${cdssCounts.warn}`, cls: 'bg-sky-100 text-sky-800' }
-        : null;
+  const badge =
+    cdssCounts.critical > 0
+      ? { label: `วิกฤต ${cdssCounts.critical}`, cls: 'bg-danger-tint text-danger-text' }
+      : cdssCounts.alert > 0
+        ? { label: `เตือน ${cdssCounts.alert}`, cls: 'bg-warn-tint text-warn-text' }
+        : cdssCounts.warn > 0
+          ? { label: `ระวัง ${cdssCounts.warn}`, cls: 'bg-brand-soft text-brand' }
+          : null;
 
   return (
     <div className="p-4">
@@ -220,59 +220,48 @@ export function PartographTab({
             </TabsTrigger>
             <TabsTrigger value="table">ตาราง</TabsTrigger>
           </TabsList>
-          <button
-            type="button"
-            onClick={openAdd}
-            disabled={dialog.open}
-            className="ml-auto rounded bg-ok-text px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
-          >
-            + เพิ่มเวลาใหม่
-          </button>
+          <AddButton onClick={openAdd} disabled={dialog.open} className="ml-auto">
+            เพิ่มเวลาใหม่
+          </AddButton>
         </div>
 
         <TabsContent value="table">
           {isEmpty ? (
-            <div className="p-4 text-slate-500">ไม่พบข้อมูล</div>
+            <NoRecords>
+              กดปุ่ม <strong>เพิ่มเวลาใหม่</strong> ด้านบนเพื่อบันทึกครั้งแรก
+            </NoRecords>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-xs text-slate-500">
-                    <th className="py-2">เวลา</th>
-                    <th>ชั่วโมง</th>
-                    <th>FHR</th>
-                    <th>ปากมดลูก (ซม)</th>
-                    <th>การหด</th>
-                    <th>BP</th>
-                    <th className="text-right">การจัดการ</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.ipt_labour_partograph_id} className="border-b">
-                      <td className="py-2">{row.observe_datetime}</td>
-                      <td>{row.hour_no ?? '-'}</td>
-                      <td>{row.fetal_heart_rate ?? '-'}</td>
-                      <td>{row.cervical_dilation_cm ?? '-'}</td>
-                      <td>{row.contraction_per_10min ?? '-'}</td>
-                      <td>
-                        {row.bp_systolic ?? '-'}/{row.bp_diastolic ?? '-'}
-                      </td>
-                      <td className="space-x-2 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(row)}
-                          disabled={dialog.open}
-                          className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 disabled:opacity-50"
-                        >
-                          แก้ไข
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <RecordTable
+              columns={[
+                { label: 'เวลา' },
+                { label: 'ชั่วโมงที่' },
+                { label: 'หัวใจทารก' },
+                { label: 'ปากมดลูก (ซม.)' },
+                { label: 'หดรัดตัวใน 10 นาที' },
+                { label: 'ความดัน' },
+                { label: 'การจัดการ', end: true },
+              ]}
+            >
+              {rows.map((row) => (
+                <tr key={row.ipt_labour_partograph_id}>
+                  <td className="tabular-nums">
+                    {formatHosxpDateTime(row.observe_datetime) ?? '—'}
+                  </td>
+                  <td>{row.hour_no ?? '—'}</td>
+                  <td>{row.fetal_heart_rate ?? '—'}</td>
+                  <td>{row.cervical_dilation_cm ?? '—'}</td>
+                  <td>{row.contraction_per_10min ?? '—'}</td>
+                  <td>
+                    {row.bp_systolic ?? '—'}/{row.bp_diastolic ?? '—'}
+                  </td>
+                  <td className="text-right">
+                    <FormButton small onClick={() => openEdit(row)} disabled={dialog.open}>
+                      แก้ไข
+                    </FormButton>
+                  </td>
+                </tr>
+              ))}
+            </RecordTable>
           )}
         </TabsContent>
 
@@ -288,9 +277,7 @@ export function PartographTab({
               alerts={alerts}
               onObservationClick={(o) => {
                 // Map the chart's DTO back to the storage row by PK.
-                const row = rows.find(
-                  (r) => String(r.ipt_labour_partograph_id) === o.id,
-                );
+                const row = rows.find((r) => String(r.ipt_labour_partograph_id) === o.id);
                 if (row) openEdit(row);
               }}
             />
@@ -307,6 +294,7 @@ export function PartographTab({
           initialRow={dialog.mode === 'edit' ? dialog.row : null}
           observations={rows}
           saving={saving}
+          writeError={writeError}
           onSave={(payload) => void handleSave(payload)}
           onDelete={(id) => void handleDelete(id)}
           onCancel={closeDialog}

@@ -7,11 +7,7 @@
 // and sign it.
 'use client';
 
-import type {
-  CdssAlertDto,
-  CdssSeverity,
-  PartographObservationDto,
-} from '@/types/api';
+import type { CdssAlertDto, CdssSeverity, PartographObservationDto } from '@/types/api';
 import { assignLanes, selectTimeLabels } from './time-labels';
 import { countBySeverity } from '@/services/partogram';
 import { MIN_TEXT_PX } from '@/config/design-tokens';
@@ -167,26 +163,51 @@ function formatHHmm(iso: string): string {
 
 function severityColor(s: CdssSeverity): string {
   switch (s) {
-    case 'CRITICAL': return '#B00020';
-    case 'ALERT':    return '#C64F00';
-    case 'WARN':     return '#A07000';
-    default:         return '#306030';
+    case 'CRITICAL':
+      return '#B00020';
+    case 'ALERT':
+      return '#C64F00';
+    case 'WARN':
+      return '#A07000';
+    default:
+      return '#306030';
   }
 }
 
 function sectionLabel(section: string): string {
   const map: Record<string, string> = {
-    FHR: 'FHR', LIQUOR: 'Liquor', MOULDING: 'Moulding', CERVIX: 'Cervix',
-    DESCENT: 'Descent', CONTRACTIONS: 'Contractions', OXY: 'Oxytocin',
-    PULSE: 'Pulse', BP: 'BP', TEMP: 'Temp', URINE: 'Urine', TIME: 'Time',
+    FHR: 'FHR',
+    LIQUOR: 'Liquor',
+    MOULDING: 'Moulding',
+    CERVIX: 'Cervix',
+    DESCENT: 'Descent',
+    CONTRACTIONS: 'Contractions',
+    OXY: 'Oxytocin',
+    PULSE: 'Pulse',
+    BP: 'BP',
+    TEMP: 'Temp',
+    URINE: 'Urine',
+    TIME: 'Time',
   };
   return map[section] ?? section;
 }
 
 // ─── Primitive render helpers ──────────────────────────────────────────────
 
-function RowLabel({ x, y, w, h, title, subtitle }: {
-  x: number; y: number; w: number; h: number; title: string; subtitle?: string;
+function RowLabel({
+  x,
+  y,
+  w,
+  h,
+  title,
+  subtitle,
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  title: string;
+  subtitle?: string;
 }) {
   return (
     <g>
@@ -194,11 +215,17 @@ function RowLabel({ x, y, w, h, title, subtitle }: {
       <line x1={x + w} y1={y} x2={x + w} y2={y + h} stroke={C.LINE} />
       {subtitle ? (
         <>
-          <text x={x + 8} y={y + 13} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.SECT_LBL}>{title}</text>
-          <text x={x + 8} y={y + 29} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.SECT_LBL}>{subtitle}</text>
+          <text x={x + 8} y={y + 13} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.SECT_LBL}>
+            {title}
+          </text>
+          <text x={x + 8} y={y + 29} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.SECT_LBL}>
+            {subtitle}
+          </text>
         </>
       ) : (
-        <text x={x + 8} y={y + h / 2 + 4} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.SECT_LBL}>{title}</text>
+        <text x={x + 8} y={y + h / 2 + 4} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.SECT_LBL}>
+          {title}
+        </text>
       )}
     </g>
   );
@@ -209,7 +236,9 @@ function HourGrid({ x, y, w, h }: { x: number; y: number; w: number; h: number }
   const lines: React.ReactElement[] = [];
   for (let i = 0; i <= P.MAX_HOURS; i++) {
     const px = x + i * P.HOUR_W;
-    lines.push(<line key={`v${i}`} x1={px} y1={y} x2={px} y2={y + h} stroke={C.MAJOR} strokeWidth={0.5} />);
+    lines.push(
+      <line key={`v${i}`} x1={px} y1={y} x2={px} y2={y + h} stroke={C.MAJOR} strokeWidth={0.5} />,
+    );
   }
   lines.push(<line key="top" x1={x} y1={y} x2={x + w} y2={y} stroke={C.MAJOR} />);
   lines.push(<line key="bot" x1={x} y1={y + h} x2={x + w} y2={y + h} stroke={C.MAJOR} />);
@@ -222,8 +251,18 @@ function StripFrame({ x, y, w, h }: { x: number; y: number; w: number; h: number
 
 // ─── Strip: Header ─────────────────────────────────────────────────────────
 
-function HeaderStrip({ x, y, w, h, header }: {
-  x: number; y: number; w: number; h: number; header: PartographFormHeader;
+function HeaderStrip({
+  x,
+  y,
+  w,
+  h,
+  header,
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  header: PartographFormHeader;
 }) {
   const line1 = `AN: ${header.an}    HN: ${header.hn ?? ''}    ${header.patientName ?? ''}    ${header.gpal ?? ''}`;
   const line2Parts = [] as string[];
@@ -233,7 +272,9 @@ function HeaderStrip({ x, y, w, h, header }: {
     if (Number.isFinite(ms)) {
       const d = new Date(ms);
       const p = (n: number) => n.toString().padStart(2, '0');
-      line2Parts.push(`Admitted: ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`);
+      line2Parts.push(
+        `Admitted: ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`,
+      );
     }
   }
   return (
@@ -242,12 +283,22 @@ function HeaderStrip({ x, y, w, h, header }: {
       <rect x={x} y={y} width={w} height={3} fill={C.HEADER_BAR} />
       <line x1={x} y1={y + h} x2={x + w} y2={y + h} stroke={C.LINE} />
       {/* Title with drop-shadow */}
-      <text x={x + 16} y={y + 30} fontSize={20} fontWeight={800} fill={C.SHADOW}>PARTOGRAPH</text>
-      <text x={x + 14} y={y + 28} fontSize={20} fontWeight={800} fill={C.TITLE}>PARTOGRAPH</text>
-      <text x={x + w - 180} y={y + 30} fontSize={MIN_TEXT_PX} fill={C.LINE}>LABOUR PROGRESS MONITORING</text>
-      <text x={x + 14} y={y + 54} fontSize={MIN_TEXT_PX} fill={C.LABEL}>{line1}</text>
+      <text x={x + 16} y={y + 30} fontSize={20} fontWeight={800} fill={C.SHADOW}>
+        PARTOGRAPH
+      </text>
+      <text x={x + 14} y={y + 28} fontSize={20} fontWeight={800} fill={C.TITLE}>
+        PARTOGRAPH
+      </text>
+      <text x={x + w - 14} y={y + 30} fontSize={MIN_TEXT_PX} fill={C.LINE} textAnchor="end">
+        LABOUR PROGRESS MONITORING
+      </text>
+      <text x={x + 14} y={y + 54} fontSize={MIN_TEXT_PX} fill={C.LABEL}>
+        {line1}
+      </text>
       {line2Parts.length > 0 && (
-        <text x={x + 14} y={y + 72} fontSize={MIN_TEXT_PX} fill={C.LINE}>{line2Parts.join('      ')}</text>
+        <text x={x + 14} y={y + 72} fontSize={MIN_TEXT_PX} fill={C.LINE}>
+          {line2Parts.join('      ')}
+        </text>
       )}
     </g>
   );
@@ -257,17 +308,34 @@ function HeaderStrip({ x, y, w, h, header }: {
 
 /** Row bookkeeping and free text: none of it is a reading the CDSS can judge. */
 const NOT_A_READING = new Set<string>([
-  'id', 'observeDatetime', 'hourNo', 'note', 'entryStaff', 'drugsIvFluids',
+  'id',
+  'observeDatetime',
+  'hourNo',
+  'note',
+  'entryStaff',
+  'drugsIvFluids',
 ]);
 
 function hasReading(o: PartographObservationDto): boolean {
   return Object.entries(o).some(
-    ([key, value]) => !NOT_A_READING.has(key) && value !== null && value !== undefined && value !== '',
+    ([key, value]) =>
+      !NOT_A_READING.has(key) && value !== null && value !== undefined && value !== '',
   );
 }
 
-function CdssBanner({ x, y, w, h, alerts, observations }: {
-  x: number; y: number; w: number; h: number; alerts: CdssAlertDto[];
+function CdssBanner({
+  x,
+  y,
+  w,
+  h,
+  alerts,
+  observations,
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  alerts: CdssAlertDto[];
   observations: PartographObservationDto[];
 }) {
   const nCrit = countBySeverity(alerts, 'CRITICAL');
@@ -276,25 +344,42 @@ function CdssBanner({ x, y, w, h, alerts, observations }: {
   let headline = 'CDSS - ผลตรวจอยู่ในเกณฑ์ปกติ';
   let bg = '#E4F2E4';
   let accent = C.OK;
-  if (nCrit > 0) { headline = 'CDSS - ต้องประเมินด่วน'; bg = '#FCE6E6'; accent = severityColor('CRITICAL'); }
-  else if (nAlert > 0) { headline = 'CDSS - แจ้งเตือน'; bg = '#FCF1E6'; accent = severityColor('ALERT'); }
-  else if (nWarn > 0) { headline = 'CDSS - เฝ้าระวัง'; bg = '#FCF6EE'; accent = severityColor('WARN'); }
-  else if (!observations.some(hasReading)) {
+  if (nCrit > 0) {
+    headline = 'CDSS - ต้องประเมินด่วน';
+    bg = '#FCE6E6';
+    accent = severityColor('CRITICAL');
+  } else if (nAlert > 0) {
+    headline = 'CDSS - แจ้งเตือน';
+    bg = '#FCF1E6';
+    accent = severityColor('ALERT');
+  } else if (nWarn > 0) {
+    headline = 'CDSS - เฝ้าระวัง';
+    bg = '#FCF6EE';
+    accent = severityColor('WARN');
+  } else if (!observations.some(hasReading)) {
     // No alert because nothing was recorded is not the same as normal.
-    headline = 'CDSS - ยังไม่มีข้อมูลให้ประเมิน'; bg = C.ROW_ALT; accent = C.MAJOR;
+    headline = 'CDSS - ยังไม่มีข้อมูลให้ประเมิน';
+    bg = C.ROW_ALT;
+    accent = C.MAJOR;
   }
 
   // Dedupe: same (section, severity, message) triggered across N observations
   // is ONE clinical finding — we collapse duplicates and track occurrence count
   // so the list shows "<message> (x3)" instead of repeating the line 3 times.
   const rank: Record<CdssSeverity, number> = { CRITICAL: 3, ALERT: 2, WARN: 1, INFO: 0 };
-  interface UniqueAlert { severity: CdssSeverity; section: CdssAlertDto['section']; message: string; count: number }
+  interface UniqueAlert {
+    severity: CdssSeverity;
+    section: CdssAlertDto['section'];
+    message: string;
+    count: number;
+  }
   const bucket = new Map<string, UniqueAlert>();
   for (const a of alerts) {
     const key = `${a.section}|${a.severity}|${a.message}`;
     const hit = bucket.get(key);
     if (hit) hit.count += 1;
-    else bucket.set(key, { severity: a.severity, section: a.section, message: a.message, count: 1 });
+    else
+      bucket.set(key, { severity: a.severity, section: a.section, message: a.message, count: 1 });
   }
   const unique = [...bucket.values()].sort((a, b) => rank[b.severity] - rank[a.severity]);
 
@@ -323,7 +408,9 @@ function CdssBanner({ x, y, w, h, alerts, observations }: {
     pills.push(
       <g key={label}>
         <rect x={pillX - pillW} y={y + 8} width={pillW} height={22} fill={color} rx={3} />
-        <text x={pillX - pillW + 7} y={y + 24} fontSize={MIN_TEXT_PX} fontWeight={700} fill="#fff">{label}</text>
+        <text x={pillX - pillW + 7} y={y + 24} fontSize={MIN_TEXT_PX} fontWeight={700} fill="#fff">
+          {label}
+        </text>
       </g>,
     );
     pillX -= pillW + 6;
@@ -347,21 +434,40 @@ function CdssBanner({ x, y, w, h, alerts, observations }: {
       <rect x={x} y={y} width={w} height={h} fill={bg} />
       <line x1={x} y1={y + h - 1} x2={x + w} y2={y + h - 1} stroke={C.LINE} />
       <rect x={x} y={y} width={10} height={h} fill={accent} />
-      <text x={x + 22} y={y + 24} fontSize={15} fontWeight={800} fill={accent}>{headline}</text>
+      <text x={x + 22} y={y + 24} fontSize={15} fontWeight={800} fill={accent}>
+        {headline}
+      </text>
       <line x1={x + 22} y1={y + 36} x2={x + w - 10} y2={y + 36} stroke={C.LINE} />
       {pills}
       {renderList.map((a, i) => {
         const ry = LIST_TOP + i * ROW_H;
         const tagLabel =
-          a.severity === 'CRITICAL' ? 'วิกฤต'
-          : a.severity === 'ALERT' ? 'เตือน'
-          : a.severity === 'WARN' ? 'ระวัง'
-          : 'ข้อมูล';
+          a.severity === 'CRITICAL'
+            ? 'วิกฤต'
+            : a.severity === 'ALERT'
+              ? 'เตือน'
+              : a.severity === 'WARN'
+                ? 'ระวัง'
+                : 'ข้อมูล';
         const msg = `${sectionLabel(a.section)}: ${a.message}${a.count > 1 ? ` (×${a.count})` : ''}`;
         return (
           <g key={i}>
-            <rect x={x + 22} y={ry} width={60} height={ROW_H - 2} fill={severityColor(a.severity)} rx={2} />
-            <text x={x + 52} y={ry + ROW_H - 5} fontSize={MIN_TEXT_PX} fontWeight={700} fill="#fff" textAnchor="middle">
+            <rect
+              x={x + 22}
+              y={ry}
+              width={60}
+              height={ROW_H - 2}
+              fill={severityColor(a.severity)}
+              rx={2}
+            />
+            <text
+              x={x + 52}
+              y={ry + ROW_H - 5}
+              fontSize={MIN_TEXT_PX}
+              fontWeight={700}
+              fill="#fff"
+              textAnchor="middle"
+            >
               {tagLabel}
             </text>
             <text x={messageColX} y={ry + ROW_H - 4} fontSize={MIN_TEXT_PX} fill={C.LABEL}>
@@ -387,16 +493,29 @@ function CdssBanner({ x, y, w, h, alerts, observations }: {
 
 // ─── Strip: FHR ────────────────────────────────────────────────────────────
 
-function FhrStrip({ x, y, w, h, obs, firstMs }: {
-  x: number; y: number; w: number; h: number;
-  obs: PartographObservationDto[]; firstMs: number;
+function FhrStrip({
+  x,
+  y,
+  w,
+  h,
+  obs,
+  firstMs,
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  obs: PartographObservationDto[];
+  firstMs: number;
 }) {
   const chartLeft = x + P.LEFT_W;
   const chartTop = y + 8;
   const chartRight = x + w;
   const chartBottom = y + h - 10;
-  const yMin = 100, yMax = 180;
-  const yToPx = (v: number) => chartBottom - ((v - yMin) / (yMax - yMin)) * (chartBottom - chartTop);
+  const yMin = 100,
+    yMax = 180;
+  const yToPx = (v: number) =>
+    chartBottom - ((v - yMin) / (yMax - yMin)) * (chartBottom - chartTop);
   const y120 = yToPx(120);
   const y160 = yToPx(160);
 
@@ -413,16 +532,41 @@ function FhrStrip({ x, y, w, h, obs, firstMs }: {
   const grid: React.ReactElement[] = [];
   for (let v = yMin; v <= yMax; v += 10) {
     const gy = yToPx(v);
-    grid.push(<line key={`g${v}`} x1={chartLeft} y1={gy} x2={chartRight} y2={gy} stroke={C.MINOR} />);
-    grid.push(<text key={`t${v}`} x={chartLeft - 6} textAnchor="end" y={gy + 4} fontSize={MIN_TEXT_PX} fill={C.LABEL}>{v}</text>);
+    grid.push(
+      <line key={`g${v}`} x1={chartLeft} y1={gy} x2={chartRight} y2={gy} stroke={C.MINOR} />,
+    );
+    grid.push(
+      <text
+        key={`t${v}`}
+        x={chartLeft - 6}
+        textAnchor="end"
+        y={gy + 4}
+        fontSize={MIN_TEXT_PX}
+        fill={C.LABEL}
+      >
+        {v}
+      </text>,
+    );
   }
 
   return (
     <g data-testid="strip-fhr">
       <RowLabel x={x} y={y} w={P.LEFT_W} h={h} title="FETAL HEART" subtitle="RATE (bpm)" />
-      <rect x={chartLeft} y={chartTop} width={chartRight - chartLeft} height={chartBottom - chartTop} fill={C.BG} />
+      <rect
+        x={chartLeft}
+        y={chartTop}
+        width={chartRight - chartLeft}
+        height={chartBottom - chartTop}
+        fill={C.BG}
+      />
       {/* Normal band 120–160 */}
-      <rect x={chartLeft} y={y160} width={chartRight - chartLeft} height={y120 - y160} fill={C.FHR_NORM} />
+      <rect
+        x={chartLeft}
+        y={y160}
+        width={chartRight - chartLeft}
+        height={y120 - y160}
+        fill={C.FHR_NORM}
+      />
       {grid}
       <HourGrid x={chartLeft} y={chartTop} w={chartRight - chartLeft} h={chartBottom - chartTop} />
       {/* 120 / 160 ref lines */}
@@ -430,8 +574,15 @@ function FhrStrip({ x, y, w, h, obs, firstMs }: {
       <line x1={chartLeft} y1={y160} x2={chartRight} y2={y160} stroke={C.FHR_REF} strokeWidth={2} />
       {/* Connector line between points */}
       {points.slice(1).map((p, i) => (
-        <line key={`l${i}`} x1={points[i].px} y1={points[i].py} x2={p.px} y2={p.py}
-              stroke={C.FHR} strokeWidth={2} />
+        <line
+          key={`l${i}`}
+          x1={points[i].px}
+          y1={points[i].py}
+          x2={p.px}
+          y2={p.py}
+          stroke={C.FHR}
+          strokeWidth={2}
+        />
       ))}
       {/* Dots + abnormal labels */}
       {points.map((p) => {
@@ -439,14 +590,26 @@ function FhrStrip({ x, y, w, h, obs, firstMs }: {
         const abn = v < 110 || v > 160;
         return (
           <g key={p.o.id}>
-            <circle cx={p.px} cy={p.py} r={4}
-                    fill={abn ? C.ABN : C.FHR}
-                    stroke={abn ? C.ABN : C.FHR}
-                    data-abnormal={abn ? 'true' : undefined} />
+            <circle
+              cx={p.px}
+              cy={p.py}
+              r={4}
+              fill={abn ? C.ABN : C.FHR}
+              stroke={abn ? C.ABN : C.FHR}
+              data-abnormal={abn ? 'true' : undefined}
+            />
             {abn && (
               <g>
                 <rect x={p.px + 6} y={p.py - 9} width={30} height={13} fill="#fff" />
-                <text x={p.px + 9} y={p.py + 1} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.ABN}>{v}</text>
+                <text
+                  x={p.px + 9}
+                  y={p.py + 1}
+                  fontSize={MIN_TEXT_PX}
+                  fontWeight={700}
+                  fill={C.ABN}
+                >
+                  {v}
+                </text>
               </g>
             )}
           </g>
@@ -460,31 +623,61 @@ function FhrStrip({ x, y, w, h, obs, firstMs }: {
 // ─── Categorical row (Liquor / Moulding / Urine × 4 / Oxy × 2 / Drugs / Temp / Staff) ──
 
 type CategoricalKind =
-  | 'amniotic' | 'moulding' | 'protein' | 'acetone' | 'ketone' | 'glucose'
-  | 'staff' | 'volume' | 'drugs' | 'oxy_u' | 'oxy_d' | 'temp';
+  | 'amniotic'
+  | 'moulding'
+  | 'protein'
+  | 'acetone'
+  | 'ketone'
+  | 'glucose'
+  | 'staff'
+  | 'volume'
+  | 'drugs'
+  | 'oxy_u'
+  | 'oxy_d'
+  | 'temp';
 
 function extractValue(o: PartographObservationDto, kind: CategoricalKind): string {
   switch (kind) {
-    case 'amniotic':  return abbrevAmniotic(o.amnioticFluid);
-    case 'moulding':  return o.moulding ?? '';
-    case 'protein':   return o.urineProtein ?? '';
-    case 'acetone':   return o.urineAcetone ?? '';
+    case 'amniotic':
+      return abbrevAmniotic(o.amnioticFluid);
+    case 'moulding':
+      return o.moulding ?? '';
+    case 'protein':
+      return o.urineProtein ?? '';
+    case 'acetone':
+      return o.urineAcetone ?? '';
     // Delphi DrawCategoricalRow(kind='ketone') also reads UrineAcetone — HOSxP
     // uses acetone/ketone interchangeably. Preserve that behaviour.
-    case 'ketone':    return o.urineAcetone ?? '';
-    case 'glucose':   return o.urineGlucose ?? '';
-    case 'staff':     return o.entryStaff ?? '';
-    case 'volume':    return o.urineVolumeMl && o.urineVolumeMl > 0 ? String(o.urineVolumeMl) : '';
-    case 'drugs':     return o.drugsIvFluids ?? '';
-    case 'oxy_u':     return o.oxytocinUml && o.oxytocinUml > 0 ? o.oxytocinUml.toString() : '';
-    case 'oxy_d':     return o.oxytocinDropsMin && o.oxytocinDropsMin > 0 ? String(o.oxytocinDropsMin) : '';
-    case 'temp':      return o.temperature && o.temperature > 0 ? o.temperature.toFixed(1) : '';
+    case 'ketone':
+      return o.urineAcetone ?? '';
+    case 'glucose':
+      return o.urineGlucose ?? '';
+    case 'staff':
+      return o.entryStaff ?? '';
+    case 'volume':
+      return o.urineVolumeMl && o.urineVolumeMl > 0 ? String(o.urineVolumeMl) : '';
+    case 'drugs':
+      return o.drugsIvFluids ?? '';
+    case 'oxy_u':
+      return o.oxytocinUml && o.oxytocinUml > 0 ? o.oxytocinUml.toString() : '';
+    case 'oxy_d':
+      return o.oxytocinDropsMin && o.oxytocinDropsMin > 0 ? String(o.oxytocinDropsMin) : '';
+    case 'temp':
+      return o.temperature && o.temperature > 0 ? o.temperature.toFixed(1) : '';
   }
 }
 
-interface CategoricalCellStyle { bg?: string; color: string; bold: boolean; }
+interface CategoricalCellStyle {
+  bg?: string;
+  color: string;
+  bold: boolean;
+}
 
-function cellStyle(kind: CategoricalKind, value: string, obs: PartographObservationDto): CategoricalCellStyle {
+function cellStyle(
+  kind: CategoricalKind,
+  value: string,
+  obs: PartographObservationDto,
+): CategoricalCellStyle {
   if (kind === 'temp' && obs.temperature != null && obs.temperature >= 38) {
     return { bg: C.ABN_BG, color: C.ABN, bold: true };
   }
@@ -494,7 +687,10 @@ function cellStyle(kind: CategoricalKind, value: string, obs: PartographObservat
       return { bg: C.WARN_BG, color: C.WARN, bold: true };
     }
   }
-  if (kind === 'amniotic' && (value === 'M1' || value === 'M2' || value === 'M3' || value === 'B')) {
+  if (
+    kind === 'amniotic' &&
+    (value === 'M1' || value === 'M2' || value === 'M3' || value === 'B')
+  ) {
     return { bg: C.WARN_BG, color: C.WARN, bold: true };
   }
   if (kind === 'moulding' && value.includes('++')) {
@@ -507,11 +703,25 @@ function cellStyle(kind: CategoricalKind, value: string, obs: PartographObservat
 }
 
 function CategoricalStrip({
-  x, y, w, h, label, kind, obs, firstMs, testid,
+  x,
+  y,
+  w,
+  h,
+  label,
+  kind,
+  obs,
+  firstMs,
+  testid,
 }: {
-  x: number; y: number; w: number; h: number;
-  label: string; kind: CategoricalKind;
-  obs: PartographObservationDto[]; firstMs: number; testid: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  label: string;
+  kind: CategoricalKind;
+  obs: PartographObservationDto[];
+  firstMs: number;
+  testid: string;
 }) {
   const chartLeft = x + P.LEFT_W;
   const chartRight = x + w;
@@ -560,16 +770,29 @@ function CategoricalStrip({
 
 // ─── Strip: Cervix (Plot X + Alert/Action lines + phase headers) ───────────
 
-function CervixStrip({ x, y, w, h, obs, firstMs }: {
-  x: number; y: number; w: number; h: number;
-  obs: PartographObservationDto[]; firstMs: number;
+function CervixStrip({
+  x,
+  y,
+  w,
+  h,
+  obs,
+  firstMs,
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  obs: PartographObservationDto[];
+  firstMs: number;
 }) {
   const chartLeft = x + P.LEFT_W;
   const chartTop = y + 18;
   const chartRight = x + w;
   const chartBottom = y + h - 2;
-  const yMin = 1, yMax = 10;
-  const yToPx = (v: number) => chartBottom - ((v - yMin) / (yMax - yMin)) * (chartBottom - chartTop);
+  const yMin = 1,
+    yMax = 10;
+  const yToPx = (v: number) =>
+    chartBottom - ((v - yMin) / (yMax - yMin)) * (chartBottom - chartTop);
 
   // Compute alert/action anchor: first observation with dilation >= 4.
   let firstDilHour = 0;
@@ -585,7 +808,10 @@ function CervixStrip({ x, y, w, h, obs, firstMs }: {
   const activeX = chartLeft + firstDilHour * P.HOUR_W + P.HOUR_W / 2;
   const alertStartX = activeX;
   const alertStartY = yToPx(dilCm);
-  const alertEndX = Math.min(chartRight, chartLeft + (firstDilHour + Math.round(10 - dilCm)) * P.HOUR_W + P.HOUR_W / 2);
+  const alertEndX = Math.min(
+    chartRight,
+    chartLeft + (firstDilHour + Math.round(10 - dilCm)) * P.HOUR_W + P.HOUR_W / 2,
+  );
   const alertEndY = yToPx(10);
   const actionStartX = alertStartX + 4 * P.HOUR_W;
   const actionEndX = Math.min(chartRight, alertEndX + 4 * P.HOUR_W);
@@ -594,19 +820,44 @@ function CervixStrip({ x, y, w, h, obs, firstMs }: {
   const grid: React.ReactElement[] = [];
   for (let v = yMin; v <= yMax; v++) {
     const gy = yToPx(v);
-    grid.push(<line key={`g${v}`} x1={chartLeft} y1={gy} x2={chartRight} y2={gy} stroke={C.MINOR} />);
-    grid.push(<text key={`t${v}`} x={chartLeft - 6} textAnchor="end" y={gy + 4} fontSize={MIN_TEXT_PX} fill={C.LABEL}>{v}</text>);
+    grid.push(
+      <line key={`g${v}`} x1={chartLeft} y1={gy} x2={chartRight} y2={gy} stroke={C.MINOR} />,
+    );
+    grid.push(
+      <text
+        key={`t${v}`}
+        x={chartLeft - 6}
+        textAnchor="end"
+        y={gy + 4}
+        fontSize={MIN_TEXT_PX}
+        fill={C.LABEL}
+      >
+        {v}
+      </text>,
+    );
   }
 
   return (
     <g data-testid="strip-cervix">
       <RowLabel x={x} y={y} w={P.LEFT_W} h={h} title="CERVIX (cm)" subtitle="Plot X" />
-      <rect x={chartLeft} y={chartTop} width={chartRight - chartLeft} height={chartBottom - chartTop} fill={C.BG} />
+      <rect
+        x={chartLeft}
+        y={chartTop}
+        width={chartRight - chartLeft}
+        height={chartBottom - chartTop}
+        fill={C.BG}
+      />
       {grid}
       <HourGrid x={chartLeft} y={chartTop} w={chartRight - chartLeft} h={chartBottom - chartTop} />
       {/* Phase labels */}
       {firstDilHour > 0 && (
-        <text x={chartLeft + (firstDilHour * P.HOUR_W) / 2 - 30} y={y + 14} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.SECT_LBL}>
+        <text
+          x={chartLeft + (firstDilHour * P.HOUR_W) / 2 - 30}
+          y={y + 14}
+          fontSize={MIN_TEXT_PX}
+          fontWeight={700}
+          fill={C.SECT_LBL}
+        >
           LATENT PHASE
         </text>
       )}
@@ -617,31 +868,55 @@ function CervixStrip({ x, y, w, h, obs, firstMs }: {
       {/* Alert line (solid olive) */}
       <line
         data-testid="cervix-alert-line"
-        x1={alertStartX} y1={alertStartY} x2={alertEndX} y2={alertEndY}
-        stroke={C.ALERT} strokeWidth={2}
+        x1={alertStartX}
+        y1={alertStartY}
+        x2={alertEndX}
+        y2={alertEndY}
+        stroke={C.ALERT}
+        strokeWidth={2}
       />
       {/* Action line (dashed maroon) */}
       {actionStartX < chartRight && (
         <line
           data-testid="cervix-action-line"
-          x1={actionStartX} y1={alertStartY} x2={actionEndX} y2={alertEndY}
-          stroke={C.ACTION} strokeWidth={2} strokeDasharray="6 4"
+          x1={actionStartX}
+          y1={alertStartY}
+          x2={actionEndX}
+          y2={alertEndY}
+          stroke={C.ACTION}
+          strokeWidth={2}
+          strokeDasharray="6 4"
         />
       )}
       {/* Diagonal text labels */}
       {(() => {
         const mx = (alertStartX + alertEndX) / 2;
         const my = (alertStartY + alertEndY) / 2;
-        const angle = (Math.atan2(alertEndY - alertStartY, alertEndX - alertStartX) * 180) / Math.PI;
+        const angle =
+          (Math.atan2(alertEndY - alertStartY, alertEndX - alertStartX) * 180) / Math.PI;
         return (
           <>
-            <text x={mx} y={my - 6} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.ALERT}
-                  transform={`rotate(${angle}, ${mx}, ${my})`} textAnchor="middle">
+            <text
+              x={mx}
+              y={my - 6}
+              fontSize={MIN_TEXT_PX}
+              fontWeight={700}
+              fill={C.ALERT}
+              transform={`rotate(${angle}, ${mx}, ${my})`}
+              textAnchor="middle"
+            >
               ALERT
             </text>
             {actionStartX < chartRight && (
-              <text x={(actionStartX + actionEndX) / 2} y={my - 6} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.ACTION}
-                    transform={`rotate(${angle}, ${(actionStartX + actionEndX) / 2}, ${my})`} textAnchor="middle">
+              <text
+                x={(actionStartX + actionEndX) / 2}
+                y={my - 6}
+                fontSize={MIN_TEXT_PX}
+                fontWeight={700}
+                fill={C.ACTION}
+                transform={`rotate(${angle}, ${(actionStartX + actionEndX) / 2}, ${my})`}
+                textAnchor="middle"
+              >
                 ACTION
               </text>
             )}
@@ -662,8 +937,22 @@ function CervixStrip({ x, y, w, h, obs, firstMs }: {
           const color = behind ? C.ABN : C.DIL_OK;
           return (
             <g key={o.id} data-role="cervix-x">
-              <line x1={px - 6} y1={py - 6} x2={px + 7} y2={py + 7} stroke={color} strokeWidth={2} />
-              <line x1={px - 6} y1={py + 6} x2={px + 7} y2={py - 7} stroke={color} strokeWidth={2} />
+              <line
+                x1={px - 6}
+                y1={py - 6}
+                x2={px + 7}
+                y2={py + 7}
+                stroke={color}
+                strokeWidth={2}
+              />
+              <line
+                x1={px - 6}
+                y1={py + 6}
+                x2={px + 7}
+                y2={py - 7}
+                stroke={color}
+                strokeWidth={2}
+              />
             </g>
           );
         })}
@@ -674,28 +963,60 @@ function CervixStrip({ x, y, w, h, obs, firstMs }: {
 
 // ─── Strip: Descent (Plot O) ───────────────────────────────────────────────
 
-function DescentStrip({ x, y, w, h, obs, firstMs }: {
-  x: number; y: number; w: number; h: number;
-  obs: PartographObservationDto[]; firstMs: number;
+function DescentStrip({
+  x,
+  y,
+  w,
+  h,
+  obs,
+  firstMs,
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  obs: PartographObservationDto[];
+  firstMs: number;
 }) {
   const chartLeft = x + P.LEFT_W;
   const chartTop = y + 8;
   const chartRight = x + w;
   const chartBottom = y + h - 8;
-  const yMin = 0, yMax = 5;
-  const yToPx = (v: number) => chartBottom - ((v - yMin) / (yMax - yMin)) * (chartBottom - chartTop);
+  const yMin = 0,
+    yMax = 5;
+  const yToPx = (v: number) =>
+    chartBottom - ((v - yMin) / (yMax - yMin)) * (chartBottom - chartTop);
 
   const grid: React.ReactElement[] = [];
   for (let v = yMin; v <= yMax; v++) {
     const gy = yToPx(v);
-    grid.push(<line key={`g${v}`} x1={chartLeft} y1={gy} x2={chartRight} y2={gy} stroke={C.MINOR} />);
-    grid.push(<text key={`t${v}`} x={chartLeft - 6} textAnchor="end" y={gy + 4} fontSize={MIN_TEXT_PX} fill={C.LABEL}>{v}</text>);
+    grid.push(
+      <line key={`g${v}`} x1={chartLeft} y1={gy} x2={chartRight} y2={gy} stroke={C.MINOR} />,
+    );
+    grid.push(
+      <text
+        key={`t${v}`}
+        x={chartLeft - 6}
+        textAnchor="end"
+        y={gy + 4}
+        fontSize={MIN_TEXT_PX}
+        fill={C.LABEL}
+      >
+        {v}
+      </text>,
+    );
   }
 
   return (
     <g data-testid="strip-descent">
       <RowLabel x={x} y={y} w={P.LEFT_W} h={h} title="DESCENT" subtitle="Plot O   (5..0)" />
-      <rect x={chartLeft} y={chartTop} width={chartRight - chartLeft} height={chartBottom - chartTop} fill={C.BG} />
+      <rect
+        x={chartLeft}
+        y={chartTop}
+        width={chartRight - chartLeft}
+        height={chartBottom - chartTop}
+        fill={C.BG}
+      />
       {grid}
       <HourGrid x={chartLeft} y={chartTop} w={chartRight - chartLeft} h={chartBottom - chartTop} />
       {obs.map((o) => {
@@ -705,7 +1026,9 @@ function DescentStrip({ x, y, w, h, obs, firstMs }: {
         const px = obsX(o, firstMs);
         if (px < chartLeft || px > chartRight) return null;
         const py = yToPx(vd);
-        return <circle key={o.id} cx={px} cy={py} r={5} fill="none" stroke={C.DESC} strokeWidth={2} />;
+        return (
+          <circle key={o.id} cx={px} cy={py} r={5} fill="none" stroke={C.DESC} strokeWidth={2} />
+        );
       })}
       <StripFrame x={x} y={y} w={w} h={h} />
     </g>
@@ -721,7 +1044,15 @@ function HoursStrip({ x, y, w, h }: { x: number; y: number; w: number; h: number
   for (let i = 1; i <= P.MAX_HOURS; i++) {
     const cx = chartLeft + (i - 1) * P.HOUR_W + P.HOUR_W / 2;
     cells.push(
-      <text key={i} x={cx} y={y + h / 2 + 4} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.SECT_LBL} textAnchor="middle">
+      <text
+        key={i}
+        x={cx}
+        y={y + h / 2 + 4}
+        fontSize={MIN_TEXT_PX}
+        fontWeight={700}
+        fill={C.SECT_LBL}
+        textAnchor="middle"
+      >
         {i}
       </text>,
     );
@@ -742,7 +1073,10 @@ function HoursStrip({ x, y, w, h }: { x: number; y: number; w: number; h: number
 // off-hour ones keep minutes. Collisions are resolved by selectTimeLabels:
 // the newest label is always kept, on-the-hour beats off-hour.
 function layoutTimeLabels(
-  obs: PartographObservationDto[], firstMs: number, chartLeft: number, chartRight: number,
+  obs: PartographObservationDto[],
+  firstMs: number,
+  chartLeft: number,
+  chartRight: number,
 ): { id: string | number; px: number; text: string }[] {
   const items: { id: string | number; px: number; text: string }[] = [];
   for (const o of obs) {
@@ -757,9 +1091,20 @@ function layoutTimeLabels(
 
 // ─── Strip: Time row ───────────────────────────────────────────────────────
 
-function TimeStrip({ x, y, w, h, obs, firstMs }: {
-  x: number; y: number; w: number; h: number;
-  obs: PartographObservationDto[]; firstMs: number;
+function TimeStrip({
+  x,
+  y,
+  w,
+  h,
+  obs,
+  firstMs,
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  obs: PartographObservationDto[];
+  firstMs: number;
 }) {
   const chartLeft = x + P.LEFT_W;
   const chartRight = x + w;
@@ -770,7 +1115,14 @@ function TimeStrip({ x, y, w, h, obs, firstMs }: {
       <rect x={chartLeft} y={y} width={chartRight - chartLeft} height={h} fill={C.BG} />
       <HourGrid x={chartLeft} y={y} w={chartRight - chartLeft} h={h} />
       {timeLabels.map((t) => (
-        <text key={t.id} x={t.px} y={y + h / 2 + 4} fontSize={MIN_TEXT_PX} fill={C.LABEL} textAnchor="middle">
+        <text
+          key={t.id}
+          x={t.px}
+          y={y + h / 2 + 4}
+          fontSize={MIN_TEXT_PX}
+          fill={C.LABEL}
+          textAnchor="middle"
+        >
           {t.text}
         </text>
       ))}
@@ -781,9 +1133,20 @@ function TimeStrip({ x, y, w, h, obs, firstMs }: {
 
 // ─── Strip: Contractions (strength-coded stack) ────────────────────────────
 
-function ContractionsStrip({ x, y, w, h, obs, firstMs }: {
-  x: number; y: number; w: number; h: number;
-  obs: PartographObservationDto[]; firstMs: number;
+function ContractionsStrip({
+  x,
+  y,
+  w,
+  h,
+  obs,
+  firstMs,
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  obs: PartographObservationDto[];
+  firstMs: number;
 }) {
   const chartLeft = x + P.LEFT_W;
   const chartTop = y + 2;
@@ -795,10 +1158,19 @@ function ContractionsStrip({ x, y, w, h, obs, firstMs }: {
   const rowGrid: React.ReactElement[] = [];
   for (let j = 0; j <= 5; j++) {
     const ly = chartTop + j * cellH;
-    rowGrid.push(<line key={`r${j}`} x1={chartLeft} y1={ly} x2={chartRight} y2={ly} stroke={C.MINOR} />);
+    rowGrid.push(
+      <line key={`r${j}`} x1={chartLeft} y1={ly} x2={chartRight} y2={ly} stroke={C.MINOR} />,
+    );
     if (j >= 1 && j <= 5) {
       rowGrid.push(
-        <text key={`rt${j}`} x={chartLeft - 6} textAnchor="end" y={chartTop + (5 - j) * cellH + cellH / 2 + 4} fontSize={MIN_TEXT_PX} fill={C.LABEL}>
+        <text
+          key={`rt${j}`}
+          x={chartLeft - 6}
+          textAnchor="end"
+          y={chartTop + (5 - j) * cellH + cellH / 2 + 4}
+          fontSize={MIN_TEXT_PX}
+          fill={C.LABEL}
+        >
           {j}
         </text>,
       );
@@ -810,8 +1182,12 @@ function ContractionsStrip({ x, y, w, h, obs, firstMs }: {
       {/* Label column */}
       <rect x={x} y={y} width={P.LEFT_W} height={h} fill={C.ROW_ALT} />
       <line x1={x + P.LEFT_W} y1={y} x2={x + P.LEFT_W} y2={y + h} stroke={C.LINE} />
-      <text x={x + 8} y={y + 13} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.SECT_LBL}>CONTRACTIONS</text>
-      <text x={x + 8} y={y + 29} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.SECT_LBL}>PER 10 MIN</text>
+      <text x={x + 8} y={y + 13} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.SECT_LBL}>
+        CONTRACTIONS
+      </text>
+      <text x={x + 8} y={y + 29} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.SECT_LBL}>
+        PER 10 MIN
+      </text>
       {/* Legend swatches */}
       {[
         { yOff: 38, fill: C.CONTR_MILD, stroke: C.CONTR_MILD_PEN, label: 'mild  <25 sec' },
@@ -820,10 +1196,18 @@ function ContractionsStrip({ x, y, w, h, obs, firstMs }: {
       ].map((l) => (
         <g key={l.label}>
           <rect x={x + 8} y={y + l.yOff} width={12} height={10} fill={l.fill} stroke={l.stroke} />
-          <text x={x + 24} y={y + l.yOff + 9} fontSize={MIN_TEXT_PX} fill={C.LABEL}>{l.label}</text>
+          <text x={x + 24} y={y + l.yOff + 9} fontSize={MIN_TEXT_PX} fill={C.LABEL}>
+            {l.label}
+          </text>
         </g>
       ))}
-      <rect x={chartLeft} y={chartTop} width={chartRight - chartLeft} height={chartBottom - chartTop} fill={C.BG} />
+      <rect
+        x={chartLeft}
+        y={chartTop}
+        width={chartRight - chartLeft}
+        height={chartBottom - chartTop}
+        fill={C.BG}
+      />
       {rowGrid}
       <HourGrid x={chartLeft} y={chartTop} w={chartRight - chartLeft} h={chartBottom - chartTop} />
       {/* Stacked cells per observation */}
@@ -834,13 +1218,23 @@ function ContractionsStrip({ x, y, w, h, obs, firstMs }: {
         const px = obsX(o, firstMs);
         if (px < chartLeft || px > chartRight) return null;
         const streng = (o.contractionStrength ?? '').toLowerCase();
-        const strength = streng.includes('strong') ? 'strong' : streng.includes('moder') ? 'moderate' : 'mild';
+        const strength = streng.includes('strong')
+          ? 'strong'
+          : streng.includes('moder')
+            ? 'moderate'
+            : 'mild';
         const fill =
-          strength === 'strong' ? C.CONTR_STRONG :
-          strength === 'moderate' ? C.CONTR_MOD : C.CONTR_MILD;
+          strength === 'strong'
+            ? C.CONTR_STRONG
+            : strength === 'moderate'
+              ? C.CONTR_MOD
+              : C.CONTR_MILD;
         const stroke =
-          strength === 'strong' ? C.CONTR_STRONG_PEN :
-          strength === 'moderate' ? C.CONTR_MOD_PEN : C.CONTR_MILD_PEN;
+          strength === 'strong'
+            ? C.CONTR_STRONG_PEN
+            : strength === 'moderate'
+              ? C.CONTR_MOD_PEN
+              : C.CONTR_MILD_PEN;
         const cells: React.ReactElement[] = [];
         for (let j = 1; j <= n; j++) {
           const cy0 = chartBottom - j * cellH + 1;
@@ -866,22 +1260,48 @@ function ContractionsStrip({ x, y, w, h, obs, firstMs }: {
 
 // ─── Strip: Pulse + BP ─────────────────────────────────────────────────────
 
-function PulseBpStrip({ x, y, w, h, obs, firstMs }: {
-  x: number; y: number; w: number; h: number;
-  obs: PartographObservationDto[]; firstMs: number;
+function PulseBpStrip({
+  x,
+  y,
+  w,
+  h,
+  obs,
+  firstMs,
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  obs: PartographObservationDto[];
+  firstMs: number;
 }) {
   const chartLeft = x + P.LEFT_W;
   const chartTop = y + 2;
   const chartRight = x + w;
   const chartBottom = y + h - 2;
-  const yMin = 60, yMax = 180;
-  const yToPx = (v: number) => chartBottom - ((v - yMin) / (yMax - yMin)) * (chartBottom - chartTop);
+  const yMin = 60,
+    yMax = 180;
+  const yToPx = (v: number) =>
+    chartBottom - ((v - yMin) / (yMax - yMin)) * (chartBottom - chartTop);
 
   const grid: React.ReactElement[] = [];
   for (let v = yMin; v <= yMax; v += 20) {
     const gy = yToPx(v);
-    grid.push(<line key={`g${v}`} x1={chartLeft} y1={gy} x2={chartRight} y2={gy} stroke={C.MINOR} />);
-    grid.push(<text key={`t${v}`} x={chartLeft - 6} textAnchor="end" y={gy + 4} fontSize={MIN_TEXT_PX} fill={C.LABEL}>{v}</text>);
+    grid.push(
+      <line key={`g${v}`} x1={chartLeft} y1={gy} x2={chartRight} y2={gy} stroke={C.MINOR} />,
+    );
+    grid.push(
+      <text
+        key={`t${v}`}
+        x={chartLeft - 6}
+        textAnchor="end"
+        y={gy + 4}
+        fontSize={MIN_TEXT_PX}
+        fill={C.LABEL}
+      >
+        {v}
+      </text>,
+    );
   }
 
   // Pulse polyline.
@@ -896,22 +1316,40 @@ function PulseBpStrip({ x, y, w, h, obs, firstMs }: {
   return (
     <g data-testid="strip-pulse-bp">
       <RowLabel x={x} y={y} w={P.LEFT_W} h={h} title="PULSE (.) &" subtitle="BP (arrows)" />
-      <rect x={chartLeft} y={chartTop} width={chartRight - chartLeft} height={chartBottom - chartTop} fill={C.BG} />
+      <rect
+        x={chartLeft}
+        y={chartTop}
+        width={chartRight - chartLeft}
+        height={chartBottom - chartTop}
+        fill={C.BG}
+      />
       {grid}
       <HourGrid x={chartLeft} y={chartTop} w={chartRight - chartLeft} h={chartBottom - chartTop} />
       {/* Pulse connector */}
       {pulsePoints.slice(1).map((p, i) => (
-        <line key={`pl${i}`} x1={pulsePoints[i].px} y1={pulsePoints[i].py} x2={p.px} y2={p.py}
-              stroke={C.PULSE} strokeWidth={2} />
+        <line
+          key={`pl${i}`}
+          x1={pulsePoints[i].px}
+          y1={pulsePoints[i].py}
+          x2={p.px}
+          y2={p.py}
+          stroke={C.PULSE}
+          strokeWidth={2}
+        />
       ))}
       {/* Pulse dots */}
       {pulsePoints.map((p) => {
         const abn = p.o.pulse! < 60 || p.o.pulse! > 100;
         return (
-          <circle key={p.o.id} cx={p.px} cy={p.py} r={3}
-                  fill={abn ? C.ABN : C.PULSE}
-                  stroke={abn ? C.ABN : C.PULSE}
-                  data-role="pulse-dot" />
+          <circle
+            key={p.o.id}
+            cx={p.px}
+            cy={p.py}
+            r={3}
+            fill={abn ? C.ABN : C.PULSE}
+            stroke={abn ? C.ABN : C.PULSE}
+            data-role="pulse-dot"
+          />
         );
       })}
       {/* BP arrows */}
@@ -932,14 +1370,42 @@ function PulseBpStrip({ x, y, w, h, obs, firstMs }: {
             )}
             {bps > 0 && (
               <>
-                <line x1={px} y1={pysys} x2={px - 4} y2={pysys + 6} stroke={color} strokeWidth={2} />
-                <line x1={px} y1={pysys} x2={px + 4} y2={pysys + 6} stroke={color} strokeWidth={2} />
+                <line
+                  x1={px}
+                  y1={pysys}
+                  x2={px - 4}
+                  y2={pysys + 6}
+                  stroke={color}
+                  strokeWidth={2}
+                />
+                <line
+                  x1={px}
+                  y1={pysys}
+                  x2={px + 4}
+                  y2={pysys + 6}
+                  stroke={color}
+                  strokeWidth={2}
+                />
               </>
             )}
             {bpd > 0 && (
               <>
-                <line x1={px} y1={pydia} x2={px - 4} y2={pydia - 6} stroke={color} strokeWidth={2} />
-                <line x1={px} y1={pydia} x2={px + 4} y2={pydia - 6} stroke={color} strokeWidth={2} />
+                <line
+                  x1={px}
+                  y1={pydia}
+                  x2={px - 4}
+                  y2={pydia - 6}
+                  stroke={color}
+                  strokeWidth={2}
+                />
+                <line
+                  x1={px}
+                  y1={pydia}
+                  x2={px + 4}
+                  y2={pydia - 6}
+                  stroke={color}
+                  strokeWidth={2}
+                />
               </>
             )}
           </g>
@@ -970,25 +1436,203 @@ export function PartographForm({
   };
 
   push(<HeaderStrip x={x} y={cy} w={chartW} h={P.ROW.HDR} header={header} />, P.ROW.HDR);
-  push(<CdssBanner x={x} y={cy} w={chartW} h={P.ROW.CDSS} alerts={alerts} observations={observations} />, P.ROW.CDSS);
-  push(<FhrStrip x={x} y={cy} w={chartW} h={P.ROW.FHR} obs={observations} firstMs={firstMs} />, P.ROW.FHR);
-  push(<CategoricalStrip x={x} y={cy} w={chartW} h={P.ROW.LIQUOR} label="LIQUOR" kind="amniotic" obs={observations} firstMs={firstMs} testid="strip-liquor" />, P.ROW.LIQUOR);
-  push(<CategoricalStrip x={x} y={cy} w={chartW} h={P.ROW.MOULDING} label="MOULDING" kind="moulding" obs={observations} firstMs={firstMs} testid="strip-moulding" />, P.ROW.MOULDING);
-  push(<CervixStrip x={x} y={cy} w={chartW} h={P.ROW.CERVIX} obs={observations} firstMs={firstMs} />, P.ROW.CERVIX);
-  push(<DescentStrip x={x} y={cy} w={chartW} h={P.ROW.DESCENT} obs={observations} firstMs={firstMs} />, P.ROW.DESCENT);
+  push(
+    <CdssBanner
+      x={x}
+      y={cy}
+      w={chartW}
+      h={P.ROW.CDSS}
+      alerts={alerts}
+      observations={observations}
+    />,
+    P.ROW.CDSS,
+  );
+  push(
+    <FhrStrip x={x} y={cy} w={chartW} h={P.ROW.FHR} obs={observations} firstMs={firstMs} />,
+    P.ROW.FHR,
+  );
+  push(
+    <CategoricalStrip
+      x={x}
+      y={cy}
+      w={chartW}
+      h={P.ROW.LIQUOR}
+      label="LIQUOR"
+      kind="amniotic"
+      obs={observations}
+      firstMs={firstMs}
+      testid="strip-liquor"
+    />,
+    P.ROW.LIQUOR,
+  );
+  push(
+    <CategoricalStrip
+      x={x}
+      y={cy}
+      w={chartW}
+      h={P.ROW.MOULDING}
+      label="MOULDING"
+      kind="moulding"
+      obs={observations}
+      firstMs={firstMs}
+      testid="strip-moulding"
+    />,
+    P.ROW.MOULDING,
+  );
+  push(
+    <CervixStrip x={x} y={cy} w={chartW} h={P.ROW.CERVIX} obs={observations} firstMs={firstMs} />,
+    P.ROW.CERVIX,
+  );
+  push(
+    <DescentStrip x={x} y={cy} w={chartW} h={P.ROW.DESCENT} obs={observations} firstMs={firstMs} />,
+    P.ROW.DESCENT,
+  );
   push(<HoursStrip x={x} y={cy} w={chartW} h={P.ROW.HOURS} />, P.ROW.HOURS);
-  push(<TimeStrip x={x} y={cy} w={chartW} h={P.ROW.TIME} obs={observations} firstMs={firstMs} />, P.ROW.TIME);
-  push(<ContractionsStrip x={x} y={cy} w={chartW} h={P.ROW.CONTR} obs={observations} firstMs={firstMs} />, P.ROW.CONTR);
-  push(<CategoricalStrip x={x} y={cy} w={chartW} h={P.ROW.OXY_U} label="OXYTOCIN U/500mL" kind="oxy_u" obs={observations} firstMs={firstMs} testid="strip-oxy-u" />, P.ROW.OXY_U);
-  push(<CategoricalStrip x={x} y={cy} w={chartW} h={P.ROW.OXY_D} label="OXYTOCIN drops/min" kind="oxy_d" obs={observations} firstMs={firstMs} testid="strip-oxy-d" />, P.ROW.OXY_D);
-  push(<CategoricalStrip x={x} y={cy} w={chartW} h={P.ROW.DRUGS} label="DRUGS / IV FLUIDS" kind="drugs" obs={observations} firstMs={firstMs} testid="strip-drugs" />, P.ROW.DRUGS);
-  push(<PulseBpStrip x={x} y={cy} w={chartW} h={P.ROW.PULSE} obs={observations} firstMs={firstMs} />, P.ROW.PULSE);
-  push(<CategoricalStrip x={x} y={cy} w={chartW} h={P.ROW.TEMP} label="TEMP (C)" kind="temp" obs={observations} firstMs={firstMs} testid="strip-temp" />, P.ROW.TEMP);
-  push(<CategoricalStrip x={x} y={cy} w={chartW} h={P.ROW.PROT} label="URINE PROTEIN" kind="protein" obs={observations} firstMs={firstMs} testid="strip-urine-protein" />, P.ROW.PROT);
-  push(<CategoricalStrip x={x} y={cy} w={chartW} h={P.ROW.GLU} label="URINE GLUCOSE" kind="glucose" obs={observations} firstMs={firstMs} testid="strip-urine-glucose" />, P.ROW.GLU);
-  push(<CategoricalStrip x={x} y={cy} w={chartW} h={P.ROW.KET} label="URINE KETONE" kind="ketone" obs={observations} firstMs={firstMs} testid="strip-urine-ketone" />, P.ROW.KET);
-  push(<CategoricalStrip x={x} y={cy} w={chartW} h={P.ROW.VOL} label="URINE VOLUME (mL)" kind="volume" obs={observations} firstMs={firstMs} testid="strip-urine-volume" />, P.ROW.VOL);
-  push(<CategoricalStrip x={x} y={cy} w={chartW} h={P.ROW.STAFF} label="NAME OF STAFF" kind="staff" obs={observations} firstMs={firstMs} testid="strip-staff" />, P.ROW.STAFF);
+  push(
+    <TimeStrip x={x} y={cy} w={chartW} h={P.ROW.TIME} obs={observations} firstMs={firstMs} />,
+    P.ROW.TIME,
+  );
+  push(
+    <ContractionsStrip
+      x={x}
+      y={cy}
+      w={chartW}
+      h={P.ROW.CONTR}
+      obs={observations}
+      firstMs={firstMs}
+    />,
+    P.ROW.CONTR,
+  );
+  push(
+    <CategoricalStrip
+      x={x}
+      y={cy}
+      w={chartW}
+      h={P.ROW.OXY_U}
+      label="OXYTOCIN U/500mL"
+      kind="oxy_u"
+      obs={observations}
+      firstMs={firstMs}
+      testid="strip-oxy-u"
+    />,
+    P.ROW.OXY_U,
+  );
+  push(
+    <CategoricalStrip
+      x={x}
+      y={cy}
+      w={chartW}
+      h={P.ROW.OXY_D}
+      label="OXYTOCIN drops/min"
+      kind="oxy_d"
+      obs={observations}
+      firstMs={firstMs}
+      testid="strip-oxy-d"
+    />,
+    P.ROW.OXY_D,
+  );
+  push(
+    <CategoricalStrip
+      x={x}
+      y={cy}
+      w={chartW}
+      h={P.ROW.DRUGS}
+      label="DRUGS / IV FLUIDS"
+      kind="drugs"
+      obs={observations}
+      firstMs={firstMs}
+      testid="strip-drugs"
+    />,
+    P.ROW.DRUGS,
+  );
+  push(
+    <PulseBpStrip x={x} y={cy} w={chartW} h={P.ROW.PULSE} obs={observations} firstMs={firstMs} />,
+    P.ROW.PULSE,
+  );
+  push(
+    <CategoricalStrip
+      x={x}
+      y={cy}
+      w={chartW}
+      h={P.ROW.TEMP}
+      label="TEMP (C)"
+      kind="temp"
+      obs={observations}
+      firstMs={firstMs}
+      testid="strip-temp"
+    />,
+    P.ROW.TEMP,
+  );
+  push(
+    <CategoricalStrip
+      x={x}
+      y={cy}
+      w={chartW}
+      h={P.ROW.PROT}
+      label="URINE PROTEIN"
+      kind="protein"
+      obs={observations}
+      firstMs={firstMs}
+      testid="strip-urine-protein"
+    />,
+    P.ROW.PROT,
+  );
+  push(
+    <CategoricalStrip
+      x={x}
+      y={cy}
+      w={chartW}
+      h={P.ROW.GLU}
+      label="URINE GLUCOSE"
+      kind="glucose"
+      obs={observations}
+      firstMs={firstMs}
+      testid="strip-urine-glucose"
+    />,
+    P.ROW.GLU,
+  );
+  push(
+    <CategoricalStrip
+      x={x}
+      y={cy}
+      w={chartW}
+      h={P.ROW.KET}
+      label="URINE KETONE"
+      kind="ketone"
+      obs={observations}
+      firstMs={firstMs}
+      testid="strip-urine-ketone"
+    />,
+    P.ROW.KET,
+  );
+  push(
+    <CategoricalStrip
+      x={x}
+      y={cy}
+      w={chartW}
+      h={P.ROW.VOL}
+      label="URINE VOLUME (mL)"
+      kind="volume"
+      obs={observations}
+      firstMs={firstMs}
+      testid="strip-urine-volume"
+    />,
+    P.ROW.VOL,
+  );
+  push(
+    <CategoricalStrip
+      x={x}
+      y={cy}
+      w={chartW}
+      h={P.ROW.STAFF}
+      label="NAME OF STAFF"
+      kind="staff"
+      obs={observations}
+      firstMs={firstMs}
+      testid="strip-staff"
+    />,
+    P.ROW.STAFF,
+  );
 
   // Click overlay — one transparent rect per observation column, spanning the
   // data-strip height (below the CDSS banner, above the bottom of the sheet).

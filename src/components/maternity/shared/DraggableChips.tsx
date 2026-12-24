@@ -30,9 +30,9 @@ export type ChipTone =
 // kept as raw palette on purpose (graded clinical scale, ruling R16); the lint rule does not inspect config-object strings
 export const CHIP_TONE_CLASSES: Record<ChipTone, { selected: string; unselected: string }> = {
   default: {
-    selected: 'border-cyan-600 bg-cyan-600 text-white shadow-sm ring-2 ring-cyan-600/20',
+    selected: 'border-brand bg-brand text-white shadow-sm ring-2 ring-brand/20',
     unselected:
-      'border-slate-200 bg-white text-slate-700 hover:border-cyan-400 hover:bg-cyan-50/60 hover:text-cyan-700',
+      'border-border bg-white text-ink hover:border-brand/40 hover:bg-brand-soft hover:text-brand',
   },
   ok: {
     selected: 'border-emerald-600 bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-600/20',
@@ -55,9 +55,8 @@ export const CHIP_TONE_CLASSES: Record<ChipTone, { selected: string; unselected:
       'border-emerald-300 bg-emerald-50/60 text-emerald-700 hover:border-emerald-500 hover:bg-emerald-50',
   },
   'severity-2': {
-    selected: 'border-lime-600 bg-lime-600 text-white shadow-sm ring-2 ring-lime-600/20',
-    unselected:
-      'border-lime-300 bg-lime-50/60 text-lime-700 hover:border-lime-500 hover:bg-lime-50',
+    selected: 'border-ok-text bg-ok-text text-white shadow-sm ring-2 ring-ok/20',
+    unselected: 'border-ok/40 bg-ok-tint text-ok-text hover:border-ok-text hover:bg-ok-tint',
   },
   'severity-4': {
     selected: 'border-yellow-600 bg-yellow-500 text-white shadow-sm ring-2 ring-yellow-600/20',
@@ -160,13 +159,13 @@ export function DraggableChip({
       }}
       title={
         range
-          ? `แตะเพื่อเลือก · ลากซ้าย/ขวาเพื่อปรับค่า (${range.min}–${range.max})`
-          : 'แตะเพื่อเลือก · ลากซ้าย/ขวาเพื่อปรับค่า'
+          ? `แตะเพื่อเลือก ลากซ้ายหรือขวาเพื่อปรับค่า (${range.min}–${range.max})`
+          : 'แตะเพื่อเลือก ลากซ้ายหรือขวาเพื่อปรับค่า'
       }
       className={cn(
         'min-w-[48px] cursor-ew-resize touch-none select-none rounded-md border px-3 py-1.5 text-caption font-semibold tabular-nums transition-all',
         isSelected ? toneClasses.selected : toneClasses.unselected,
-        drag && drag.moved && !drag.clamped && 'scale-110 shadow-lg ring-2 ring-cyan-400',
+        drag && drag.moved && !drag.clamped && 'scale-110 shadow-lg ring-2 ring-brand/20',
         drag &&
           drag.moved &&
           drag.clamped &&
@@ -234,12 +233,13 @@ export function SimpleChipRow({ options, selected, onPick, ariaLabel }: SimpleCh
           <button
             key={value}
             type="button"
+            aria-pressed={isSelected}
             onClick={() => onPick(value)}
             className={cn(
-              'rounded-md border px-2.5 py-1 text-caption font-semibold transition-all',
+              'min-h-9 rounded-full border px-3 text-label font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2',
               isSelected
-                ? 'border-cyan-600 bg-cyan-600 text-white shadow-sm ring-2 ring-cyan-600/20'
-                : 'border-slate-200 bg-white text-slate-700 hover:border-cyan-400 hover:bg-cyan-50/60 hover:text-cyan-700',
+                ? 'border-brand bg-brand text-white'
+                : 'border-border bg-surface-card text-ink hover:border-brand/40 hover:text-brand',
             )}
           >
             {label}

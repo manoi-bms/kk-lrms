@@ -406,6 +406,22 @@ describe('getIpdVitalSignChart', () => {
     }
   });
 
+  it('an answer without a picture never shows the bare server word', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: {
+        get: (h: string) => (h.toLowerCase() === 'content-type' ? 'application/json' : null),
+      },
+      json: async () => ({ MessageCode: 200, Message: 'ok' }),
+    });
+    const r = await getIpdVitalSignChart(cfg, 'AN1', 2);
+    expect(r).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/^สร้างกราฟสัญญาณชีพไม่สำเร็จ.*\(รายละเอียด: ok\)$/),
+    });
+  });
+
   it('falls back to HTTP status when the error body is not parseable JSON', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,

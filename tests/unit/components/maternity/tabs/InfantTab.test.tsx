@@ -78,14 +78,18 @@ describe('InfantTab', () => {
     mockBmsSession.mockReturnValue({ config: cfg });
     mockGet.mockResolvedValue([]);
     render(<InfantTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText(/ไม่พบข้อมูล/)).toBeInTheDocument(), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByText(/ไม่พบข้อมูล/)).toBeInTheDocument(), {
+      timeout: 2000,
+    });
   });
 
   it('renders error state when fetch fails', async () => {
     mockBmsSession.mockReturnValue({ config: cfg });
     mockGet.mockRejectedValue(new Error('BMS down'));
     render(<InfantTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText(/โหลดไม่สำเร็จ.*BMS down/)).toBeInTheDocument(), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByText(/โหลดไม่สำเร็จ.*BMS down/)).toBeInTheDocument(), {
+      timeout: 2000,
+    });
   });
 });
 
@@ -140,10 +144,21 @@ describe('InfantTab CRUD', () => {
     fireEvent.click(screen.getByRole('button', { name: /แก้ไข/ }));
     fireEvent.click(screen.getByRole('button', { name: /บันทึก/ }));
     await waitFor(() =>
-      expect(
-        screen.getByText(/ipt_newborn สำเร็จ แต่ ipt_labour_infant ไม่สำเร็จ/),
-      ).toBeInTheDocument(),
+      expect(screen.getByText(/ข้อมูลทารกบันทึกแล้ว แต่บันทึกข้อมูลที่ผูกกับการคลอดไม่สำเร็จ/)).toBeInTheDocument(),
     );
+  });
+
+  it('a delete that fails says so and keeps the row', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    mockBmsSession.mockReturnValue({ config: cfg, userInfo });
+    mockGet.mockResolvedValue([sampleRow]);
+    mockDelete.mockRejectedValue(new Error('rest 500'));
+    render(<InfantTab an="AN1" />, { wrapper });
+    await waitFor(() => expect(screen.getByText('3200')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /ลบ/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/ลบ.*ไม่สำเร็จ.*rest 500/);
+    expect(screen.getByText('3200')).toBeInTheDocument();
+    confirm.mockRestore();
   });
 
   it('delete calls deleteInfant with both PKs after confirm', async () => {

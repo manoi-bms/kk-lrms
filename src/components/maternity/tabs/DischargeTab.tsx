@@ -18,17 +18,6 @@
 //                                   to 'Y' the patient stays on the active ward
 //                                   roster even with dchdate/dchtime filled.
 //                                   Our service forces it to 'Y' on save.
-//
-// User-friendly UX in this revision:
-//   * 4 quick-scenario chips (Normal Delivery / Refer / AMA / Stillbirth)
-//     pre-fill the most common Maternity LR discharge patterns in one tap.
-//   * Specialty chips default to '03' (สูติกรรม) — maternity canon — with the
-//     full master available via the dropdown for cross-spec discharges.
-//   * Severity chips render with clinical tones (ระดับ 1 ok green → 4 crit rose).
-//   * Followup is a clear Y/N toggle chip.
-//   * Section-grouped layout: ข้อมูลการจำหน่าย / ผลการรักษา / ติดตามต่อเนื่อง.
-//   * Required-field asterisks; live ระยะเวลานอน calculation; explicit
-//     "confirm_discharge" banner so the nurse knows the save is final.
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
@@ -46,42 +35,25 @@ import {
 } from '@/services/maternity-ward';
 import type { BedOccupancy } from '@/types/maternity-ward';
 import { cn } from '@/lib/utils';
-import {
-  BeDateInput,
-  BeTimeInput,
-} from '@/components/maternity/shared/BeDateTimeInputs';
 import { ReferOutDialog } from '../ReferOutDialog';
 import { LookupAutocomplete, type LookupItem } from '../shared/LookupAutocomplete';
+import { SimpleChipRow } from '../shared/DraggableChips';
+import {
+  FORM_INPUT,
+  FieldLabel,
+  FormButton,
+  FormError,
+  FormField,
+  FormInput,
+  FormNotice,
+  FormSection,
+  NoRecords,
+  TabTitle,
+} from '../shared/DrawerForm';
+import { hosxpWriteErrorText } from '@/lib/actionable-errors';
+import { formatHosxpDateTime, formatStay, withThaiOffset } from '@/lib/hosxp-date';
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
-
-function formatAdmit(occupant: BedOccupancy): string {
-  if (!occupant.regdate) return '—';
-  return occupant.regtime ? `${occupant.regdate} ${occupant.regtime}` : occupant.regdate;
-}
-
-function admitDate(occupant: BedOccupancy): Date | null {
-  if (!occupant.regdate) return null;
-  const date = occupant.regdate.slice(0, 10);
-  const time = (occupant.regtime ?? '00:00:00').slice(0, 8);
-  const d = new Date(`${date}T${time}`);
-  return Number.isFinite(d.getTime()) ? d : null;
-}
-
-function lengthOfStayBetween(admit: Date, dischargeDate: string, dischargeTime: string): string {
-  const dt = `${dischargeDate}T${(dischargeTime || '00:00:00').slice(0, 8)}`;
-  const d = new Date(dt);
-  if (!Number.isFinite(d.getTime())) return '—';
-  const ms = d.getTime() - admit.getTime();
-  if (ms < 0) return '—';
-  const totalMin = Math.floor(ms / 60_000);
-  const days = Math.floor(totalMin / 1440);
-  const hours = Math.floor((totalMin % 1440) / 60);
-  const mins = totalMin % 60;
-  if (days > 0) return `${days} วัน ${hours} ชม.`;
-  if (hours > 0) return `${hours} ชม. ${mins} นาที`;
-  return `${mins} นาที`;
-}
 
 function todayIso(): string {
   const d = new Date();
@@ -102,7 +74,7 @@ interface DraftState {
   ipt_spclty: string;
   dch_severe_type_id: string; // empty = not set; numeric string otherwise
   dch_doctor: string;
-  dch_doctor_name: string;    // display label paired with dch_doctor
+  dch_doctor_name: string; // display label paired with dch_doctor
   followup: 'Y' | 'N';
   /** confirm_discharge — user-controlled toggle bound to ipt.confirm_discharge.
    *  'Y' = the patient is officially discharged (leaves the active-ward
@@ -132,135 +104,49 @@ const EMPTY_DRAFT: DraftState = {
 
 // ─── Quick-scenario presets (common LR patterns) ───────────────────────────
 
+/** A HOSxP code list as select options; the stored code stays choosable while
+ *  the list is loading or does not hold it. */
+function codeOptions(
+  rows: ReadonlyArray<{ code: string; name: string }> | undefined,
+  current: string,
+): Array<{ value: string; label: string }> {
+  const options = (rows ?? []).map(({ code, name }) => ({
+    value: code,
+    label: `${name} (${code})`,
+  }));
+  return options.some((o) => o.value === current)
+    ? options
+    : [{ value: current, label: current || '—' }, ...options];
+}
+
 interface ScenarioPreset {
   id: string;
   label: string;
-  hint: string;
   patch: Partial<DraftState>;
-  tone: 'ok' | 'warn' | 'crit';
 }
 
 const SCENARIOS: ScenarioPreset[] = [
   {
     id: 'normal-home',
     label: 'คลอดปกติ ส่งกลับบ้าน',
-    hint: 'dchtype 01 · dchstts 04 · followup N',
     patch: { dchtype: '01', dchstts: '04', followup: 'N' },
-    tone: 'ok',
   },
   {
     id: 'refer-out',
     label: 'ส่งต่อโรงพยาบาล',
-    hint: 'dchtype 04 · dchstts 03 · followup Y',
     patch: { dchtype: '04', dchstts: '03', followup: 'Y' },
-    tone: 'warn',
   },
   {
     id: 'ama',
     label: 'ขออนุญาตกลับเอง',
-    hint: 'dchtype 02 · dchstts 03',
     patch: { dchtype: '02', dchstts: '03', followup: 'N' },
-    tone: 'warn',
   },
   {
     id: 'stillbirth',
     label: 'ทารกเสียชีวิตในครรภ์',
-    hint: 'dchstts 08 · followup Y',
     patch: { dchstts: '08', followup: 'Y' },
-    tone: 'crit',
   },
 ];
-
-// ─── Field primitives ──────────────────────────────────────────────────────
-
-function ReadField({
-  label,
-  value,
-  emphasis,
-}: {
-  label: string;
-  value: string | number | null | undefined;
-  emphasis?: 'primary' | 'cyan';
-}) {
-  const display = value === null || value === undefined || value === '' ? '—' : String(value);
-  const valueCls =
-    emphasis === 'primary'
-      ? 'text-title font-bold tracking-tight text-slate-900'
-      : emphasis === 'cyan'
-        ? 'text-body font-semibold text-cyan-700'
-        : 'text-label font-medium text-slate-900';
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-caption font-semibold uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className={valueCls}>{display}</dd>
-    </div>
-  );
-}
-
-const inputCls =
-  'h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-label text-slate-900 shadow-sm transition-colors hover:border-slate-300 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20';
-
-function FormLabel({ children, required }: { children: React.ReactNode; required?: boolean }) {
-  return (
-    <label className="text-caption font-semibold text-slate-700">
-      {children}
-      {required && <span className="ml-0.5 text-danger-text">*</span>}
-    </label>
-  );
-}
-
-// Tonal chip with selected/unselected state — used for specialty / severity /
-// followup quick-pick rows. No drag (categorical values).
-function ToneChip({
-  label,
-  selected,
-  tone,
-  onClick,
-  hint,
-}: {
-  label: string;
-  selected: boolean;
-  tone: 'cyan' | 'emerald' | 'amber' | 'rose' | 'lime';
-  onClick: () => void;
-  hint?: string;
-}) {
-  const tones: Record<typeof tone, { selected: string; unselected: string }> = {
-    cyan: {
-      selected: 'border-cyan-600 bg-cyan-600 text-white shadow-sm ring-2 ring-cyan-600/20',
-      unselected: 'border-slate-200 bg-white text-slate-700 hover:border-cyan-400 hover:bg-cyan-50/60 hover:text-cyan-700',
-    },
-    emerald: {
-      selected: 'border-ok bg-ok-text text-white shadow-sm ring-2 ring-ok/20',
-      unselected: 'border-ok/40 bg-ok-tint/40 text-ok-text hover:border-ok hover:bg-ok-tint',
-    },
-    lime: {
-      selected: 'border-lime-600 bg-lime-600 text-white shadow-sm ring-2 ring-lime-600/20',
-      unselected: 'border-lime-300 bg-lime-50/40 text-lime-700 hover:border-lime-500 hover:bg-lime-50',
-    },
-    amber: {
-      selected: 'border-warn bg-warn-text text-white shadow-sm ring-2 ring-warn/20',
-      unselected: 'border-warn/40 bg-warn-tint/40 text-warn-text hover:border-warn hover:bg-warn-tint',
-    },
-    rose: {
-      selected: 'border-danger bg-danger text-white shadow-sm ring-2 ring-danger/20',
-      unselected: 'border-danger/40 bg-danger-tint/40 text-danger-text hover:border-danger hover:bg-danger-tint',
-    },
-  };
-  const t = tones[tone];
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={hint}
-      className={cn(
-        'rounded-md border px-3 py-1.5 text-caption font-semibold transition-all',
-        selected ? t.selected : t.unselected,
-      )}
-    >
-      {label}
-    </button>
-  );
-}
 
 // ─── Main ──────────────────────────────────────────────────────────────────
 
@@ -269,6 +155,7 @@ export function DischargeTab({ occupant }: { occupant: BedOccupancy | null }) {
   const [draft, setDraft] = useState<DraftState>(EMPTY_DRAFT);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [draftSaved, setDraftSaved] = useState(false);
   const [discharged, setDischarged] = useState(false);
   const [activeScenario, setActiveScenario] = useState<string | null>(null);
   const [referDialogOpen, setReferDialogOpen] = useState(false);
@@ -302,8 +189,7 @@ export function DischargeTab({ occupant }: { occupant: BedOccupancy | null }) {
     if (!row || !occupant) return;
     if (seededRef.current === occupant.an) return;
     seededRef.current = occupant.an;
-    const str = (v: unknown): string =>
-      v === null || v === undefined ? '' : String(v);
+    const str = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
     const yn = (v: unknown): 'Y' | 'N' => (v === 'Y' ? 'Y' : 'N');
     setDraft((d) => ({
       ...d,
@@ -356,15 +242,22 @@ export function DischargeTab({ occupant }: { occupant: BedOccupancy | null }) {
   }, []);
 
   if (!occupant) {
-    return <div className="p-4 text-slate-500">ไม่พบข้อมูล</div>;
+    return (
+      <div className="p-4">
+        <NoRecords>ปิดหน้าต่างนี้แล้วเลือกเตียงจากผังอีกครั้ง</NoRecords>
+      </div>
+    );
   }
 
   const hcode = userInfo?.hospcode ?? '';
-  const admit = admitDate(occupant);
-  const losStr =
-    admit && draft.dchdate && draft.dchtime
-      ? lengthOfStayBetween(admit, draft.dchdate, draft.dchtime)
-      : '—';
+  const stay =
+    draft.dchdate && draft.dchtime
+      ? formatStay(
+          occupant.regdate,
+          occupant.regtime,
+          new Date(withThaiOffset(`${draft.dchdate}T${draft.dchtime}`)),
+        )
+      : null;
 
   function nameForType(code: string): string | undefined {
     return dchTypes.data?.find((t) => t.dchtype === code)?.name;
@@ -386,14 +279,6 @@ export function DischargeTab({ occupant }: { occupant: BedOccupancy | null }) {
     setActiveScenario(s.id);
   }
 
-  // Severity tone ladder: 1 = ok green, 2 = lime, 3 = warn amber, 4 = crit rose.
-  function severityTone(id: number): 'emerald' | 'lime' | 'amber' | 'rose' {
-    if (id <= 1) return 'emerald';
-    if (id === 2) return 'lime';
-    if (id === 3) return 'amber';
-    return 'rose';
-  }
-
   // Toggle handler for confirm_discharge — matches HOSxP cxDBCheckBox1Click.
   // When the user flips Y→N the Delphi form clears all dch fields (unless
   // system var NO_CLEAR_ADMIT_STATE='Y'). We replicate that with a confirm
@@ -402,9 +287,7 @@ export function DischargeTab({ occupant }: { occupant: BedOccupancy | null }) {
     if (next === draft.confirm_discharge) return;
     if (next === 'N' && draft.confirm_discharge === 'Y') {
       // Down-toggle → ask before clearing.
-      const ok = window.confirm(
-        'ยกเลิกการจำหน่าย? ข้อมูล วัน/เวลา/ประเภท/สถานะ/แพทย์ ที่กรอกไว้จะถูกล้าง',
-      );
+      const ok = window.confirm('ยกเลิกการจำหน่ายหรือไม่ วันที่ เวลา ประเภท สถานะ และแพทย์ที่กรอกไว้จะถูกล้าง');
       if (!ok) return;
       setDraft((d) => ({
         ...d,
@@ -440,7 +323,7 @@ export function DischargeTab({ occupant }: { occupant: BedOccupancy | null }) {
       return;
     }
     if (draft.dchdate && occupant.regdate && draft.dchdate < occupant.regdate.slice(0, 10)) {
-      setSaveError('วันที่จำหน่ายต้องไม่ก่อนวันที่แอดมิต');
+      setSaveError('วันที่จำหน่ายต้องไม่ก่อนวันที่รับไว้');
       return;
     }
     // Per the user's spec: don't BLOCK when dchtype='04' and no referout
@@ -448,17 +331,20 @@ export function DischargeTab({ occupant }: { occupant: BedOccupancy | null }) {
     // gives them the option to cancel, open the refer dialog, then re-save.
     if (draft.dchtype === '04' && !referOut.data) {
       const proceed = window.confirm(
-        'ประเภทจำหน่ายเป็น "ส่งต่อ" แต่ยังไม่มีข้อมูล Refer Out ในระบบ — ยืนยันบันทึกโดยไม่กรอกข้อมูลส่งต่อ?',
+        `ประเภทจำหน่ายเป็น "ส่งต่อ" แต่${
+          referOut.error ? 'ตรวจไม่ได้ว่ามีข้อมูลส่งต่อแล้วหรือยัง' : 'ยังไม่มีข้อมูลส่งต่อในระบบ'
+        } ยืนยันบันทึกโดยไม่กรอกข้อมูลส่งต่อหรือไม่`,
       );
       if (!proceed) return;
     }
     const promptText =
       draft.confirm_discharge === 'Y'
-        ? 'ยืนยันการจำหน่ายผู้ป่วย? ผู้ป่วยจะออกจากรายชื่อเตียงในหอผู้ป่วยทันที'
-        : 'บันทึกร่างการจำหน่าย (confirm_discharge = N)? ผู้ป่วยจะคงอยู่ในรายชื่อเตียง';
+        ? 'ยืนยันการจำหน่ายผู้ป่วยหรือไม่ ผู้ป่วยจะออกจากรายชื่อเตียงทันที'
+        : 'บันทึกร่างการจำหน่ายหรือไม่ ผู้ป่วยจะยังอยู่ในรายชื่อเตียง';
     if (!window.confirm(promptText)) return;
     setSaving(true);
     setSaveError(null);
+    setDraftSaved(false);
     try {
       await dischargePatient(config, userInfo, hcode, {
         an: occupant.an,
@@ -476,502 +362,277 @@ export function DischargeTab({ occupant }: { occupant: BedOccupancy | null }) {
       // Switch to the discharged-confirmation view ONLY when confirm_discharge='Y'.
       // For draft saves we stay on the form so the nurse can keep editing.
       if (draft.confirm_discharge === 'Y') setDischarged(true);
-      else setSaveError('บันทึกร่างเรียบร้อย — confirm_discharge ยังเป็น N');
+      else setDraftSaved(true);
     } catch (e) {
-      setSaveError(`จำหน่ายไม่สำเร็จ: ${(e as Error).message}`);
+      setSaveError(
+        hosxpWriteErrorText(draft.confirm_discharge === 'Y' ? 'จำหน่าย' : 'บันทึกร่างการจำหน่าย', e),
+      );
     } finally {
       setSaving(false);
     }
   }
 
-  // ─── Discharged-confirmation view ────────────────────────────────────────
+  const admitted = formatHosxpDateTime(occupant.regdate, occupant.regtime) ?? '';
+  const leaving = draft.confirm_discharge === 'Y';
+
   if (discharged) {
+    const at = formatHosxpDateTime(draft.dchdate, draft.dchtime);
     return (
-      <div className="space-y-4 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-900 pb-3">
-          <div className="flex items-center gap-3">
-            <span aria-hidden className="block h-1.5 w-8 bg-ok" />
-            <h2 className="text-title font-bold tracking-tight text-slate-900">การจำหน่าย</h2>
-            <span className="rounded-full border border-ok/40 bg-ok-tint px-2.5 py-0.5 text-caption font-bold uppercase tracking-wide text-ok-text">
-              จำหน่ายแล้ว
-            </span>
-          </div>
-          <span className="rounded-md bg-slate-100 px-2.5 py-1 font-mono text-caption font-semibold text-slate-700">
-            AN {occupant.an}
-          </span>
+      <div className="space-y-5 p-4">
+        <TabTitle title="การจำหน่าย" note="จำหน่ายแล้ว" />
+        <FormNotice tone="ok">ดำเนินการจำหน่ายเรียบร้อย{at && ` เมื่อ ${at}`}</FormNotice>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+          <FormField readOnly label="รับไว้เมื่อ" value={admitted} />
+          <FormField readOnly label="ระยะเวลานอน" value={stay ?? ''} />
+          <FormField
+            readOnly
+            label="ประเภทจำหน่าย"
+            value={nameForType(draft.dchtype) ?? draft.dchtype}
+          />
+          <FormField
+            readOnly
+            label="สถานะจำหน่าย"
+            value={nameForStatus(draft.dchstts) ?? draft.dchstts}
+          />
+          <FormField
+            readOnly
+            label="แผนก"
+            value={nameForSpclty(draft.ipt_spclty) ?? draft.ipt_spclty}
+          />
+          <FormField
+            readOnly
+            label="ความรุนแรง"
+            value={nameForSeverity(draft.dch_severe_type_id) ?? ''}
+          />
+          <FormField
+            readOnly
+            label="แพทย์ผู้สั่งจำหน่าย"
+            value={draft.dch_doctor_name || draft.dch_doctor}
+          />
+          <FormField
+            readOnly
+            label="นัดติดตาม"
+            value={draft.followup === 'Y' ? 'ต้องนัด' : 'ไม่ต้องนัด'}
+          />
         </div>
-        <div className="rounded-md border border-ok/40 bg-ok-tint p-3 text-caption text-ok-text">
-          ดำเนินการจำหน่ายเรียบร้อย ({draft.dchdate} {draft.dchtime})
-        </div>
-        <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-4">
-            <ReadField label="AN" value={occupant.an} />
-            <ReadField label="แอดมิตเมื่อ" value={formatAdmit(occupant)} />
-            <ReadField label="จำหน่ายเมื่อ" value={`${draft.dchdate} ${draft.dchtime}`} emphasis="primary" />
-            <ReadField label="ระยะเวลานอน" value={losStr} emphasis="cyan" />
-            <ReadField
-              label="แผนก"
-              value={
-                nameForSpclty(draft.ipt_spclty)
-                  ? `${draft.ipt_spclty} · ${nameForSpclty(draft.ipt_spclty)}`
-                  : draft.ipt_spclty
-              }
-            />
-            <ReadField
-              label="ประเภทจำหน่าย"
-              value={
-                nameForType(draft.dchtype)
-                  ? `${draft.dchtype} · ${nameForType(draft.dchtype)}`
-                  : draft.dchtype
-              }
-            />
-            <ReadField
-              label="สถานะจำหน่าย"
-              value={
-                nameForStatus(draft.dchstts)
-                  ? `${draft.dchstts} · ${nameForStatus(draft.dchstts)}`
-                  : draft.dchstts
-              }
-            />
-            <ReadField label="ความรุนแรง" value={nameForSeverity(draft.dch_severe_type_id)} />
-            <ReadField label="แพทย์จำหน่าย" value={draft.dch_doctor} />
-            <ReadField label="ติดตามต่อเนื่อง" value={draft.followup === 'Y' ? 'ใช่' : 'ไม่'} />
-          </dl>
-        </section>
       </div>
     );
   }
 
-  // ─── Active-admission view ──────────────────────────────────────────────
   return (
-    <div className="space-y-4 p-4">
-      {/* Title bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-900 pb-3">
-        <div className="flex items-center gap-3">
-          <span aria-hidden className="block h-1.5 w-8 bg-cyan-600" />
-          <h2 className="text-title font-bold tracking-tight text-slate-900">การจำหน่าย</h2>
-          <span className="rounded-full border border-cyan-300 bg-cyan-50 px-2.5 py-0.5 text-caption font-bold uppercase tracking-wide text-cyan-700">
-            ยังไม่มีการจำหน่าย
-          </span>
-        </div>
-        <span className="rounded-md bg-slate-100 px-2.5 py-1 font-mono text-caption font-semibold text-slate-700">
-          AN {occupant.an}
-        </span>
-      </div>
+    <div className="space-y-5 p-4">
+      <TabTitle title="การจำหน่าย" note={`ยังไม่มีการจำหน่าย รับไว้เมื่อ ${admitted || 'ไม่ทราบเวลา'}`} />
 
-      {/* Patient summary */}
-      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-3 text-caption font-bold uppercase tracking-wide text-slate-500">
-          รายการแอดมิตปัจจุบัน
-        </div>
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-4">
-          <ReadField label="AN" value={occupant.an} />
-          <ReadField label="HN" value={occupant.hn} />
-          <ReadField label="แอดมิตเมื่อ" value={formatAdmit(occupant)} emphasis="cyan" />
-          <ReadField
-            label="เตียง · ห้อง"
-            value={
-              [occupant.bedno, occupant.roomname || occupant.roomno]
-                .filter(Boolean)
-                .join(' · ') || '—'
-            }
-          />
-        </dl>
-      </section>
-
-      {/* Quick scenarios */}
-      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-1 text-caption font-bold uppercase tracking-wide text-slate-500">
-          สถานการณ์ที่พบบ่อย — แตะหนึ่งครั้งเพื่อเติมค่าทั้งหมด
-        </div>
-        <div className="mb-3 text-caption text-slate-500">
-          ปรับค่าได้ในแบบฟอร์มด้านล่าง — สถานการณ์เป็น preset เพื่อความเร็ว
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {SCENARIOS.map((s) => (
-            <ToneChip
-              key={s.id}
-              label={s.label}
-              hint={s.hint}
-              selected={activeScenario === s.id}
-              tone={s.tone === 'ok' ? 'emerald' : s.tone === 'warn' ? 'amber' : 'rose'}
-              onClick={() => applyScenario(s)}
-            />
-          ))}
-        </div>
-      </section>
-
-      {saveError && (
-        <div role="alert" className="rounded-md border border-danger/40 bg-danger-tint px-3 py-2 text-caption font-semibold text-danger-text">
-          {saveError}
-        </div>
+      {iptDch.error && (
+        <FormError>
+          อ่านข้อมูลจำหน่ายเดิมไม่ได้ ตรวจใน HOSxP ก่อนบันทึก เพราะค่าที่กรอกที่นี่จะแทนที่ของเดิม (รายละเอียด:{' '}
+          {(iptDch.error as Error).message})
+        </FormError>
       )}
 
-      {/* Section 1: ข้อมูลการจำหน่าย */}
-      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-3 flex items-center gap-2 text-caption font-bold uppercase tracking-wide text-slate-500">
-          <span className="block h-2 w-2 rounded-full bg-cyan-500" aria-hidden />
-          ข้อมูลการจำหน่าย
+      <div>
+        <FieldLabel>เติมค่าตามกรณีที่พบบ่อย แล้วแก้ไขต่อได้</FieldLabel>
+        <div className="mt-1.5">
+          <SimpleChipRow
+            ariaLabel="กรณีที่พบบ่อย"
+            options={SCENARIOS.map(({ id, label }) => ({ value: id, label }))}
+            selected={activeScenario ?? ''}
+            onPick={(id) => {
+              const scenario = SCENARIOS.find((s) => s.id === id);
+              if (scenario) applyScenario(scenario);
+            }}
+          />
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="flex flex-col gap-1">
-            <FormLabel required={draft.confirm_discharge === 'Y'}>วันที่จำหน่าย</FormLabel>
-            {/* min/max are now enforced inside save() — the BE date input
-                converts BE strings to ISO on commit, so the native browser
-                min/max attribute no longer applies. */}
-            <BeDateInput
-              aria-label="dchdate"
-              value={draft.dchdate}
-              onChange={(v) => setDraft((d) => ({ ...d, dchdate: v }))}
-              className={cn(inputCls, 'tabular-nums')}
+      </div>
+
+      <FormSection title="วันที่และผู้สั่งจำหน่าย" cols="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="flex flex-col gap-1">
+          <FieldLabel required>วันที่จำหน่าย</FieldLabel>
+          <FormInput
+            ariaLabel="dchdate"
+            type="date"
+            value={draft.dchdate}
+            onChange={(v) => setDraft((d) => ({ ...d, dchdate: v }))}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <FieldLabel required>เวลาจำหน่าย</FieldLabel>
+          <FormInput
+            ariaLabel="dchtime"
+            type="time"
+            value={draft.dchtime}
+            onChange={(v) => setDraft((d) => ({ ...d, dchtime: v }))}
+          />
+          {stay && <p className="text-caption text-ink-muted">นอนโรงพยาบาล {stay}</p>}
+        </div>
+        <div className="flex flex-col gap-1 sm:col-span-2">
+          <FieldLabel hint={draft.dch_doctor ? `รหัส ${draft.dch_doctor}` : undefined}>
+            แพทย์ผู้สั่งจำหน่าย
+          </FieldLabel>
+          {config ? (
+            <LookupAutocomplete
+              ariaLabel="dch_doctor"
+              placeholder="พิมพ์ชื่อหรือรหัสแพทย์"
+              value={draft.dch_doctor}
+              valueLabel={draft.dch_doctor_name}
+              fetch={async (q) => {
+                const rows = await searchDoctors(config, q);
+                return rows.map<LookupItem>((r) => ({
+                  value: r.code,
+                  primary: r.name,
+                  secondary: r.code,
+                }));
+              }}
+              onPick={(it) =>
+                setDraft((d) => ({ ...d, dch_doctor: it.value, dch_doctor_name: it.primary }))
+              }
             />
-          </div>
-          <div className="flex flex-col gap-1">
-            <FormLabel required={draft.confirm_discharge === 'Y'}>เวลาจำหน่าย</FormLabel>
-            <BeTimeInput
-              aria-label="dchtime"
-              value={draft.dchtime}
-              onChange={(v) => setDraft((d) => ({ ...d, dchtime: v }))}
-              className={cn(inputCls, 'tabular-nums font-semibold')}
-            />
-          </div>
-          <div className="flex flex-col gap-1 sm:col-span-2">
-            <FormLabel>แพทย์ผู้สั่งจำหน่าย</FormLabel>
-            {config ? (
-              <LookupAutocomplete
-                ariaLabel="dch_doctor"
-                placeholder="พิมพ์ชื่อแพทย์ หรือรหัส…"
-                value={draft.dch_doctor}
-                valueLabel={draft.dch_doctor_name}
-                fetch={async (q) => {
-                  const rows = await searchDoctors(config, q);
-                  return rows.map<LookupItem>((r) => ({
-                    value: r.code,
-                    primary: r.name,
-                    secondary: r.code,
-                  }));
-                }}
-                onPick={(it) =>
-                  setDraft((d) => ({ ...d, dch_doctor: it.value, dch_doctor_name: it.primary }))
-                }
-              />
-            ) : (
-              <input className={inputCls} disabled />
-            )}
-            {draft.dch_doctor && (
-              <div className="font-mono text-caption text-slate-500">รหัส: {draft.dch_doctor}</div>
-            )}
-          </div>
-          <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-4">
-            <FormLabel>แผนกที่จำหน่าย</FormLabel>
-            <div className="flex flex-wrap gap-2">
-              {/* Top 4 most-used specialties as chips; full list still
-                  available via the dropdown below. Maternity-LR canon is '03'. */}
-              {(specialties.data ?? [])
-                .filter((s) => ['01', '02', '03', '04', '05'].includes(s.spclty))
-                .map((s) => (
-                  <ToneChip
-                    key={s.spclty}
-                    label={`${s.spclty} · ${s.name.replace(/x+$/, '').slice(0, 30)}`}
-                    selected={draft.ipt_spclty === s.spclty}
-                    tone="cyan"
-                    onClick={() => setDraft((d) => ({ ...d, ipt_spclty: s.spclty }))}
-                  />
-                ))}
+          ) : (
+            <input aria-label="dch_doctor" className={FORM_INPUT} disabled />
+          )}
+        </div>
+      </FormSection>
+
+      <FormSection title="ผลการรักษา" cols="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+        <FormField
+          label="ประเภทจำหน่าย"
+          ariaLabel="dchtype"
+          value={draft.dchtype}
+          onChange={(v) => setDraft((d) => ({ ...d, dchtype: v }))}
+          options={codeOptions(
+            dchTypes.data?.map((t) => ({ code: t.dchtype, name: t.name })),
+            draft.dchtype,
+          )}
+        />
+        <FormField
+          label="สถานะจำหน่าย"
+          ariaLabel="dchstts"
+          value={draft.dchstts}
+          onChange={(v) => setDraft((d) => ({ ...d, dchstts: v }))}
+          options={codeOptions(
+            dchStatuses.data?.map((t) => ({ code: t.dchstts, name: t.name })),
+            draft.dchstts,
+          )}
+        />
+        <FormField
+          label="แผนกที่จำหน่าย"
+          ariaLabel="ipt_spclty"
+          value={draft.ipt_spclty}
+          onChange={(v) => setDraft((d) => ({ ...d, ipt_spclty: v }))}
+          options={codeOptions(
+            specialties.data?.map((t) => ({ code: t.spclty, name: t.name })),
+            draft.ipt_spclty,
+          )}
+        />
+        <div className="flex flex-col gap-1.5 lg:col-span-2">
+          <FieldLabel>ความรุนแรงตอนจำหน่าย</FieldLabel>
+          <SimpleChipRow
+            ariaLabel="ความรุนแรงตอนจำหน่าย"
+            options={[
+              { value: '', label: 'ไม่ระบุ' },
+              ...(severeTypes.data ?? []).map((t) => ({
+                value: String(t.ipt_severe_type_id),
+                label: t.ipt_severe_type_name.trim(),
+              })),
+            ]}
+            selected={draft.dch_severe_type_id}
+            onPick={(v) => setDraft((d) => ({ ...d, dch_severe_type_id: v }))}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <FieldLabel>นัดติดตาม</FieldLabel>
+          <SimpleChipRow
+            ariaLabel="นัดติดตาม"
+            options={[
+              { value: 'N', label: 'ไม่ต้องนัด' },
+              { value: 'Y', label: 'ต้องนัด' },
+            ]}
+            selected={draft.followup}
+            onPick={(v) => setDraft((d) => ({ ...d, followup: v === 'Y' ? 'Y' : 'N' }))}
+          />
+        </div>
+      </FormSection>
+
+      {/* The referral is a separate record: discharging does not create it. */}
+      {draft.dchtype === '04' && (
+        <FormNotice tone={referOut.data ? 'ok' : 'warn'}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 basis-72">
+              <p className="font-semibold">
+                {referOut.data
+                  ? `มีข้อมูลส่งต่อแล้ว${referOut.data.refer_hospcode ? ` ปลายทาง ${referOut.data.refer_hospcode}` : ''}`
+                  : referOut.error
+                    ? 'ตรวจไม่ได้ว่ามีข้อมูลส่งต่อแล้วหรือยัง'
+                    : 'ยังไม่มีข้อมูลส่งต่อ'}
+              </p>
+              <p>
+                {referOut.data
+                  ? 'ตรวจรายละเอียดก่อนยืนยันการจำหน่าย'
+                  : 'กรอกโรงพยาบาลปลายทาง เหตุผล และการรักษาที่ให้ก่อนส่ง'}
+              </p>
             </div>
-            <select
-              value={draft.ipt_spclty}
-              onChange={(e) => setDraft((d) => ({ ...d, ipt_spclty: e.target.value }))}
-              aria-label="ipt_spclty"
-              className={cn(inputCls, 'max-w-md')}
+            <FormButton
+              tone={referOut.data ? 'quiet' : 'primary'}
+              onClick={() => setReferDialogOpen(true)}
+              disabled={!config}
             >
-              {(specialties.data ?? []).map((s) => (
-                <option key={s.spclty} value={s.spclty}>
-                  {s.spclty} · {s.name}
-                </option>
-              ))}
-              {(!specialties.data || specialties.data.length === 0) && (
-                <option value={draft.ipt_spclty}>{draft.ipt_spclty}</option>
-              )}
-            </select>
+              {referOut.data ? 'แก้ไขข้อมูลส่งต่อ' : 'เพิ่มข้อมูลส่งต่อ'}
+            </FormButton>
           </div>
-        </div>
-      </section>
+        </FormNotice>
+      )}
+      {(draft.dchstts === '08' || draft.dchstts === '09') && (
+        <FormNotice tone="warn">
+          สถานะนี้คือ{draft.dchstts === '08' ? 'ทารกเสียชีวิตในครรภ์' : 'เสียชีวิต'} ให้บันทึกการเสียชีวิตใน HOSxP
+          ด้วย
+        </FormNotice>
+      )}
 
-      {/* Section 2: ผลการรักษา */}
-      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-3 flex items-center gap-2 text-caption font-bold uppercase tracking-wide text-slate-500">
-          <span className="block h-2 w-2 rounded-full bg-violet-500" aria-hidden />
-          ผลการรักษา
-        </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1">
-            <FormLabel required>ประเภทจำหน่าย (dchtype)</FormLabel>
-            <select
-              value={draft.dchtype}
-              onChange={(e) => setDraft((d) => ({ ...d, dchtype: e.target.value }))}
-              aria-label="dchtype"
-              className={inputCls}
-            >
-              {(dchTypes.data ?? []).map((t) => (
-                <option key={t.dchtype} value={t.dchtype}>
-                  {t.dchtype} · {t.name}
-                </option>
-              ))}
-              {(!dchTypes.data || dchTypes.data.length === 0) && (
-                <option value={draft.dchtype}>{draft.dchtype}</option>
-              )}
-            </select>
-            <div className="text-caption text-slate-500">
-              {nameForType(draft.dchtype) ?? 'รหัสจาก dchtype master'}
-            </div>
-          </div>
-          <div className="flex flex-col gap-1">
-            <FormLabel required>สถานะจำหน่าย (dchstts)</FormLabel>
-            <select
-              value={draft.dchstts}
-              onChange={(e) => setDraft((d) => ({ ...d, dchstts: e.target.value }))}
-              aria-label="dchstts"
-              className={inputCls}
-            >
-              {(dchStatuses.data ?? []).map((s) => (
-                <option key={s.dchstts} value={s.dchstts}>
-                  {s.dchstts} · {s.name}
-                </option>
-              ))}
-              {(!dchStatuses.data || dchStatuses.data.length === 0) && (
-                <option value={draft.dchstts}>{draft.dchstts}</option>
-              )}
-            </select>
-            <div className="text-caption text-slate-500">
-              {nameForStatus(draft.dchstts) ?? 'รหัสจาก dchstts master'}
-            </div>
-          </div>
-          <div className="flex flex-col gap-1.5 sm:col-span-2">
-            <FormLabel>ความรุนแรงตอนจำหน่าย</FormLabel>
-            <div className="flex flex-wrap gap-2">
-              <ToneChip
-                label="ไม่ระบุ"
-                selected={draft.dch_severe_type_id === ''}
-                tone="cyan"
-                onClick={() => setDraft((d) => ({ ...d, dch_severe_type_id: '' }))}
-              />
-              {(severeTypes.data ?? []).map((s) => (
-                <ToneChip
-                  key={s.ipt_severe_type_id}
-                  label={s.ipt_severe_type_name.trim()}
-                  selected={draft.dch_severe_type_id === String(s.ipt_severe_type_id)}
-                  tone={severityTone(s.ipt_severe_type_id)}
-                  onClick={() =>
-                    setDraft((d) => ({ ...d, dch_severe_type_id: String(s.ipt_severe_type_id) }))
-                  }
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Refer-out card — visible when dchtype='04'. Shows warning when no
-            referout row exists, "edit" affordance when one does, and opens
-            the full ReferOutDialog with all 4 sections (destination, cause,
-            clinical brief, transit team). Saving the discharge does NOT
-            auto-create a referout — the operator must explicitly open the
-            dialog. Per HOSxP, the refer entry is a separate composite write. */}
-        {draft.dchtype === '04' && (
-          <div
-            className={cn(
-              'mt-3 rounded-md border-2 p-3',
-              referOut.data
-                ? 'border-ok/40 bg-ok-tint'
-                : 'border-warn/40 bg-warn-tint',
-            )}
-          >
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-col gap-0.5">
-                <div className="flex items-center gap-2 text-caption font-bold">
-                  {referOut.data ? (
-                    <>
-                      <span className="text-ok-text">
-                        ✓ มีข้อมูลส่งต่อแล้ว
-                      </span>
-                      {referOut.data.refer_hospcode && (
-                        <span className="rounded-md border border-ok/40 bg-white px-2 py-0.5 font-mono text-caption text-ok-text">
-                          → {referOut.data.refer_hospcode}
-                        </span>
-                      )}
-                    </>
-                  ) : (
-                    <span className="text-warn-text">
-                      ⚠ ยังไม่มีข้อมูลส่งต่อ (Refer Out)
-                    </span>
-                  )}
-                </div>
-                <div
-                  className={cn(
-                    'text-caption',
-                    referOut.data ? 'text-ok-text' : 'text-warn-text',
-                  )}
-                >
-                  {referOut.data
-                    ? 'สามารถแก้ไขรายละเอียดได้ — เปิด dialog เพื่อตรวจสอบข้อมูลก่อนยืนยันการจำหน่าย'
-                    : 'การจำหน่ายแบบ "ส่งต่อ" ควรมีข้อมูลปลายทาง · เหตุผล · การรักษาที่ให้ก่อนส่ง — กรุณากรอกข้อมูลส่งต่อ'}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReferDialogOpen(true)}
-                disabled={!config}
-                className={cn(
-                  'rounded-md border-2 px-4 py-2 text-caption font-bold text-white transition-colors disabled:opacity-40',
-                  referOut.data
-                    ? 'border-ok-text bg-ok-text hover:bg-ok-text/90'
-                    : 'border-warn-text bg-warn-text hover:bg-warn-text/90',
-                )}
-              >
-                {referOut.data ? 'แก้ไขข้อมูลส่งต่อ' : 'เพิ่มข้อมูลส่งต่อ'}
-              </button>
-            </div>
-          </div>
-        )}
-        {(draft.dchstts === '08' || draft.dchstts === '09') && (
-          <div className="mt-3 rounded-md border border-danger/40 bg-danger-tint p-3 text-caption text-danger-text">
-            ⚠ <strong>เสียชีวิต ({draft.dchstts === '08' ? 'Stillbirth' : 'Dead'})</strong> —
-            กรุณาบันทึกใบมรณบัตรในระบบ Patient Death ของ HOSxP
-          </div>
-        )}
-      </section>
-
-      {/* Section 3: ติดตามต่อเนื่อง */}
-      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-3 flex items-center gap-2 text-caption font-bold uppercase tracking-wide text-slate-500">
-          <span className="block h-2 w-2 rounded-full bg-ok" aria-hidden />
-          ติดตามต่อเนื่อง · ระยะเวลานอน
-        </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <FormLabel>ต้องการนัดติดตาม?</FormLabel>
-            <div className="flex gap-2">
-              <ToneChip
-                label="ไม่ต้องนัดติดตาม"
-                selected={draft.followup === 'N'}
-                tone="cyan"
-                onClick={() => setDraft((d) => ({ ...d, followup: 'N' }))}
-              />
-              <ToneChip
-                label="ต้องนัดติดตาม"
-                selected={draft.followup === 'Y'}
-                tone="emerald"
-                onClick={() => setDraft((d) => ({ ...d, followup: 'Y' }))}
-              />
-            </div>
-          </div>
-          <div className="flex flex-col gap-1">
-            <FormLabel>ระยะเวลานอน (คำนวณ)</FormLabel>
-            <div className="flex h-10 items-center rounded-md bg-slate-50 px-3 text-label font-semibold text-cyan-700">
-              {losStr}
-            </div>
-            <div className="text-caption text-slate-500">
-              นับจากวัน/เวลาแอดมิต ถึงวัน/เวลาจำหน่าย
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Confirm-discharge toggle — HOSxP cxDBCheckBox1 bound directly to
-          ipt.confirm_discharge. The user owns the flip; saving with N keeps
-          the admission open as a draft. Toggling Y→N clears the dch fields
-          via the toggleConfirmDischarge handler (matches Delphi semantics). */}
-      <section
-        className={cn(
-          'rounded-lg border-2 p-4',
-          draft.confirm_discharge === 'Y'
-            ? 'border-danger/40 bg-danger-tint'
-            : 'border-slate-300 bg-slate-50',
-        )}
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex flex-1 items-start gap-3">
+      {/* ipt.confirm_discharge: off keeps her on the ward list as a draft. */}
+      <section className={cn('rounded-xl p-4', leaving ? 'bg-danger-tint' : 'bg-surface-muted')}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 flex-1 basis-80 items-start gap-3">
             <button
               type="button"
-              onClick={() => toggleConfirmDischarge(draft.confirm_discharge === 'Y' ? 'N' : 'Y')}
               role="switch"
-              aria-checked={draft.confirm_discharge === 'Y'}
+              aria-checked={leaving}
               aria-label="confirm_discharge"
+              onClick={() => toggleConfirmDischarge(leaving ? 'N' : 'Y')}
               className={cn(
-                'relative mt-0.5 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 transition-colors focus:outline-none focus:ring-2 focus:ring-danger focus:ring-offset-2',
-                draft.confirm_discharge === 'Y'
-                  ? 'border-danger bg-danger'
-                  : 'border-slate-400 bg-white',
+                'relative mt-0.5 inline-flex h-7 w-12 shrink-0 items-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2',
+                leaving ? 'bg-danger' : 'bg-ink-subtle',
               )}
             >
               <span
-                aria-hidden
+                aria-hidden="true"
                 className={cn(
-                  'inline-block h-4 w-4 transform rounded-full bg-white shadow ring-1 ring-slate-200 transition-transform',
-                  draft.confirm_discharge === 'Y' ? 'translate-x-5' : 'translate-x-1',
+                  'inline-block h-5 w-5 rounded-full bg-surface-card transition-transform',
+                  leaving ? 'translate-x-6' : 'translate-x-1',
                 )}
               />
             </button>
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-2 text-caption font-bold">
-                <span className={draft.confirm_discharge === 'Y' ? 'text-danger-text' : 'text-slate-700'}>
-                  ยืนยันการจำหน่าย (confirm_discharge)
-                </span>
-                <span
-                  className={cn(
-                    'rounded-full border px-2 py-0.5 font-mono text-caption font-bold uppercase',
-                    draft.confirm_discharge === 'Y'
-                      ? 'border-danger/40 bg-danger-tint text-danger-text'
-                      : 'border-slate-300 bg-white text-slate-700',
-                  )}
-                >
-                  {draft.confirm_discharge}
-                </span>
-              </div>
-              <div
-                className={cn(
-                  'text-caption',
-                  draft.confirm_discharge === 'Y' ? 'text-danger-text' : 'text-slate-600',
-                )}
-              >
-                {draft.confirm_discharge === 'Y' ? (
-                  <>
-                    ผู้ป่วยจะถูกย้ายออกจากรายชื่อเตียงในหอผู้ป่วยทันทีหลังบันทึก ·
-                    <span className="font-semibold"> วันที่และเวลาจำหน่ายจำเป็น</span>
-                  </>
-                ) : (
-                  <>
-                    บันทึกเป็นร่าง — ผู้ป่วยยังคงอยู่ในรายชื่อเตียง สามารถกลับมาแก้ไขภายหลังได้ ·
-                    เปิดสวิตช์เพื่อปิดการแอดมิตจริง
-                  </>
-                )}
-              </div>
+            <div>
+              <p className="text-body-lg font-semibold text-ink">จำหน่ายและคืนเตียง</p>
+              <p className="text-label text-ink">
+                {leaving
+                  ? 'เมื่อบันทึก ผู้ป่วยจะออกจากรายชื่อเตียงทันที'
+                  : 'ตอนนี้เป็นร่าง ผู้ป่วยยังอยู่ในรายชื่อเตียง เปิดสวิตช์เมื่อพร้อมจำหน่ายจริง'}
+              </p>
             </div>
           </div>
-          <button
-            type="button"
+          <FormButton
+            tone={leaving ? 'confirm' : 'primary'}
             onClick={confirmAndSave}
             disabled={saving || !config}
-            className={cn(
-              'rounded-md border-2 px-5 py-2 text-label font-bold text-white transition-colors disabled:opacity-40',
-              draft.confirm_discharge === 'Y'
-                ? 'border-danger bg-danger hover:bg-danger/90'
-                : 'border-slate-700 bg-slate-700 hover:bg-slate-800',
-            )}
+            className="px-6"
           >
-            {saving
-              ? 'กำลังบันทึก…'
-              : draft.confirm_discharge === 'Y'
-                ? 'ยืนยันการจำหน่าย'
-                : 'บันทึกร่าง'}
-          </button>
+            {saving ? 'กำลังบันทึก…' : leaving ? 'ยืนยันการจำหน่าย' : 'บันทึกร่าง'}
+          </FormButton>
         </div>
       </section>
+      <FormError>{saveError}</FormError>
+      {draftSaved && <FormNotice tone="ok">บันทึกร่างแล้ว ผู้ป่วยยังอยู่ในรายชื่อเตียง</FormNotice>}
 
-      {/* Refer-out dialog — opens when the operator clicks the "เพิ่มข้อมูลส่งต่อ"
-          button on the dchtype='04' card. Shares the same config/userInfo
-          as the parent and re-validates the SWR for referOut on save so the
-          warning banner flips from amber → emerald. */}
       <ReferOutDialog
         open={referDialogOpen}
         config={config}

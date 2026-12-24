@@ -4,7 +4,7 @@
 import { isBedTileSectionEmpty } from '@/config/ward-display';
 import { withThaiOffset } from '@/lib/hosxp-date';
 import { evaluateWatch, type MaternalWatch, type WatchReading } from '@/services/maternal-watch';
-import type { BedOccupancyFull } from '@/types/maternity-ward';
+import type { BedOccupancy, BedOccupancyFull } from '@/types/maternity-ward';
 
 export interface BedFact {
   label: string;
@@ -25,6 +25,18 @@ export interface BedTileFacts {
   missing: string[];
 }
 
+/** The drawer opens on the ward feed's row, but its type promises only the base
+ *  fields; a field that is not there counts as not recorded. */
+export type OccupantFacts = BedOccupancy & Partial<BedOccupancyFull>;
+
+/** Facts about the admission rather than how she is now. */
+export const ADMISSION_FACT_LABELS: ReadonlySet<string> = new Set([
+  'แพทย์',
+  'สิทธิ',
+  'ร่างกาย',
+  'อาการแรกรับ',
+]);
+
 function text(v: unknown, suffix = ''): string | null {
   if (v === null || v === undefined || String(v).trim() === '') return null;
   return `${v}${suffix}`;
@@ -39,12 +51,12 @@ function join(parts: Array<string | null>): string | null {
   return parts.filter((p) => p !== null).join(' ') || null;
 }
 
-function bloodPressure(o: BedOccupancyFull): string | null {
-  if (o.last_bp_sys === null && o.last_bp_dia === null) return null;
+function bloodPressure(o: OccupantFacts): string | null {
+  if (o.last_bp_sys == null && o.last_bp_dia == null) return null;
   return `${o.last_bp_sys ?? '—'}/${o.last_bp_dia ?? '—'}`;
 }
 
-function bodyMetrics(o: BedOccupancyFull): string | null {
+function bodyMetrics(o: OccupantFacts): string | null {
   const weight = decimal(o.last_weight ?? o.admit_bw_kg);
   const height = decimal(o.last_height ?? o.patient_height, 0);
   const bsa = decimal(o.last_bsa, 2);
@@ -57,7 +69,7 @@ function bodyMetrics(o: BedOccupancyFull): string | null {
  * from useLaborRisk.
  */
 export function bedWatch(
-  o: BedOccupancyFull,
+  o: OccupantFacts,
   now: Date,
 ): Pick<MaternalWatch, 'shock' | 'pih' | 'meows'> {
   const at =
@@ -70,12 +82,12 @@ export function bedWatch(
       ? [
           {
             at: at.toISOString(),
-            pulse: o.last_pulse,
-            sbp: o.last_bp_sys,
-            dbp: o.last_bp_dia,
-            respiratoryRate: o.last_rr,
-            temperature: o.last_temp,
-            spo2: o.last_spo2,
+            pulse: o.last_pulse ?? null,
+            sbp: o.last_bp_sys ?? null,
+            dbp: o.last_bp_dia ?? null,
+            respiratoryRate: o.last_rr ?? null,
+            temperature: o.last_temp ?? null,
+            spo2: o.last_spo2 ?? null,
             bloodLossMl: null,
             urineProtein: null,
           },
@@ -88,7 +100,7 @@ export function bedWatch(
   return { shock, pih, meows };
 }
 
-export function bedTileFacts(o: BedOccupancyFull, now: Date = new Date()): BedTileFacts {
+export function bedTileFacts(o: OccupantFacts, now: Date = new Date()): BedTileFacts {
   const { shock } = bedWatch(o, now);
   const shockNote: Pick<BedFact, 'note' | 'noteTone'> =
     shock.value === null

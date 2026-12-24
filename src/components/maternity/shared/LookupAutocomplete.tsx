@@ -17,6 +17,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AnchoredDropdown } from './AnchoredDropdown';
+import { FORM_INPUT } from './DrawerForm';
 
 export interface LookupItem {
   /** Stored value (committed to the form / DB). */
@@ -50,9 +51,6 @@ export interface LookupAutocompleteProps {
   /** Tailwind class override for the input. */
   className?: string;
 }
-
-const DEFAULT_INPUT_CLS =
-  'h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-label text-slate-900 shadow-sm transition-colors hover:border-slate-300 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20';
 
 export function LookupAutocomplete({
   ariaLabel,
@@ -136,7 +134,7 @@ export function LookupAutocomplete({
         onFocus={() => setOpen(true)}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        className={className ?? DEFAULT_INPUT_CLS}
+        className={className ?? FORM_INPUT}
       />
       <AnchoredDropdown
         open={open && (visibleItems.length > 0 || loading)}
@@ -144,7 +142,7 @@ export function LookupAutocomplete({
         onDismiss={() => setOpen(false)}
       >
         {loading && visibleItems.length === 0 && (
-          <div className="px-3 py-2 text-caption text-slate-500">กำลังค้นหา…</div>
+          <div className="px-3 py-2 text-caption text-ink-muted">กำลังค้นหา…</div>
         )}
         {visibleItems.map((it) => (
           <button
@@ -158,11 +156,11 @@ export function LookupAutocomplete({
               setOpen(false);
               setItems([]);
             }}
-            className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-cyan-50/60"
+            className="flex w-full items-center justify-between gap-3 border-b border-border px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-brand-soft"
           >
-            <span className="text-label font-semibold text-slate-900">{it.primary}</span>
+            <span className="text-label font-semibold text-ink">{it.primary}</span>
             {it.secondary && (
-              <span className="font-mono text-caption text-slate-500">{it.secondary}</span>
+              <span className="tabular-nums text-caption text-ink-muted">{it.secondary}</span>
             )}
           </button>
         ))}

@@ -52,10 +52,23 @@ function toNumberOrNull(v: string): number | null {
 
 const STAGE_OPTIONS = [
   { value: '', label: '—' },
-  { value: '1', label: '1 · ระยะที่ 1 (Latent / Active)' },
-  { value: '2', label: '2 · ระยะที่ 2 (Pushing / Birth)' },
-  { value: '3', label: '3 · ระยะที่ 3 (Placenta)' },
+  { value: '1', label: 'ระยะที่ 1 ปากมดลูกเปิด' },
+  { value: '2', label: 'ระยะที่ 2 เบ่งคลอด' },
+  { value: '3', label: 'ระยะที่ 3 รกคลอด' },
 ];
+import {
+  AddButton,
+  FORM_INPUT,
+  FieldLabel,
+  FormError,
+  NoRecords,
+  RecordTable,
+  RowActions,
+  SaveActions,
+  TabStatus,
+  TabTitle,
+} from '../shared/DrawerForm';
+import { hosxpWriteErrorText } from '@/lib/actionable-errors';
 
 // ─── ComplicationPicker — name dropdown over labour_complication ─────────
 
@@ -120,7 +133,7 @@ function ComplicationPicker({
         onFocus={() => setOpen(true)}
         placeholder="พิมพ์เพื่อค้นหา หรือคลิกเลือก…"
         aria-label="complication_search"
-        className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-label text-slate-900 shadow-sm transition-colors hover:border-slate-300 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+        className={FORM_INPUT}
       />
       <AnchoredDropdown
         open={open && filtered.length > 0}
@@ -136,11 +149,11 @@ function ComplicationPicker({
               setQuery(o.name);
               setOpen(false);
             }}
-            className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-cyan-50/60"
+            className="flex w-full items-center justify-between gap-3 border-b border-border px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-brand-soft"
           >
-            <span className="text-label font-semibold text-slate-900">{o.name}</span>
-            <span className="font-mono text-caption text-slate-500">
-              #{o.labour_complication_id}
+            <span className="text-label font-semibold text-ink">{o.name}</span>
+            <span className="text-label tabular-nums text-ink-muted">
+              รหัส {o.labour_complication_id}
             </span>
           </button>
         ))}
@@ -162,12 +175,12 @@ interface EditRowProps {
 
 function EditRow({ config, draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
   return (
-    <tr className="bg-cyan-50/40">
-      <td colSpan={4} className="px-4 py-4">
-        <div className="space-y-4">
+    <tr>
+      <td colSpan={4}>
+        <div className="space-y-4 rounded-2xl bg-brand-soft p-4">
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-[2fr_0.7fr_2fr]">
             <div className="flex flex-col gap-1">
-              <label className="text-caption font-semibold text-slate-700">ภาวะแทรกซ้อน</label>
+              <FieldLabel>ภาวะแทรกซ้อน</FieldLabel>
               <ComplicationPicker
                 config={config}
                 selectedId={draft.labour_complication_id}
@@ -178,9 +191,6 @@ function EditRow({ config, draft, setDraft, saving, onCancel, onSave }: EditRowP
                   }))
                 }
               />
-              {/* Hidden input so getByLabelText('labour_complication_id') still
-                  resolves for the existing tests; also lets a power user enter
-                  the integer ID directly when needed. */}
               <input
                 type="text"
                 aria-label="labour_complication_id"
@@ -188,17 +198,17 @@ function EditRow({ config, draft, setDraft, saving, onCancel, onSave }: EditRowP
                 onChange={(e) =>
                   setDraft((d) => ({ ...d, labour_complication_id: e.target.value }))
                 }
-                placeholder="ID (เลือกจากรายการ หรือพิมพ์เอง)"
-                className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 font-mono text-caption text-slate-700 shadow-sm focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                placeholder="รหัส (เลือกจากรายการ หรือพิมพ์เอง)"
+                className={FORM_INPUT}
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-caption font-semibold text-slate-700">ระยะ</label>
+              <FieldLabel>ระยะ</FieldLabel>
               <select
                 aria-label="labour_stage_id"
                 value={draft.labour_stage_id}
                 onChange={(e) => setDraft((d) => ({ ...d, labour_stage_id: e.target.value }))}
-                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-label text-slate-900 shadow-sm focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                className={FORM_INPUT}
               >
                 {STAGE_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -208,36 +218,23 @@ function EditRow({ config, draft, setDraft, saving, onCancel, onSave }: EditRowP
               </select>
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-caption font-semibold text-slate-700">หมายเหตุ</label>
+              <FieldLabel>หมายเหตุ</FieldLabel>
               <input
                 type="text"
                 aria-label="complication_note"
                 value={draft.complication_note}
                 onChange={(e) => setDraft((d) => ({ ...d, complication_note: e.target.value }))}
                 placeholder="รายละเอียดที่ต้องบันทึก"
-                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-label text-slate-900 shadow-sm focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                className={FORM_INPUT}
               />
             </div>
           </div>
-          <div className="flex justify-end gap-2 border-t border-cyan-200 pt-3">
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={saving}
-              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-caption font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
-            >
-              ยกเลิก
-            </button>
-            <button
-              type="button"
-              onClick={onSave}
-              disabled={saving || !draft.labour_complication_id.trim()}
-              className="rounded-md border-2 border-cyan-700 bg-cyan-700 px-5 py-2 text-caption font-bold text-white transition-colors hover:bg-cyan-800 disabled:opacity-40"
-              title={!draft.labour_complication_id.trim() ? 'ต้องเลือกภาวะแทรกซ้อนก่อน' : undefined}
-            >
-              {saving ? 'กำลังบันทึก…' : 'บันทึก'}
-            </button>
-          </div>
+          <SaveActions
+            saving={saving}
+            onCancel={onCancel}
+            onSave={onSave}
+            blocked={draft.labour_complication_id.trim() ? undefined : 'เลือกภาวะแทรกซ้อนก่อนบันทึก'}
+          />
         </div>
       </td>
     </tr>
@@ -271,15 +268,9 @@ export function ComplicationsTab({ an }: { an: string }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  if (!config) {
-    return <div className="p-4 text-slate-500">ไม่พร้อมใช้งาน (ไม่มี BMS session)</div>;
-  }
-  if (labour.isLoading || (hasLabour && comps.isLoading)) {
-    return <div className="p-4 text-slate-500">กำลังโหลด…</div>;
-  }
-  const err = labour.error ?? comps.error;
-  if (err) {
-    return <div className="p-4 text-danger-text">โหลดไม่สำเร็จ: {(err as Error).message}</div>;
+  const err = (labour.error ?? comps.error) as Error | undefined;
+  if (!config || labour.isLoading || (hasLabour && comps.isLoading) || err) {
+    return <TabStatus hasSession={!!config} error={err} />;
   }
 
   const hcode = userInfo?.hospcode ?? '';
@@ -315,7 +306,7 @@ export function ComplicationsTab({ an }: { an: string }) {
     // Explicit null check — id=0 is valid on legacy sentinel labour rows.
     if (iptLabourId === null) {
       setSaveError(
-        'ไม่พบข้อมูล ipt_labour สำหรับ AN นี้ — กรุณาสร้างข้อมูลที่แท็บ ก่อนคลอด หรือ Stage ก่อน',
+        'ผู้คลอดรายนี้ยังไม่มีบันทึกการคลอดใน HOSxP บันทึกที่แท็บก่อนคลอดหรือระยะคลอดก่อน แล้วกลับมาเพิ่มภาวะแทรกซ้อน',
       );
       return;
     }
@@ -351,7 +342,7 @@ export function ComplicationsTab({ an }: { an: string }) {
         // report "ไม่สามารถเพิ่มข้อมูล") becomes visible — previously a
         // throw inside try/finally only flipped saving off without ever
         // showing what went wrong.
-        setSaveError(`บันทึกไม่สำเร็จ: ${(e as Error).message}`);
+        setSaveError(hosxpWriteErrorText('บันทึกภาวะแทรกซ้อน', e));
         return;
       }
       await comps.mutate();
@@ -366,9 +357,12 @@ export function ComplicationsTab({ an }: { an: string }) {
     if (!config || !userInfo) return;
     if (!window.confirm('ยืนยันการลบรายการนี้หรือไม่?')) return;
     setSaving(true);
+    setSaveError(null);
     try {
       await deleteComplication(config, userInfo, id, hcode);
       await comps.mutate();
+    } catch (e) {
+      setSaveError(hosxpWriteErrorText('ลบภาวะแทรกซ้อน', e));
     } finally {
       setSaving(false);
     }
@@ -376,130 +370,88 @@ export function ComplicationsTab({ an }: { an: string }) {
 
   return (
     <div className="space-y-4 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-900 pb-3">
-        <div className="flex items-center gap-3">
-          <span aria-hidden className="block h-1.5 w-8 bg-cyan-600" />
-          <h2 className="text-title font-bold tracking-tight text-slate-900">ภาวะแทรกซ้อน</h2>
-          {rows.length > 0 && (
-            <span className="rounded-md bg-slate-100 px-2.5 py-1 text-caption font-semibold text-slate-700">
-              {rows.length} รายการ
-            </span>
-          )}
-        </div>
-        <button
-          type="button"
+      <TabTitle title="ภาวะแทรกซ้อน" note={rows.length > 0 ? `${rows.length} รายการ` : undefined}>
+        <AddButton
           onClick={startAdd}
           disabled={editingId !== null || noLabour}
-          title={noLabour ? 'ต้องสร้าง ipt_labour record ก่อน — กรอกแท็บ ก่อนคลอด หรือ Stage' : ''}
-          className="rounded-md border-2 border-cyan-700 bg-cyan-700 px-4 py-2 text-label font-bold text-white transition-colors hover:bg-cyan-800 disabled:opacity-40"
+          title={noLabour ? 'บันทึกข้อมูลที่แท็บก่อนคลอดหรือระยะคลอดก่อน' : undefined}
         >
-          + เพิ่มภาวะแทรกซ้อน
-        </button>
-      </div>
+          เพิ่มภาวะแทรกซ้อน
+        </AddButton>
+      </TabTitle>
 
-      {saveError && (
-        <div
-          role="alert"
-          className="rounded-md border border-danger/40 bg-danger-tint px-3 py-2 text-caption font-semibold text-danger-text shadow-sm"
-        >
-          {saveError}
-        </div>
-      )}
+      <FormError>{saveError}</FormError>
 
       {/* Empty state — distinguishes "no labour record" from "no complications". */}
       {isEmpty ? (
-        <div className="rounded-lg border-2 border-dashed border-slate-200 bg-white p-8 text-center">
-          <div className="text-label font-medium text-slate-600">ไม่พบข้อมูล</div>
+        <NoRecords>
           {noLabour ? (
-            <div className="mt-1 text-caption text-slate-500">
-              ยังไม่มีข้อมูล <code className="font-mono">ipt_labour</code> สำหรับ AN{' '}
-              <span className="font-mono font-semibold">{an}</span> — ไปที่แท็บ{' '}
-              <strong>ก่อนคลอด</strong> หรือ <strong>Stage</strong> เพื่อสร้างข้อมูลก่อน
-            </div>
+            <>
+              ผู้คลอดรายนี้ยังไม่มีบันทึกการคลอดใน HOSxP ไปที่แท็บ <strong>ก่อนคลอด</strong> หรือ{' '}
+              <strong>ระยะคลอด</strong> เพื่อบันทึกก่อน
+            </>
           ) : (
-            <div className="mt-1 text-caption text-slate-500">
-              กดปุ่ม <strong>+ เพิ่มภาวะแทรกซ้อน</strong> ด้านบนเพื่อบันทึกใหม่
-            </div>
+            <>
+              กดปุ่ม <strong>เพิ่มภาวะแทรกซ้อน</strong> ด้านบนเพื่อบันทึก
+            </>
           )}
-        </div>
+        </NoRecords>
       ) : (
-        <div className="overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-slate-200">
-          <table className="w-full text-label">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-left text-caption font-bold uppercase tracking-wide text-slate-600">
-                <th className="px-4 py-3">ภาวะแทรกซ้อน</th>
-                <th className="px-4 py-3">หมายเหตุ</th>
-                <th className="px-4 py-3 text-right">ระยะ</th>
-                <th className="px-4 py-3 text-right">การจัดการ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {editingId === 'new' && (
-                <EditRow
-                  config={config}
-                  draft={draft}
-                  setDraft={setDraft}
-                  saving={saving}
-                  onCancel={cancel}
-                  onSave={save}
-                />
-              )}
-              {rows.map((row) =>
-                editingId === row.ipt_labour_complication_id ? (
-                  <EditRow
-                    key={`edit-${row.ipt_labour_complication_id}`}
-                    config={config}
-                    draft={draft}
-                    setDraft={setDraft}
-                    saving={saving}
-                    onCancel={cancel}
-                    onSave={save}
+        <RecordTable
+          columns={[
+            { label: 'ภาวะแทรกซ้อน' },
+            { label: 'หมายเหตุ' },
+            { label: 'ระยะ', end: true },
+            { label: 'การจัดการ', end: true },
+          ]}
+        >
+          {editingId === 'new' && (
+            <EditRow
+              config={config}
+              draft={draft}
+              setDraft={setDraft}
+              saving={saving}
+              onCancel={cancel}
+              onSave={save}
+            />
+          )}
+          {rows.map((row) =>
+            editingId === row.ipt_labour_complication_id ? (
+              <EditRow
+                key={`edit-${row.ipt_labour_complication_id}`}
+                config={config}
+                draft={draft}
+                setDraft={setDraft}
+                saving={saving}
+                onCancel={cancel}
+                onSave={save}
+              />
+            ) : (
+              <tr key={row.ipt_labour_complication_id}>
+                <td>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="font-semibold text-ink">{row.complication_name ?? '—'}</span>
+                    <span className="text-label tabular-nums text-ink-muted">
+                      รหัส {row.labour_complication_id ?? '—'}
+                    </span>
+                  </div>
+                </td>
+                <td className="text-ink">{row.complication_note ?? '—'}</td>
+                <td className="text-right font-semibold tabular-nums text-ink">
+                  {row.labour_stage_id ?? '—'}
+                </td>
+                <td>
+                  <RowActions
+                    onEdit={() => startEdit(row)}
+                    onDelete={() => remove(row.ipt_labour_complication_id)}
+                    editDisabled={editingId !== null}
+                    deleteDisabled={editingId !== null || saving}
                   />
-                ) : (
-                  <tr
-                    key={row.ipt_labour_complication_id}
-                    className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/50"
-                  >
-                    <td className="px-4 py-3">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-semibold text-slate-900">
-                          {row.complication_name ?? '—'}
-                        </span>
-                        <span className="font-mono text-caption text-slate-500">
-                          #{row.labour_complication_id ?? '—'}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-slate-700">{row.complication_note ?? '—'}</td>
-                    <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900">
-                      {row.labour_stage_id ?? '—'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => startEdit(row)}
-                          disabled={editingId !== null}
-                          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-caption font-semibold text-slate-700 transition-colors hover:border-cyan-400 hover:text-cyan-700 disabled:opacity-40"
-                        >
-                          แก้ไข
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => remove(row.ipt_labour_complication_id)}
-                          disabled={editingId !== null || saving}
-                          className="rounded-md border border-danger/40 bg-white px-3 py-1.5 text-caption font-semibold text-danger-text transition-colors hover:bg-danger-tint disabled:opacity-40"
-                        >
-                          ลบ
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ),
-              )}
-            </tbody>
-          </table>
-        </div>
+                </td>
+              </tr>
+            ),
+          )}
+        </RecordTable>
       )}
     </div>
   );

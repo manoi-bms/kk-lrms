@@ -84,7 +84,9 @@ describe('StageTab', () => {
     mockGetLabour.mockResolvedValue(null);
     mockGetLabor.mockResolvedValue(null);
     render(<StageTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText(/ไม่พบข้อมูล/)).toBeInTheDocument(), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByText(/ไม่พบข้อมูล/)).toBeInTheDocument(), {
+      timeout: 2000,
+    });
   });
 
   it('renders error state when a fetch fails', async () => {
@@ -92,7 +94,23 @@ describe('StageTab', () => {
     mockGetLabor.mockRejectedValue(new Error('BMS down'));
     mockGetLabour.mockResolvedValue(null);
     render(<StageTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText(/โหลดไม่สำเร็จ.*BMS down/)).toBeInTheDocument(), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByText(/โหลดไม่สำเร็จ.*BMS down/)).toBeInTheDocument(), {
+      timeout: 2000,
+    });
+  });
+});
+
+describe('StageTab wording', () => {
+  it('names the stages in Thai, without database or English names', async () => {
+    mockBmsSession.mockReturnValue({ config: cfg, userInfo });
+    mockGetLabour.mockResolvedValue({ ipt_labour_id: 99, an: 'AN1', g: 3, ga: 39, anc_count: 8 });
+    mockGetLabor.mockResolvedValue({ laborid: 7, an: 'AN1', mother_aging: 28 });
+    const { container } = render(<StageTab an="AN1" />, { wrapper });
+    await waitFor(() => expect(screen.getByText('28')).toBeInTheDocument());
+    expect(container.textContent).not.toMatch(
+      /ipt_|Stage|Timeline|Maternal Labs|onset|dilation|visits/,
+    );
+    expect(screen.getByRole('heading', { name: 'เวลาของแต่ละระยะ' })).toBeInTheDocument();
   });
 });
 
@@ -146,7 +164,9 @@ describe('StageTab CRUD', () => {
     fireEvent.click(screen.getByRole('button', { name: /แก้ไข/ }));
     fireEvent.click(screen.getByRole('button', { name: /บันทึก/ }));
     await waitFor(() =>
-      expect(screen.getByText(/ipt_labour สำเร็จ แต่ labor ไม่สำเร็จ/)).toBeInTheDocument(),
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /ข้อมูลการคลอดบันทึกแล้ว แต่บันทึกเวลาและข้อมูลมารดาไม่สำเร็จ/,
+      ),
     );
   });
 

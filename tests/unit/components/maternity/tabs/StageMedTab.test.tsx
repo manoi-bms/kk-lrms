@@ -71,7 +71,9 @@ describe('StageMedTab', () => {
       },
     ]);
     render(<StageMedTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText('Oxytocin 10 units')).toBeInTheDocument(), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByText('Oxytocin 10 units')).toBeInTheDocument(), {
+      timeout: 2000,
+    });
     expect(screen.getByText('พยาบาล A')).toBeInTheDocument();
     expect(screen.getByText('IV bolus')).toBeInTheDocument();
   });
@@ -80,14 +82,18 @@ describe('StageMedTab', () => {
     mockBmsSession.mockReturnValue({ config: cfg });
     mockGet.mockResolvedValue([]);
     render(<StageMedTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText(/ไม่พบข้อมูล/)).toBeInTheDocument(), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByText(/ไม่พบข้อมูล/)).toBeInTheDocument(), {
+      timeout: 2000,
+    });
   });
 
   it('renders error state when fetch fails', async () => {
     mockBmsSession.mockReturnValue({ config: cfg });
     mockGet.mockRejectedValue(new Error('BMS down'));
     render(<StageMedTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText(/โหลดไม่สำเร็จ.*BMS down/)).toBeInTheDocument(), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByText(/โหลดไม่สำเร็จ.*BMS down/)).toBeInTheDocument(), {
+      timeout: 2000,
+    });
   });
 });
 
@@ -128,6 +134,19 @@ describe('StageMedTab CRUD', () => {
     await waitFor(() => expect(mockUpsert).toHaveBeenCalled());
     const callArg = mockUpsert.mock.calls[0][3];
     expect(callArg).toMatchObject({ labour_stage_medication_id: 1, qty: 4 });
+  });
+
+  it('a delete that fails says so and keeps the row', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    mockBmsSession.mockReturnValue({ config: cfg, userInfo });
+    mockGet.mockResolvedValue([sampleRow]);
+    mockDelete.mockRejectedValue(new Error('rest 500'));
+    render(<StageMedTab an="AN1" />, { wrapper });
+    await waitFor(() => expect(screen.getByText('Oxytocin 10 units')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /ลบ/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/ลบ.*ไม่สำเร็จ.*rest 500/);
+    expect(screen.getByText('Oxytocin 10 units')).toBeInTheDocument();
+    confirm.mockRestore();
   });
 
   it('delete calls deleteStageMedication after confirm', async () => {

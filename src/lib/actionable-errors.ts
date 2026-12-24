@@ -119,6 +119,13 @@ export function describeWardFeedError(
   };
 }
 
+/** A write to HOSxP failed. The answer may have been lost after the write went
+ *  through, so the list is checked before trying again. `action` is the verb and
+ *  what it was done to, e.g. "บันทึกสัญญาณชีพ". */
+export function hosxpWriteErrorText(action: string, err: unknown): string {
+  return `${action}ไม่สำเร็จ ดูในรายการก่อนว่าข้อมูลเข้าแล้วหรือยัง แล้วลองอีกครั้ง หากยังไม่ได้ แจ้งผู้ดูแลระบบ (รายละเอียด: ${errorText(err)})`;
+}
+
 /** A refresh failed while the board still shows the last good data. */
 export function describeWardFeedStale(refreshSeconds: number): { message: string; remedy: string } {
   return {

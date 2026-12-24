@@ -47,7 +47,11 @@ vi.mock('@/services/maternity-ward', () => ({
 import { SWRConfig } from 'swr';
 import type { ReactNode } from 'react';
 import { useBmsSession } from '@/hooks/useBmsSession';
-import { dischargePatient } from '@/services/maternity-ward';
+import {
+  dischargePatient,
+  getPatientIptDischarge,
+  getPatientReferOut,
+} from '@/services/maternity-ward';
 import { DischargeTab } from '@/components/maternity/tabs/DischargeTab';
 import type { BedOccupancy } from '@/types/maternity-ward';
 
@@ -57,6 +61,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 const mockBmsSession = useBmsSession as unknown as ReturnType<typeof vi.fn>;
 const mockDischarge = dischargePatient as unknown as ReturnType<typeof vi.fn>;
+const mockIptDischarge = getPatientIptDischarge as unknown as ReturnType<typeof vi.fn>;
 const cfg = { apiUrl: 'https://t.example/api', bearerToken: 'B', appIdentifier: 'X' };
 const userInfo = { loginname: 'n1', fullname: 'N', hospcode: '10670' };
 
@@ -94,7 +99,7 @@ describe('DischargeTab', () => {
     // masters + referout/ipt-discharge hydration) before asserting.
     await waitFor(() => {});
     expect(screen.getByText(/ยังไม่มีการจำหน่าย/)).toBeInTheDocument();
-    expect(screen.getByText(/2026-04-19/)).toBeInTheDocument();
+    expect(screen.getByText(/19 เม\.ย\. 2569/)).toBeInTheDocument();
   });
 
   it('shows ไม่พบข้อมูล when occupant is null', () => {
@@ -191,6 +196,24 @@ describe('DischargeTab CRUD', () => {
     window.confirm = origConfirm;
   });
 
+  it('a saved draft is reported as a success, not as an error', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    mockDischarge.mockResolvedValue(undefined);
+    render(<DischargeTab occupant={baseOccupant} />, { wrapper });
+    setDate('19/4/2569');
+    setTime('14:30');
+    fireEvent.click(screen.getByRole('button', { name: 'บันทึกร่าง' }));
+    expect(await screen.findByText(/บันทึกร่างแล้ว/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    confirm.mockRestore();
+  });
+
+  it('says so when the earlier discharge record cannot be read', async () => {
+    mockIptDischarge.mockRejectedValueOnce(new Error('BMS down'));
+    render(<DischargeTab occupant={baseOccupant} />, { wrapper });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/อ่านข้อมูลจำหน่ายเดิมไม่ได้/);
+  });
+
   it('surfaces Thai error when dischargePatient throws', async () => {
     const origConfirm = window.confirm;
     window.confirm = vi.fn().mockReturnValue(true);
@@ -202,5 +225,21 @@ describe('DischargeTab CRUD', () => {
     fireEvent.click(screen.getByRole('button', { name: /ยืนยันการจำหน่าย/ }));
     await waitFor(() => expect(screen.getByText(/จำหน่ายไม่สำเร็จ.*rest 500/)).toBeInTheDocument());
     window.confirm = origConfirm;
+  });
+});
+
+describe('DischargeTab — transfer without a readable referral', () => {
+  it('does not claim there is none when the lookup failed', async () => {
+    vi.mocked(getPatientReferOut).mockRejectedValue(new Error('rest 500'));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<DischargeTab occupant={baseOccupant} />, { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: 'ส่งต่อโรงพยาบาล' }));
+    expect(await screen.findByText('ตรวจไม่ได้ว่ามีข้อมูลส่งต่อแล้วหรือยัง')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^บันทึก/ }));
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    expect(confirm.mock.calls[0][0]).toMatch(/ตรวจไม่ได้ว่ามีข้อมูลส่งต่อแล้วหรือยัง/);
+    expect(mockDischarge).not.toHaveBeenCalled();
+    confirm.mockRestore();
+    vi.mocked(getPatientReferOut).mockResolvedValue(null);
   });
 });

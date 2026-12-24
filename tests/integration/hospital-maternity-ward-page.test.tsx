@@ -206,7 +206,9 @@ describe('Hospital maternity ward page (full render)', () => {
       timeout: 2000,
     });
     // The page heading answers "how is the ward doing" from the same summary.
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('ห้องคลอดมีผู้คลอด 1 ราย ว่าง 3 เตียง');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'ห้องคลอดมีผู้คลอด 1 ราย ว่าง 3 เตียง',
+    );
     // KPI masthead summary — Total Beds / Occupied are unique to the masthead
     // (the "Available" label collides with the empty-tile status pill).
     expect(
@@ -284,7 +286,7 @@ describe('Hospital maternity ward page (full render)', () => {
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument(), {
       timeout: 2000,
     });
-    expect(screen.getByText('AN AN1')).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByText('AN1')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'พาร์โทกราฟ' })).toBeInTheDocument();
   });
 
@@ -303,10 +305,9 @@ describe('Hospital maternity ward page (full render)', () => {
     window.history.replaceState({}, '', 'http://localhost/?bms-session-id=X');
 
     render(PAGE);
-    await waitFor(
-      () => expect(screen.getByText(/ไม่สามารถโหลดข้อมูลห้องคลอด/)).toBeInTheDocument(),
-      { timeout: 2000 },
-    );
+    await waitFor(() => expect(screen.getByText(/ไม่สามารถโหลดข้อมูลห้องคลอด/)).toBeInTheDocument(), {
+      timeout: 2000,
+    });
   });
 });
 
@@ -506,9 +507,7 @@ describe('Hospital maternity ward page — characterization', () => {
     expect(
       await screen.findByText('ไม่มีผู้คลอดในห้องคลอดขณะนี้', undefined, { timeout: 2000 }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText('เตียงว่าง 7 เตียง · ข้อมูล HOSxP อัปเดตทุก 20 วินาที'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('เตียงว่าง 7 เตียง · ข้อมูล HOSxP อัปเดตทุก 20 วินาที')).toBeInTheDocument();
     expect(container.querySelectorAll('article[data-testid^="bed-"]')).toHaveLength(9);
   });
 });
@@ -535,7 +534,7 @@ describe('Hospital maternity ward page — patients without a usable bed (I2)', 
     expect(screen.queryByText('ไม่มีผู้คลอดในห้องคลอดขณะนี้')).toBeNull();
     fireEvent.click(within(section).getByText(/บุษบา ท\./));
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument(), { timeout: 2000 });
-    expect(screen.getByText('AN AN-NOBED')).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByText('AN-NOBED')).toBeInTheDocument();
   });
 
   it('a ward with no beds still lists admitted patients', async () => {
@@ -548,9 +547,9 @@ describe('Hospital maternity ward page — patients without a usable bed (I2)', 
     expect(
       await screen.findByText('วอร์ดนี้ยังไม่มีเตียงใน HOSxP', undefined, { timeout: 2000 }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('region', { name: 'ยังไม่ได้จัดเตียง / ไม่ตรงผังเตียง' }),
-    ).toHaveTextContent('เตียง 07 · ไม่อยู่ในผังวอร์ดนี้');
+    expect(screen.getByRole('region', { name: 'ยังไม่ได้จัดเตียง / ไม่ตรงผังเตียง' })).toHaveTextContent(
+      'เตียง 07 · ไม่อยู่ในผังวอร์ดนี้',
+    );
   });
 });
 
@@ -627,13 +626,9 @@ describe('Hospital maternity ward page — load failures are not an empty ward (
     const { container } = render(PAGE);
     await screen.findByText(/ลัดดา ท\./, undefined, { timeout: 2000 });
     fireEvent.click(screen.getByRole('button', { name: PAGE_COPY.refreshButton }));
-    const banner = await screen.findByText(
-      'ดึงข้อมูลเตียงจาก HOSxP ไม่สำเร็จ — แสดงข้อมูลเดิม',
-      undefined,
-      {
-        timeout: 3000,
-      },
-    );
+    const banner = await screen.findByText('ดึงข้อมูลเตียงจาก HOSxP ไม่สำเร็จ — แสดงข้อมูลเดิม', undefined, {
+      timeout: 3000,
+    });
     const bannerEl = banner.closest<HTMLElement>('[role="alert"]')!;
     expect(bannerEl).toHaveTextContent(/แสดงข้อมูลล่าสุดเมื่อ/);
     expect(within(bannerEl).getByText('ลองใหม่').closest('button')).not.toBeNull();

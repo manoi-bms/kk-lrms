@@ -294,6 +294,19 @@ describe('VitalsTab — entry dialog (Batch 2.1)', () => {
     expect(body).toMatchObject({ pulse: 92, temperature: 37.4 });
   });
 
+  it('a save that fails says so and keeps what was typed', async () => {
+    mockBmsSession.mockReturnValue({ config: cfg, userInfo });
+    mockGet.mockResolvedValue([]);
+    mockUpsert.mockRejectedValue(new Error('rest 500'));
+    render(<VitalsTab an="AN1" />, { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: /เพิ่มข้อมูลใหม่/ }));
+    const dlg = await screen.findByRole('dialog');
+    fireEvent.change(within(dlg).getByLabelText('pulse'), { target: { value: '92' } });
+    fireEvent.click(within(dlg).getByRole('button', { name: /^บันทึก$/ }));
+    expect(await within(dlg).findByRole('alert')).toHaveTextContent(/บันทึก.*ไม่สำเร็จ.*rest 500/);
+    expect(within(dlg).getByLabelText('pulse')).toHaveValue('92');
+  });
+
   it('save is blocked when no clinical value is entered', async () => {
     mockBmsSession.mockReturnValue({ config: cfg, userInfo });
     mockGet.mockResolvedValue([]);

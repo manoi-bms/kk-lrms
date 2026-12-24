@@ -34,16 +34,20 @@ import {
 } from '@/services/maternity-ward';
 import type { InfantRow } from '@/types/maternity-ward';
 import { cn } from '@/lib/utils';
+import { ChipRow, SimpleChipRow, type ChipOption, type ChipTone } from '../shared/DraggableChips';
 import {
-  BeDateInput,
-  BeTimeInput,
-} from '@/components/maternity/shared/BeDateTimeInputs';
-import {
-  ChipRow,
-  SimpleChipRow,
-  type ChipOption,
-  type ChipTone,
-} from '../shared/DraggableChips';
+  AddButton,
+  FieldLabel,
+  FormError,
+  FormInput,
+  NoRecords,
+  RecordTable,
+  RowActions,
+  SaveActions,
+  TabStatus,
+  TabTitle,
+} from '../shared/DrawerForm';
+import { hosxpWriteErrorText } from '@/lib/actionable-errors';
 
 // ─── Types & helpers ──────────────────────────────────────────────────────
 
@@ -55,13 +59,13 @@ type EditState = {
   birth_weight: string;
   body_length: string;
   head_length: string;
-  birth_date: string;       // ISO yyyy-mm-dd
-  birth_time: string;       // HH:mm
+  birth_date: string; // ISO yyyy-mm-dd
+  birth_time: string; // HH:mm
   apgar1: string;
   apgar5: string;
   apgar10: string;
-  condition_type1_id: string;  // 1 = alive at delivery
-  condition_type2_id: string;  // 1 = alive at discharge
+  condition_type1_id: string; // 1 = alive at delivery
+  condition_type2_id: string; // 1 = alive at discharge
   vitk: 'Y' | '';
   eyepaste: 'Y' | '';
   bcg: 'Y' | '';
@@ -191,52 +195,12 @@ function ToggleChip({ label, checked, onToggle }: ToggleChipProps) {
         'rounded-md border px-3 py-1.5 text-caption font-semibold transition-all',
         checked
           ? 'border-ok bg-ok-text text-white shadow-sm ring-2 ring-ok/20'
-          : 'border-slate-200 bg-white text-slate-600 hover:border-ok hover:bg-ok-tint/60 hover:text-ok-text',
+          : 'border-border bg-surface-card text-ink-muted hover:border-ok hover:bg-ok-tint/60 hover:text-ok-text',
       )}
     >
-      {checked ? '✓ ' : ''}{label}
+      {checked ? '✓ ' : ''}
+      {label}
     </button>
-  );
-}
-
-// ─── Inline input ──────────────────────────────────────────────────────────
-
-interface InlineInputProps {
-  ariaLabel: string;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-  type?: 'text' | 'number' | 'date' | 'time';
-  width?: string;
-}
-function InlineInput({ ariaLabel, value, onChange, placeholder, type = 'text', width }: InlineInputProps) {
-  const baseCls = cn(
-    'h-10 rounded-md border border-slate-200 bg-white px-3 text-label text-slate-900 shadow-sm transition-colors hover:border-slate-300 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20',
-    width ?? 'w-full',
-  );
-  if (type === 'date') {
-    return <BeDateInput aria-label={ariaLabel} value={value} onChange={onChange} className={baseCls} />;
-  }
-  if (type === 'time') {
-    return (
-      <BeTimeInput
-        aria-label={ariaLabel}
-        value={value}
-        onChange={onChange}
-        className={cn(baseCls, 'font-semibold tabular-nums')}
-      />
-    );
-  }
-  return (
-    <input
-      type={type === 'number' ? 'text' : type}
-      inputMode={type === 'number' ? 'numeric' : undefined}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      aria-label={ariaLabel}
-      className={cn(baseCls, type === 'number' && 'font-semibold tabular-nums')}
-    />
   );
 }
 
@@ -251,21 +215,18 @@ interface EditRowProps {
 }
 
 function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
-  const set = (k: keyof EditState, v: string) =>
-    setDraft((d) => ({ ...d, [k]: v }));
+  const set = (k: keyof EditState, v: string) => setDraft((d) => ({ ...d, [k]: v }));
 
   return (
-    <tr className="bg-cyan-50/40">
-      <td colSpan={5} className="px-4 py-4">
-        <div className="space-y-4">
+    <tr>
+      <td colSpan={5}>
+        <div className="space-y-4 rounded-2xl bg-brand-soft p-4">
           {/* IDENTITY: infant_number + sex + condition + date/time */}
-          <div className="rounded-md border border-cyan-200 bg-white p-3">
-            <div className="mb-2 text-caption font-bold uppercase tracking-wide text-slate-500">
-              ทารกลำดับที่ · เพศ · สภาพ · เวลาเกิด
-            </div>
+          <div className="rounded-xl bg-surface-card p-4">
+            <h3 className="mb-3 text-body-lg font-semibold text-ink">ทารกแรกเกิด</h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-[0.7fr_1.3fr_1.3fr_1fr_1fr]">
               <div className="flex flex-col gap-1.5">
-                <label className="text-caption font-semibold text-slate-700">ลำดับที่</label>
+                <FieldLabel>ลำดับที่</FieldLabel>
                 <ChipRow
                   ariaLabel="infant_number quick picks"
                   options={INFANT_NUMBER_CHIPS}
@@ -273,7 +234,7 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
                   onPick={(v) => set('infant_number', v)}
                   range={{ min: 1, max: 9 }}
                 />
-                <InlineInput
+                <FormInput
                   ariaLabel="infant_number"
                   value={draft.infant_number}
                   onChange={(v) => set('infant_number', v)}
@@ -281,14 +242,14 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-caption font-semibold text-slate-700">เพศ</label>
+                <FieldLabel>เพศ</FieldLabel>
                 <SimpleChipRow
                   ariaLabel="sex quick picks"
                   options={SEX_CHIPS}
                   selected={draft.sex}
                   onPick={(v) => set('sex', v)}
                 />
-                <InlineInput
+                <FormInput
                   ariaLabel="sex"
                   value={draft.sex}
                   onChange={(v) => set('sex', v)}
@@ -296,7 +257,7 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-caption font-semibold text-slate-700">สภาพแรกคลอด</label>
+                <FieldLabel>สภาพแรกคลอด</FieldLabel>
                 <SimpleChipRow
                   ariaLabel="condition_type1 quick picks"
                   options={CONDITION1_CHIPS}
@@ -311,9 +272,9 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-caption font-semibold text-slate-700">วันเกิด</label>
+                <FieldLabel>วันเกิด</FieldLabel>
                 <div className="h-7" aria-hidden />
-                <InlineInput
+                <FormInput
                   ariaLabel="birth_date"
                   value={draft.birth_date}
                   onChange={(v) => set('birth_date', v)}
@@ -321,9 +282,9 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-caption font-semibold text-slate-700">เวลาเกิด</label>
+                <FieldLabel>เวลาเกิด</FieldLabel>
                 <div className="h-7" aria-hidden />
-                <InlineInput
+                <FormInput
                   ariaLabel="birth_time"
                   value={draft.birth_time}
                   onChange={(v) => set('birth_time', v)}
@@ -334,20 +295,14 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
           </div>
 
           {/* ANTHROPOMETRY — drag-adjust per chip */}
-          <div className="rounded-md border border-cyan-200 bg-white p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-caption font-bold uppercase tracking-wide text-slate-500">
-                ขนาดแรกเกิด
-              </span>
-              <span className="text-caption text-slate-400">
-                แตะ = เลือก · ลากซ้าย/ขวา = ปรับค่า
-              </span>
+          <div className="rounded-xl bg-surface-card p-4">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4">
+              <h3 className="text-body-lg font-semibold text-ink">ขนาดแรกเกิด</h3>
+              <span className="text-label text-ink-muted">แตะเพื่อเลือก ลากซ้ายหรือขวาเพื่อปรับค่า</span>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.4fr_1fr_1fr]">
               <div className="flex flex-col gap-1.5">
-                <label className="text-caption font-semibold text-slate-700">
-                  น้ำหนักแรกเกิด (กรัม)
-                </label>
+                <FieldLabel>น้ำหนักแรกเกิด (กรัม)</FieldLabel>
                 <ChipRow
                   ariaLabel="birth_weight quick picks"
                   options={BIRTH_WEIGHT_CHIPS}
@@ -356,7 +311,7 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
                   step={50}
                   range={{ min: 500, max: 6000 }}
                 />
-                <InlineInput
+                <FormInput
                   ariaLabel="birth_weight"
                   value={draft.birth_weight}
                   onChange={(v) => set('birth_weight', v)}
@@ -365,7 +320,7 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-caption font-semibold text-slate-700">ความยาว (ซม.)</label>
+                <FieldLabel>ความยาว (ซม.)</FieldLabel>
                 <ChipRow
                   ariaLabel="body_length quick picks"
                   options={BODY_LENGTH_CHIPS}
@@ -374,7 +329,7 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
                   step={1}
                   range={{ min: 30, max: 60 }}
                 />
-                <InlineInput
+                <FormInput
                   ariaLabel="body_length"
                   value={draft.body_length}
                   onChange={(v) => set('body_length', v)}
@@ -383,7 +338,7 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-caption font-semibold text-slate-700">รอบศีรษะ (ซม.)</label>
+                <FieldLabel>รอบศีรษะ (ซม.)</FieldLabel>
                 <ChipRow
                   ariaLabel="head_length quick picks"
                   options={HEAD_LENGTH_CHIPS}
@@ -392,7 +347,7 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
                   step={1}
                   range={{ min: 25, max: 45 }}
                 />
-                <InlineInput
+                <FormInput
                   ariaLabel="head_length"
                   value={draft.head_length}
                   onChange={(v) => set('head_length', v)}
@@ -407,12 +362,10 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
           {/* APGAR sub-components: HOSxP also tracks 5 components per timepoint
               (HR/RR/reflex/tone/color, each 0/1/2). Future enhancement —
               v1 surfaces totals only since the chip ladder is fast to enter. */}
-          <div className="rounded-md border border-cyan-200 bg-white p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-caption font-bold uppercase tracking-wide text-slate-500">
-                APGAR Score
-              </span>
-              <span className="text-caption text-slate-400">
+          <div className="rounded-xl bg-surface-card p-4">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4">
+              <h3 className="text-body-lg font-semibold text-ink">คะแนน Apgar</h3>
+              <span className="text-label text-ink-muted">
                 <span className="text-ok-text">●</span> 7–10 ปกติ
                 <span className="ml-2 text-warn-text">●</span> 4–6 ต้องเฝ้าระวัง
                 <span className="ml-2 text-danger-text">●</span> 0–3 วิกฤต
@@ -425,7 +378,7 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
                 { label: '10 นาที', key: 'apgar10' as const },
               ].map(({ label, key }) => (
                 <div key={key} className="flex items-center gap-3">
-                  <span className="w-16 text-caption font-semibold text-slate-600">{label}</span>
+                  <span className="w-16 text-caption font-semibold text-ink-muted">{label}</span>
                   <ChipRow
                     ariaLabel={`${key} score`}
                     options={APGAR_CHIPS}
@@ -439,20 +392,20 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
           </div>
 
           {/* BIRTH CHECKS */}
-          <div className="rounded-md border border-cyan-200 bg-white p-3">
-            <div className="mb-2 text-caption font-bold uppercase tracking-wide text-slate-500">
-              การให้ยา / วัคซีนแรกเกิด
-            </div>
+          <div className="rounded-xl bg-surface-card p-4">
+            <h3 className="mb-3 text-body-lg font-semibold text-ink">ยา วัคซีน และการให้นม</h3>
             <div className="flex flex-wrap gap-2">
               <ToggleChip
-                label="Vitamin K"
+                label="วิตามินเค"
                 checked={draft.vitk === 'Y'}
                 onToggle={() => setDraft((d) => ({ ...d, vitk: d.vitk === 'Y' ? '' : 'Y' }))}
               />
               <ToggleChip
-                label="Eye paste"
+                label="ยาป้ายตา"
                 checked={draft.eyepaste === 'Y'}
-                onToggle={() => setDraft((d) => ({ ...d, eyepaste: d.eyepaste === 'Y' ? '' : 'Y' }))}
+                onToggle={() =>
+                  setDraft((d) => ({ ...d, eyepaste: d.eyepaste === 'Y' ? '' : 'Y' }))
+                }
               />
               <ToggleChip
                 label="BCG"
@@ -460,12 +413,12 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
                 onToggle={() => setDraft((d) => ({ ...d, bcg: d.bcg === 'Y' ? '' : 'Y' }))}
               />
               <ToggleChip
-                label="Hep B"
+                label="ไวรัสตับอักเสบบี"
                 checked={draft.hepb === 'Y'}
                 onToggle={() => setDraft((d) => ({ ...d, hepb: d.hepb === 'Y' ? '' : 'Y' }))}
               />
               <ToggleChip
-                label="Feed milk"
+                label="ให้นม"
                 checked={draft.feed_milk === 'Y'}
                 onToggle={() =>
                   setDraft((d) => ({ ...d, feed_milk: d.feed_milk === 'Y' ? '' : 'Y' }))
@@ -474,30 +427,14 @@ function EditRow({ draft, setDraft, saving, onCancel, onSave }: EditRowProps) {
             </div>
           </div>
 
-          {/* Action bar */}
-          <div className="flex justify-end gap-2 border-t border-cyan-200 pt-3">
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={saving}
-              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-caption font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
-            >
-              ยกเลิก
-            </button>
-            <button
-              type="button"
-              onClick={onSave}
-              disabled={saving || (!draft.sex.trim() && !draft.birth_weight.trim())}
-              className="rounded-md border-2 border-cyan-700 bg-cyan-700 px-5 py-2 text-caption font-bold text-white transition-colors hover:bg-cyan-800 disabled:opacity-40"
-              title={
-                !draft.sex.trim() && !draft.birth_weight.trim()
-                  ? 'ระบุเพศหรือน้ำหนักก่อนบันทึก'
-                  : undefined
-              }
-            >
-              {saving ? 'กำลังบันทึก…' : 'บันทึก'}
-            </button>
-          </div>
+          <SaveActions
+            saving={saving}
+            onCancel={onCancel}
+            onSave={onSave}
+            blocked={
+              draft.sex.trim() || draft.birth_weight.trim() ? undefined : 'ระบุเพศหรือน้ำหนักก่อนบันทึก'
+            }
+          />
         </div>
       </td>
     </tr>
@@ -518,12 +455,8 @@ export function InfantTab({ an }: { an: string }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  if (!config) {
-    return <div className="p-4 text-slate-500">ไม่พร้อมใช้งาน (ไม่มี BMS session)</div>;
-  }
-  if (isLoading) return <div className="p-4 text-slate-500">กำลังโหลด…</div>;
-  if (error) {
-    return <div className="p-4 text-danger-text">โหลดไม่สำเร็จ: {(error as Error).message}</div>;
+  if (!config || isLoading || error) {
+    return <TabStatus hasSession={!!config} error={error as Error | undefined} />;
   }
 
   const hcode = userInfo?.hospcode ?? '';
@@ -617,15 +550,14 @@ export function InfantTab({ an }: { an: string }) {
           hcode,
         );
       } catch (e) {
-        setSaveError(`บันทึก ipt_newborn ไม่สำเร็จ: ${(e as Error).message}`);
+        setSaveError(hosxpWriteErrorText('บันทึกข้อมูลทารก', e));
         return;
       }
       // ipt_labour_infant.ipt_labour_id is NOT NULL. Forward it from any
       // existing infant row for this AN to avoid an extra SELECT in the
       // service; if none exist yet, the service falls back to getPatientLabour.
-      const knownLabourId = data?.find(
-        (r) => typeof r.ipt_labour_id === 'number',
-      )?.ipt_labour_id as number | undefined;
+      const knownLabourId = data?.find((r) => typeof r.ipt_labour_id === 'number')
+        ?.ipt_labour_id as number | undefined;
       try {
         await upsertLabourInfant(
           config,
@@ -639,9 +571,7 @@ export function InfantTab({ an }: { an: string }) {
           hcode,
         );
       } catch (e) {
-        setSaveError(
-          `บันทึก ipt_newborn สำเร็จ แต่ ipt_labour_infant ไม่สำเร็จ: ${(e as Error).message}`,
-        );
+        setSaveError(`ข้อมูลทารกบันทึกแล้ว แต่${hosxpWriteErrorText('บันทึกข้อมูลที่ผูกกับการคลอด', e)}`);
         return;
       }
       await mutate();
@@ -657,9 +587,12 @@ export function InfantTab({ an }: { an: string }) {
     if (row.ipt_newborn_id === undefined) return;
     if (!window.confirm('ยืนยันการลบรายการนี้หรือไม่?')) return;
     setSaving(true);
+    setSaveError(null);
     try {
       await deleteInfant(config, userInfo, row.ipt_newborn_id, row.ipt_labour_infant_id, hcode);
       await mutate();
+    } catch (e) {
+      setSaveError(hosxpWriteErrorText('ลบข้อมูลทารก', e));
     } finally {
       setSaving(false);
     }
@@ -667,120 +600,82 @@ export function InfantTab({ an }: { an: string }) {
 
   return (
     <div className="space-y-4 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-900 pb-3">
-        <div className="flex items-center gap-3">
-          <span aria-hidden className="block h-1.5 w-8 bg-cyan-600" />
-          <h2 className="text-title font-bold tracking-tight text-slate-900">ข้อมูลทารก</h2>
-          {rows.length > 0 && (
-            <span className="rounded-md bg-slate-100 px-2.5 py-1 text-caption font-semibold text-slate-700">
-              {rows.length} ราย
-            </span>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={startAdd}
-          disabled={editingKey !== null}
-          className="rounded-md border-2 border-cyan-700 bg-cyan-700 px-4 py-2 text-label font-bold text-white transition-colors hover:bg-cyan-800 disabled:opacity-40"
-        >
-          + เพิ่มทารก
-        </button>
-      </div>
+      <TabTitle title="ข้อมูลทารก" note={rows.length > 0 ? `${rows.length} ราย` : undefined}>
+        <AddButton onClick={startAdd} disabled={editingKey !== null}>
+          เพิ่มทารก
+        </AddButton>
+      </TabTitle>
 
-      {saveError && (
-        <div className="rounded-md border border-danger/40 bg-danger-tint p-3 text-caption text-danger-text">
-          {saveError}
-        </div>
-      )}
+      <FormError>{saveError}</FormError>
 
       {isEmpty ? (
-        <div className="rounded-lg border-2 border-dashed border-slate-200 bg-white p-8 text-center">
-          <div className="text-label font-medium text-slate-600">ไม่พบข้อมูล</div>
-          <div className="mt-1 text-caption text-slate-500">
-            กดปุ่ม <strong>+ เพิ่มทารก</strong> ด้านบนเพื่อบันทึกทารกใหม่
-          </div>
-        </div>
+        <NoRecords>
+          กดปุ่ม <strong>เพิ่มทารก</strong> ด้านบนเพื่อบันทึกทารกใหม่
+        </NoRecords>
       ) : (
-        <div className="overflow-hidden rounded-lg bg-white shadow-sm ring-1 ring-slate-200">
-          <table className="w-full text-label">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-left text-caption font-bold uppercase tracking-wide text-slate-600">
-                <th className="px-4 py-3">เพศ</th>
-                <th className="px-4 py-3 text-right">น้ำหนัก (ก.)</th>
-                <th className="px-4 py-3">APGAR (1′ / 5′ / 10′)</th>
-                <th className="px-4 py-3">HN ทารก</th>
-                <th className="px-4 py-3 text-right">การจัดการ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {editingKey === 'new' && (
+        <RecordTable
+          columns={[
+            { label: 'เพศ' },
+            { label: 'น้ำหนัก (ก.)', end: true },
+            { label: 'Apgar ที่ 1, 5, 10 นาที' },
+            { label: 'HN ทารก' },
+            { label: 'การจัดการ', end: true },
+          ]}
+        >
+          {editingKey === 'new' && (
+            <EditRow
+              draft={draft}
+              setDraft={setDraft}
+              saving={saving}
+              onCancel={cancel}
+              onSave={save}
+            />
+          )}
+          {rows.map((row, index) => {
+            const k = String(rowKey(row, index));
+            if (editingKey === k) {
+              return (
                 <EditRow
+                  key={`edit-${k}`}
                   draft={draft}
                   setDraft={setDraft}
                   saving={saving}
                   onCancel={cancel}
                   onSave={save}
                 />
-              )}
-              {rows.map((row, index) => {
-                const k = String(rowKey(row, index));
-                if (editingKey === k) {
-                  return (
-                    <EditRow
-                      key={`edit-${k}`}
-                      draft={draft}
-                      setDraft={setDraft}
-                      saving={saving}
-                      onCancel={cancel}
-                      onSave={save}
-                    />
-                  );
-                }
-                const r = row as Record<string, unknown>;
-                const apg = (k2: string) => {
-                  const v = r[k2];
-                  return v === null || v === undefined || v === '' ? '—' : String(v);
-                };
-                return (
-                  <tr key={k} className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50/50">
-                    <td className="px-4 py-3 font-semibold text-slate-900">{row.sex ?? '—'}</td>
-                    <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900">
-                      {row.birth_weight ?? '—'}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-caption tabular-nums text-slate-700">
-                      {apg('apgar_score_min1')} / {apg('apgar_score_min5')} / {apg('apgar_score_min10')}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-caption text-slate-700">
-                      {(row.infant_hn as string | undefined) ?? '—'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => startEdit(row, index)}
-                          disabled={editingKey !== null}
-                          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-caption font-semibold text-slate-700 transition-colors hover:border-cyan-400 hover:text-cyan-700 disabled:opacity-40"
-                        >
-                          แก้ไข
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => remove(row)}
-                          disabled={
-                            editingKey !== null || saving || row.ipt_newborn_id === undefined
-                          }
-                          className="rounded-md border border-danger/40 bg-white px-3 py-1.5 text-caption font-semibold text-danger-text transition-colors hover:bg-danger-tint disabled:opacity-40"
-                        >
-                          ลบ
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+              );
+            }
+            const r = row as Record<string, unknown>;
+            const apg = (k2: string) => {
+              const v = r[k2];
+              return v === null || v === undefined || v === '' ? '—' : String(v);
+            };
+            return (
+              <tr key={k}>
+                <td className="font-semibold text-ink">{row.sex ?? '—'}</td>
+                <td className="text-right font-semibold tabular-nums text-ink">
+                  {row.birth_weight ?? '—'}
+                </td>
+                <td className="text-caption tabular-nums text-ink">
+                  {apg('apgar_score_min1')} / {apg('apgar_score_min5')} / {apg('apgar_score_min10')}
+                </td>
+                <td className="tabular-nums text-caption text-ink">
+                  {(row.infant_hn as string | undefined) ?? '—'}
+                </td>
+                <td>
+                  <RowActions
+                    onEdit={() => startEdit(row, index)}
+                    onDelete={() => remove(row)}
+                    editDisabled={editingKey !== null}
+                    deleteDisabled={
+                      editingKey !== null || saving || row.ipt_newborn_id === undefined
+                    }
+                  />
+                </td>
+              </tr>
+            );
+          })}
+        </RecordTable>
       )}
     </div>
   );

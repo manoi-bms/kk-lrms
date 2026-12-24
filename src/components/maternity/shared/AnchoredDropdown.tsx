@@ -96,8 +96,7 @@ export function AnchoredDropdown({
         zIndex: 50,
       }}
       className={
-        className ??
-        'max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg'
+        className ?? 'max-h-72 overflow-y-auto rounded-lg border border-border bg-white shadow-lg'
       }
     >
       {children}

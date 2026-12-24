@@ -43,6 +43,22 @@ beforeEach(() => {
   mockUpPreg.mockReset();
 });
 
+describe('PreLabourTab wording', () => {
+  it('names every field in words a nurse uses, never by its database name', async () => {
+    mockBmsSession.mockReturnValue({ config: cfg, userInfo });
+    mockGetLabour.mockResolvedValue({ ipt_labour_id: 99, an: 'AN1', g: 3, ga: 39, anc_count: 8 });
+    mockGetPreg.mockResolvedValue({ an: 'AN1', preg_number: 3 });
+    const { container } = render(<PreLabourTab an="AN1" />, { wrapper });
+    await waitFor(() => expect(screen.getByText('39')).toBeInTheDocument());
+    expect(container.textContent).not.toMatch(
+      /ipt_|preg_no|legacy|Labour ID|Pregnancy|visits|weeks/,
+    );
+    expect(screen.getByRole('heading', { name: 'ประวัติการตั้งครรภ์และการคลอด' })).toBeInTheDocument();
+    // HOSxP sets lmp_from_us when the LMP was worked out from a scan; it says nothing of the EDC.
+    expect(screen.getByText('LMP ได้จากอัลตราซาวด์')).toBeInTheDocument();
+  });
+});
+
 describe('PreLabourTab', () => {
   it('shows no-config message when BMS session absent', () => {
     mockBmsSession.mockReturnValue({ config: null });
@@ -75,8 +91,8 @@ describe('PreLabourTab', () => {
       labor_date: '2026-04-19',
     });
     render(<PreLabourTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText('99')).toBeInTheDocument(), { timeout: 2000 });
-    expect(screen.getByText('Y')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('39')).toBeInTheDocument(), { timeout: 2000 });
+    expect(screen.getByText('ครบ')).toBeInTheDocument();
     // labor_date is rendered in Buddhist-Era display format in the read-only
     // view (2026-04-19 → 19/4/2569), matching the HOSxP paper chart. Assert
     // the BE display the component actually shows.
@@ -119,7 +135,7 @@ describe('PreLabourTab CRUD', () => {
     mockGetLabour.mockResolvedValue(labourRow);
     mockGetPreg.mockResolvedValue(pregRow);
     render(<PreLabourTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText('99')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('39')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /แก้ไข/ }));
     expect(screen.getByLabelText('preg_number')).toBeInTheDocument();
     expect(screen.getByLabelText('labour_g')).toBeInTheDocument();
@@ -132,7 +148,7 @@ describe('PreLabourTab CRUD', () => {
     mockUpPreg.mockResolvedValue(undefined);
     mockUpLabour.mockResolvedValue(undefined);
     render(<PreLabourTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText('99')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('39')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /แก้ไข/ }));
     fireEvent.change(screen.getByLabelText('preg_number'), { target: { value: '4' } });
     fireEvent.change(screen.getByLabelText('labour_g'), { target: { value: '4' } });
@@ -150,11 +166,13 @@ describe('PreLabourTab CRUD', () => {
     mockUpPreg.mockResolvedValue(undefined);
     mockUpLabour.mockRejectedValue(new Error('rest failed'));
     render(<PreLabourTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText('99')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('39')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /แก้ไข/ }));
     fireEvent.click(screen.getByRole('button', { name: /บันทึก/ }));
     await waitFor(() =>
-      expect(screen.getByText(/ipt_pregnancy สำเร็จ แต่ ipt_labour ไม่สำเร็จ/)).toBeInTheDocument(),
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /ข้อมูลการตั้งครรภ์บันทึกแล้ว แต่บันทึกข้อมูลการคลอดไม่สำเร็จ.*rest failed/,
+      ),
     );
   });
 
@@ -163,7 +181,7 @@ describe('PreLabourTab CRUD', () => {
     mockGetLabour.mockResolvedValue(labourRow);
     mockGetPreg.mockResolvedValue(pregRow);
     render(<PreLabourTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText('99')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('39')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /แก้ไข/ }));
     expect(screen.getByLabelText('preg_number')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /ยกเลิก/ }));

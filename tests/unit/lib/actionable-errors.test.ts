@@ -6,6 +6,7 @@ import {
   describePatientLoadError,
   describeWardFeedError,
   describeWardFeedStale,
+  hosxpWriteErrorText,
 } from '@/lib/actionable-errors';
 
 describe('describeBmsSessionError — every message bms-browser-client can throw', () => {
@@ -124,5 +125,13 @@ describe('describeJourneyLoadError', () => {
       message: 'โหลดข้อมูลการตั้งครรภ์ไม่สำเร็จ',
       detail: 'x',
     });
+  });
+});
+
+describe('hosxpWriteErrorText', () => {
+  it('names the action, says to check the list first, and keeps the detail', () => {
+    expect(hosxpWriteErrorText('บันทึกสัญญาณชีพ', new Error('rest 500'))).toMatch(
+      /^บันทึกสัญญาณชีพไม่สำเร็จ ดูในรายการก่อน.*ลองอีกครั้ง.*แจ้งผู้ดูแลระบบ \(รายละเอียด: rest 500\)$/,
+    );
   });
 });

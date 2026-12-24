@@ -17,14 +17,8 @@
 // hospcode + refer_hospcode are kept aligned in the service layer.
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import useSWR from 'swr';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import {
   getPatientReferOut,
   listReferCauses,
@@ -39,28 +33,28 @@ import {
 import type { ConnectionConfig, UserInfo } from '@/types/bms-browser';
 import type { ReferOutRow } from '@/types/maternity-ward';
 import { cn } from '@/lib/utils';
-import {
-  BeDateInput,
-  BeTimeInput,
-} from '@/components/maternity/shared/BeDateTimeInputs';
+import { hosxpWriteErrorText } from '@/lib/actionable-errors';
+import { SimpleChipRow } from './shared/DraggableChips';
+import { FORM_INPUT, FieldLabel, FormButton, FormInput, FormSection } from './shared/DrawerForm';
+import { EntryDialog } from './shared/EntryDialog';
 import { LookupAutocomplete, type LookupItem } from './shared/LookupAutocomplete';
 
 interface DraftState {
   referout_id?: number;
   refer_hospcode: string;
-  refer_hospcode_name: string;     // display label paired with refer_hospcode
+  refer_hospcode_name: string; // display label paired with refer_hospcode
   refer_date: string;
   refer_time: string;
-  doctor: string;                  // doctor.code committed to DB
-  doctor_name: string;             // display label paired with doctor
+  doctor: string; // doctor.code committed to DB
+  doctor_name: string; // display label paired with doctor
   spclty: string;
-  spclty_name: string;             // display label paired with spclty
-  refer_cause: string;             // numeric string (master id) or '' for unset
+  spclty_name: string; // display label paired with spclty
+  refer_cause: string; // numeric string (master id) or '' for unset
   refer_type: string;
   referout_emergency_type_id: string;
   pre_diagnosis: string;
-  pdx: string;                     // ICD10 code committed to DB
-  pdx_name: string;                // display label (Thai or English) paired with pdx
+  pdx: string; // ICD10 code committed to DB
+  pdx_name: string; // display label (Thai or English) paired with pdx
   pmh: string;
   hpi: string;
   lab_text: string;
@@ -117,77 +111,92 @@ export interface ReferOutDialogProps {
   onSaved?: (row: ReferOutRow) => void;
 }
 
-const inputCls =
-  'h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-label text-slate-900 shadow-sm transition-colors hover:border-slate-300 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20';
-const textareaCls =
-  'min-h-[80px] w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-label text-slate-900 shadow-sm transition-colors hover:border-slate-300 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20';
-
-function FormLabel({ children, required }: { children: React.ReactNode; required?: boolean }) {
+/** A long clinical note: what was found, given or asked for. */
+function NoteField({
+  name,
+  label,
+  placeholder,
+  value,
+  onChange,
+}: {
+  name: string;
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
   return (
-    <label className="text-caption font-semibold text-slate-700">
-      {children}
-      {required && <span className="ml-0.5 text-danger-text">*</span>}
-    </label>
+    <div className="flex flex-col gap-1">
+      <FieldLabel htmlFor={`refer-${name}`}>{label}</FieldLabel>
+      <textarea
+        id={`refer-${name}`}
+        aria-label={name}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        rows={3}
+        className={cn(FORM_INPUT, 'h-auto min-h-24 py-2 leading-relaxed')}
+      />
+    </div>
   );
 }
 
-// Tone chip for category pickers (refer_cause / refer_type / emergency).
-function ToneChip({
+function ChoiceField({
   label,
+  required,
+  options,
   selected,
-  tone,
-  onClick,
+  onPick,
+  list,
 }: {
   label: string;
-  selected: boolean;
-  tone: 'cyan' | 'emerald' | 'lime' | 'amber' | 'rose';
-  onClick: () => void;
+  required?: boolean;
+  options: ReadonlyArray<{ value: string; label: string }>;
+  selected: string;
+  onPick: (v: string) => void;
+  /** The HOSxP list the options come from. */
+  list?: { data?: unknown; error?: unknown; mutate: () => Promise<unknown> };
 }) {
-  const tones: Record<typeof tone, { selected: string; unselected: string }> = {
-    cyan: {
-      selected: 'border-cyan-600 bg-cyan-600 text-white shadow-sm ring-2 ring-cyan-600/20',
-      unselected: 'border-slate-200 bg-white text-slate-700 hover:border-cyan-400 hover:bg-cyan-50/60 hover:text-cyan-700',
-    },
-    emerald: {
-      selected: 'border-ok bg-ok-text text-white shadow-sm ring-2 ring-ok/20',
-      unselected: 'border-ok/40 bg-ok-tint/40 text-ok-text hover:border-ok hover:bg-ok-tint',
-    },
-    lime: {
-      selected: 'border-lime-600 bg-lime-600 text-white shadow-sm ring-2 ring-lime-600/20',
-      unselected: 'border-lime-300 bg-lime-50/40 text-lime-700 hover:border-lime-500 hover:bg-lime-50',
-    },
-    amber: {
-      selected: 'border-warn bg-warn-text text-white shadow-sm ring-2 ring-warn/20',
-      unselected: 'border-warn/40 bg-warn-tint/40 text-warn-text hover:border-warn hover:bg-warn-tint',
-    },
-    rose: {
-      selected: 'border-danger bg-danger text-white shadow-sm ring-2 ring-danger/20',
-      unselected: 'border-danger/40 bg-danger-tint/40 text-danger-text hover:border-danger hover:bg-danger-tint',
-    },
-  };
-  const t = tones[tone];
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'rounded-md border px-3 py-1.5 text-caption font-semibold transition-all',
-        selected ? t.selected : t.unselected,
+    <div className="flex flex-col gap-1.5">
+      <FieldLabel required={required}>{label}</FieldLabel>
+      {list && list.data === undefined ? (
+        <div className="flex flex-wrap items-center gap-3 text-label text-ink-muted">
+          <span>{list.error ? 'โหลดตัวเลือกไม่ได้' : 'กำลังโหลดตัวเลือก…'}</span>
+          {!!list.error && (
+            <FormButton small onClick={() => void list.mutate()}>
+              ลองใหม่
+            </FormButton>
+          )}
+        </div>
+      ) : (
+        <SimpleChipRow ariaLabel={label} options={options} selected={selected} onPick={onPick} />
       )}
-    >
-      {label}
-    </button>
+    </div>
   );
 }
 
-// Severity tone for emergency type — 1 Life threatening = rose, 5 Non acute = emerald.
-function emergencyTone(id: number): 'emerald' | 'lime' | 'amber' | 'rose' {
-  if (id === 1) return 'rose';
-  if (id === 2) return 'rose';
-  if (id === 3) return 'amber';
-  if (id === 4) return 'lime';
-  return 'emerald';
-}
+const NOTES = [
+  { name: 'pmh', label: 'ประวัติเดิม', placeholder: 'โรคประจำตัว การคลอดครั้งก่อน การผ่าตัด' },
+  { name: 'hpi', label: 'ประวัติครั้งนี้', placeholder: 'อาการนำ ระยะเวลา การดำเนินโรค' },
+  { name: 'lab_text', label: 'ผลตรวจทางห้องปฏิบัติการ', placeholder: 'Hb, Hct, หมู่เลือด ผลจองเลือด' },
+  { name: 'treatment_text', label: 'การรักษาที่ให้ก่อนส่ง', placeholder: 'สารน้ำ ยา เลือดที่ให้แล้ว' },
+  {
+    name: 'request_text',
+    label: 'สิ่งที่ขอให้ปลายทางทำ',
+    placeholder: 'การตรวจ การรักษา หรือการผ่าตัดที่ต้องการ',
+  },
+  {
+    name: 'ptstatus_text',
+    label: 'อาการขณะส่ง',
+    placeholder: 'สัญญาณชีพ ระดับความรู้สึกตัว สายน้ำเกลือที่ให้อยู่',
+  },
+] as const;
+
+const yesNo = (yes: string, no: string) => [
+  { value: 'N', label: no },
+  { value: 'Y', label: yes },
+];
 
 export function ReferOutDialog({
   open,
@@ -277,10 +286,6 @@ export function ReferOutDialog({
     }
   }, [open, existing.data, existing.isLoading, defaultDate, defaultTime]);
 
-  const causeChips = useMemo(() => causes.data ?? [], [causes.data]);
-  const typeChips = useMemo(() => types.data ?? [], [types.data]);
-  const emergencyChips = useMemo(() => emergencies.data ?? [], [emergencies.data]);
-
   async function save() {
     if (!config || !userInfo) return;
     if (!draft.refer_hospcode.trim()) {
@@ -330,7 +335,7 @@ export function ReferOutDialog({
       if (onSaved) onSaved(result);
       onClose();
     } catch (e) {
-      setSaveError(`บันทึกไม่สำเร็จ: ${(e as Error).message}`);
+      setSaveError(hosxpWriteErrorText('บันทึกข้อมูลส่งต่อ', e));
     } finally {
       setSaving(false);
     }
@@ -339,434 +344,227 @@ export function ReferOutDialog({
   const setF = <K extends keyof DraftState>(k: K, v: DraftState[K]) =>
     setDraft((d) => ({ ...d, [k]: v }));
 
+  // The record is written whole, one per admission: without the earlier one a
+  // save would add a second.
+  const unread = existing.data === undefined;
+
   return (
-    <Dialog
+    <EntryDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
+      title="ส่งต่อโรงพยาบาล"
+      status={
+        <p className="text-label text-ink-muted">
+          {unread
+            ? !existing.error && 'กำลังโหลดข้อมูลเดิม…'
+            : draft.referout_id !== undefined
+              ? 'แก้ไขข้อมูลที่บันทึกไว้'
+              : 'ยังไม่มีข้อมูลเดิม'}
+        </p>
+      }
+      saving={saving}
+      error={
+        existing.error ? (
+          <span className="flex flex-wrap items-center justify-between gap-3">
+            อ่านข้อมูลส่งต่อเดิมไม่ได้ จึงยังบันทึกไม่ได้ (รายละเอียด: {(existing.error as Error).message})
+            <FormButton small onClick={() => void existing.mutate()}>
+              ลองใหม่
+            </FormButton>
+          </span>
+        ) : (
+          saveError
+        )
+      }
+      blocked={unread || !config || !userInfo ? 'รอข้อมูลเดิมจาก HOSxP' : undefined}
+      onSubmit={() => void save()}
+      onCancel={onClose}
     >
-      <DialogContent
-        className="sm:max-w-5xl max-h-[92vh] overflow-y-auto gap-3 bg-slate-50 p-4"
-        showCloseButton={false}
-      >
-        <DialogHeader className="flex-row items-center justify-between gap-3 border-b-2 border-slate-900 pb-4">
-          <div className="flex items-center gap-3">
-            <span aria-hidden className="block h-1.5 w-8 bg-warn" />
-            <DialogTitle className="text-title font-bold tracking-tight text-slate-900">
-              ส่งต่อโรงพยาบาล (Refer Out)
-            </DialogTitle>
-            {draft.referout_id !== undefined && (
-              <span className="rounded-md bg-slate-100 px-2.5 py-1 font-mono text-caption font-semibold text-slate-700">
-                referout_id {draft.referout_id}
-              </span>
-            )}
-          </div>
-        </DialogHeader>
-
-        {existing.isLoading && (
-          <div className="rounded-md border border-slate-200 bg-white px-3 py-2 text-caption text-slate-500">
-            กำลังโหลดข้อมูลเดิม…
-          </div>
-        )}
-
-        {saveError && (
-          <div role="alert" className="rounded-md border border-danger/40 bg-danger-tint px-3 py-2 text-caption font-semibold text-danger-text">
-            {saveError}
-          </div>
-        )}
-
-        {/* Section 1 · ปลายทาง */}
-        <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="mb-3 flex items-center gap-2 text-caption font-bold uppercase tracking-wide text-slate-500">
-            <span className="block h-2 w-2 rounded-full bg-cyan-500" aria-hidden />
-            ปลายทาง · Destination
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="flex flex-col gap-1 sm:col-span-2 lg:col-span-2">
-              <FormLabel required>โรงพยาบาลปลายทาง</FormLabel>
-              {config ? (
-                <LookupAutocomplete
-                  ariaLabel="refer_hospcode_search"
-                  placeholder="พิมพ์ชื่อโรงพยาบาลหรือรหัส 5/9 หลัก…"
-                  value={draft.refer_hospcode}
-                  valueLabel={draft.refer_hospcode_name}
-                  fetch={async (q) => {
-                    const rows = await searchHospcodes(config, q);
-                    return rows.map<LookupItem>((r) => ({
-                      value: r.hospcode,
-                      primary: r.name,
-                      secondary: r.hospcode,
-                    }));
-                  }}
-                  onPick={(it) =>
-                    setDraft((d) => ({
-                      ...d,
-                      refer_hospcode: it.value,
-                      refer_hospcode_name: it.primary,
-                    }))
-                  }
-                />
-              ) : (
-                <input className={inputCls} disabled />
-              )}
-              {draft.refer_hospcode && (
-                <div className="font-mono text-caption text-slate-500">
-                  รหัส: {draft.refer_hospcode}
-                </div>
-              )}
-            </div>
-            <div className="flex flex-col gap-1">
-              <FormLabel required>วันที่ส่งต่อ</FormLabel>
-              <BeDateInput
-                aria-label="refer_date"
-                value={draft.refer_date}
-                onChange={(v) => setF('refer_date', v)}
-                className={cn(inputCls, 'tabular-nums')}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <FormLabel required>เวลาส่งต่อ</FormLabel>
-              <BeTimeInput
-                aria-label="refer_time"
-                value={draft.refer_time.slice(0, 5)}
-                onChange={(v) => setF('refer_time', v)}
-                className={cn(inputCls, 'tabular-nums font-semibold')}
-              />
-            </div>
-            <div className="flex flex-col gap-1 sm:col-span-2">
-              <FormLabel>แพทย์ผู้ส่งต่อ</FormLabel>
-              {config ? (
-                <LookupAutocomplete
-                  ariaLabel="refer_doctor"
-                  placeholder="พิมพ์ชื่อแพทย์ หรือรหัส…"
-                  value={draft.doctor}
-                  valueLabel={draft.doctor_name}
-                  fetch={async (q) => {
-                    const rows = await searchDoctors(config, q);
-                    return rows.map<LookupItem>((r) => ({
-                      value: r.code,
-                      primary: r.name,
-                      secondary: r.code,
-                    }));
-                  }}
-                  onPick={(it) =>
-                    setDraft((d) => ({ ...d, doctor: it.value, doctor_name: it.primary }))
-                  }
-                />
-              ) : (
-                <input className={inputCls} disabled />
-              )}
-              {draft.doctor && (
-                <div className="font-mono text-caption text-slate-500">รหัส: {draft.doctor}</div>
-              )}
-            </div>
-            <div className="flex flex-col gap-1 sm:col-span-2">
-              <FormLabel>แผนกที่ส่งต่อ (spclty)</FormLabel>
-              {config ? (
-                <LookupAutocomplete
-                  ariaLabel="refer_spclty"
-                  placeholder="พิมพ์ชื่อแผนก เช่น สูติกรรม…"
-                  value={draft.spclty}
-                  valueLabel={draft.spclty_name}
-                  fetch={async (q) => {
-                    const rows = await searchSpecialties(config, q);
-                    return rows.map<LookupItem>((r) => ({
-                      value: r.spclty,
-                      primary: r.name,
-                      secondary: r.spclty,
-                    }));
-                  }}
-                  onPick={(it) =>
-                    setDraft((d) => ({ ...d, spclty: it.value, spclty_name: it.primary }))
-                  }
-                />
-              ) : (
-                <input className={inputCls} disabled />
-              )}
-              <div className="text-caption text-slate-500">
-                ค่า default 03 = สูติกรรม · รหัสปัจจุบัน:{' '}
-                <span className="font-mono font-semibold">{draft.spclty || '—'}</span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Section 2 · เหตุผลและประเภท */}
-        <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="mb-3 flex items-center gap-2 text-caption font-bold uppercase tracking-wide text-slate-500">
-            <span className="block h-2 w-2 rounded-full bg-violet-500" aria-hidden />
-            เหตุผล + ประเภท + ความเร่งด่วน
-          </div>
-          <div className="space-y-4">
-            <div className="flex flex-col gap-1.5">
-              <FormLabel required>เหตุผลการส่งต่อ (refer_cause)</FormLabel>
-              <div className="flex flex-wrap gap-2">
-                {causeChips.map((c) => (
-                  <ToneChip
-                    key={c.id}
-                    label={`${c.id} · ${c.name}`}
-                    selected={draft.refer_cause === String(c.id)}
-                    tone="cyan"
-                    onClick={() => setF('refer_cause', String(c.id))}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <FormLabel required>ประเภทการส่งต่อ (refer_type)</FormLabel>
-              <div className="flex flex-wrap gap-2">
-                {typeChips.map((t) => (
-                  <ToneChip
-                    key={t.refer_type}
-                    label={`${t.refer_type} · ${t.refer_type_name}`}
-                    selected={draft.refer_type === String(t.refer_type)}
-                    tone="cyan"
-                    onClick={() => setF('refer_type', String(t.refer_type))}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <FormLabel>ระดับความเร่งด่วน (emergency type)</FormLabel>
-              <div className="flex flex-wrap gap-2">
-                <ToneChip
-                  label="ไม่ระบุ"
-                  selected={draft.referout_emergency_type_id === ''}
-                  tone="cyan"
-                  onClick={() => setF('referout_emergency_type_id', '')}
-                />
-                {emergencyChips.map((e) => (
-                  <ToneChip
-                    key={e.referout_emergency_type_id}
-                    label={`${e.referout_emergency_type_id} · ${e.referout_emergency_type_name}`}
-                    selected={
-                      draft.referout_emergency_type_id === String(e.referout_emergency_type_id)
-                    }
-                    tone={emergencyTone(e.referout_emergency_type_id)}
-                    onClick={() =>
-                      setF('referout_emergency_type_id', String(e.referout_emergency_type_id))
-                    }
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Section 3 · ข้อมูลคลินิก */}
-        <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="mb-3 flex items-center gap-2 text-caption font-bold uppercase tracking-wide text-slate-500">
-            <span className="block h-2 w-2 rounded-full bg-ok" aria-hidden />
-            ข้อมูลคลินิก · Clinical brief
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1 sm:col-span-2">
-              <FormLabel>วินิจฉัยเบื้องต้น (pre_diagnosis)</FormLabel>
-              <input
-                type="text"
-                value={draft.pre_diagnosis}
-                onChange={(e) => setF('pre_diagnosis', e.target.value)}
-                aria-label="pre_diagnosis"
-                placeholder="คำวินิจฉัยสั้น เช่น Postpartum hemorrhage"
-                className={inputCls}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <FormLabel>ICD10 หลัก (pdx)</FormLabel>
-              {config ? (
-                <LookupAutocomplete
-                  ariaLabel="pdx"
-                  placeholder="พิมพ์รหัสหรือชื่อโรค (TH/EN)…"
-                  value={draft.pdx}
-                  valueLabel={draft.pdx_name}
-                  fetch={async (q) => {
-                    const rows = await searchIcd10(config, q);
-                    return rows.map<LookupItem>((r) => ({
-                      value: r.code,
-                      primary: r.tname || r.name,
-                      secondary: r.code,
-                    }));
-                  }}
-                  onPick={(it) =>
-                    setDraft((d) => ({ ...d, pdx: it.value, pdx_name: it.primary }))
-                  }
-                />
-              ) : (
-                <input className={inputCls} disabled />
-              )}
-              {draft.pdx && (
-                <div className="font-mono text-caption text-slate-500">รหัส: {draft.pdx}</div>
-              )}
-            </div>
-            <div /> {/* layout filler */}
-            <div className="flex flex-col gap-1">
-              <FormLabel>PMH (อดีตประวัติ)</FormLabel>
-              <textarea
-                value={draft.pmh}
-                onChange={(e) => setF('pmh', e.target.value)}
-                aria-label="pmh"
-                placeholder="โรคประจำตัว ประวัติคลอดก่อน ผ่าตัด ฯลฯ"
-                className={textareaCls}
-                rows={3}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <FormLabel>HPI (ประวัติการป่วยปัจจุบัน)</FormLabel>
-              <textarea
-                value={draft.hpi}
-                onChange={(e) => setF('hpi', e.target.value)}
-                aria-label="hpi"
-                placeholder="อาการนำ ระยะเวลา การดำเนินโรค"
-                className={textareaCls}
-                rows={3}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <FormLabel>ผลตรวจห้องแล็บ (lab_text)</FormLabel>
-              <textarea
-                value={draft.lab_text}
-                onChange={(e) => setF('lab_text', e.target.value)}
-                aria-label="lab_text"
-                placeholder="Hb, Hct, electrolytes, blood-bank crossmatch ฯลฯ"
-                className={textareaCls}
-                rows={3}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <FormLabel>การรักษาที่ให้ก่อนส่ง (treatment_text)</FormLabel>
-              <textarea
-                value={draft.treatment_text}
-                onChange={(e) => setF('treatment_text', e.target.value)}
-                aria-label="treatment_text"
-                placeholder="IV fluid, oxytocin, blood transfusion ฯลฯ"
-                className={textareaCls}
-                rows={3}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <FormLabel>คำขอจากโรงพยาบาลปลายทาง (request_text)</FormLabel>
-              <textarea
-                value={draft.request_text}
-                onChange={(e) => setF('request_text', e.target.value)}
-                aria-label="request_text"
-                placeholder="ขอรับการตรวจ/รักษา/ผ่าตัด อะไรเป็นพิเศษ"
-                className={textareaCls}
-                rows={3}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <FormLabel>สถานะผู้ป่วยขณะส่ง (ptstatus_text)</FormLabel>
-              <textarea
-                value={draft.ptstatus_text}
-                onChange={(e) => setF('ptstatus_text', e.target.value)}
-                aria-label="ptstatus_text"
-                placeholder="Vital signs, conscious level, IV ที่กำลังให้ ฯลฯ"
-                className={textareaCls}
-                rows={3}
-              />
-            </div>
-          </div>
-        </section>
-
-        {/* Section 4 · ทีมส่งต่อ */}
-        <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="mb-3 flex items-center gap-2 text-caption font-bold uppercase tracking-wide text-slate-500">
-            <span className="block h-2 w-2 rounded-full bg-warn" aria-hidden />
-            ทีมส่งต่อและพาหนะ
-          </div>
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="flex flex-col gap-1.5">
-                <FormLabel>แพทย์ร่วมไป</FormLabel>
-                <div className="flex gap-2">
-                  <ToneChip
-                    label="ไม่ไป"
-                    selected={draft.with_doctor === 'N'}
-                    tone="cyan"
-                    onClick={() => setF('with_doctor', 'N')}
-                  />
-                  <ToneChip
-                    label="ไปด้วย"
-                    selected={draft.with_doctor === 'Y'}
-                    tone="emerald"
-                    onClick={() => setF('with_doctor', 'Y')}
-                  />
-                </div>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <FormLabel>พยาบาลร่วมไป</FormLabel>
-                <div className="flex gap-2">
-                  <ToneChip
-                    label="ไม่ไป"
-                    selected={draft.with_nurse === 'N'}
-                    tone="cyan"
-                    onClick={() => setF('with_nurse', 'N')}
-                  />
-                  <ToneChip
-                    label="ไปด้วย"
-                    selected={draft.with_nurse === 'Y'}
-                    tone="emerald"
-                    onClick={() => setF('with_nurse', 'Y')}
-                  />
-                </div>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <FormLabel>รถพยาบาล</FormLabel>
-                <div className="flex gap-2">
-                  <ToneChip
-                    label="ไม่มี"
-                    selected={draft.with_ambulance === 'N'}
-                    tone="cyan"
-                    onClick={() => setF('with_ambulance', 'N')}
-                  />
-                  <ToneChip
-                    label="มี"
-                    selected={draft.with_ambulance === 'Y'}
-                    tone="emerald"
-                    onClick={() => setF('with_ambulance', 'Y')}
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="flex flex-col gap-1 sm:max-w-md">
-              <FormLabel>ทะเบียนรถ (car_registration_no)</FormLabel>
-              <input
-                type="text"
-                value={draft.car_registration_no}
-                onChange={(e) => setF('car_registration_no', e.target.value)}
-                aria-label="car_registration_no"
-                placeholder="กข 1234 ขอนแก่น"
-                className={inputCls}
-              />
-            </div>
-          </div>
-        </section>
-
-        {/* Action bar */}
-        <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-3">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-caption font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
-          >
-            ยกเลิก
-          </button>
-          <button
-            type="button"
-            onClick={save}
-            disabled={saving || !config || !userInfo}
-            className="rounded-md border-2 border-warn bg-warn-text px-5 py-2 text-label font-bold text-white transition-colors hover:bg-warn-text/90 disabled:opacity-40"
-          >
-            {saving
-              ? 'กำลังบันทึก…'
-              : draft.referout_id !== undefined
-                ? 'บันทึกการแก้ไข'
-                : 'บันทึกข้อมูลส่งต่อ'}
-          </button>
+      <FormSection title="ปลายทาง" cols="grid-cols-2 lg:grid-cols-4">
+        <div className="flex flex-col gap-1 col-span-2">
+          <FieldLabel required hint={draft.refer_hospcode && `รหัส ${draft.refer_hospcode}`}>
+            โรงพยาบาลปลายทาง
+          </FieldLabel>
+          <LookupAutocomplete
+            ariaLabel="refer_hospcode_search"
+            placeholder="พิมพ์ชื่อหรือรหัสโรงพยาบาล"
+            value={draft.refer_hospcode}
+            valueLabel={draft.refer_hospcode_name}
+            fetch={async (q) =>
+              config
+                ? (await searchHospcodes(config, q)).map<LookupItem>((r) => ({
+                    value: r.hospcode,
+                    primary: r.name,
+                    secondary: r.hospcode,
+                  }))
+                : []
+            }
+            onPick={(it) =>
+              setDraft((d) => ({ ...d, refer_hospcode: it.value, refer_hospcode_name: it.primary }))
+            }
+          />
         </div>
-      </DialogContent>
-    </Dialog>
+        <div className="flex flex-col gap-1">
+          <FieldLabel>วันที่ส่งต่อ</FieldLabel>
+          <FormInput
+            ariaLabel="refer_date"
+            type="date"
+            value={draft.refer_date}
+            onChange={(v) => setF('refer_date', v)}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <FieldLabel>เวลาส่งต่อ</FieldLabel>
+          <FormInput
+            ariaLabel="refer_time"
+            type="time"
+            value={draft.refer_time.slice(0, 5)}
+            onChange={(v) => setF('refer_time', v)}
+          />
+        </div>
+        <div className="flex flex-col gap-1 col-span-2">
+          <FieldLabel hint={draft.doctor && `รหัส ${draft.doctor}`}>แพทย์ผู้ส่งต่อ</FieldLabel>
+          <LookupAutocomplete
+            ariaLabel="refer_doctor"
+            placeholder="พิมพ์ชื่อหรือรหัสแพทย์"
+            value={draft.doctor}
+            valueLabel={draft.doctor_name}
+            fetch={async (q) =>
+              config
+                ? (await searchDoctors(config, q)).map<LookupItem>((r) => ({
+                    value: r.code,
+                    primary: r.name,
+                    secondary: r.code,
+                  }))
+                : []
+            }
+            onPick={(it) => setDraft((d) => ({ ...d, doctor: it.value, doctor_name: it.primary }))}
+          />
+        </div>
+        <div className="flex flex-col gap-1 col-span-2">
+          <FieldLabel hint={draft.spclty && `รหัส ${draft.spclty}`}>แผนกที่ส่งต่อ</FieldLabel>
+          <LookupAutocomplete
+            ariaLabel="refer_spclty"
+            placeholder="พิมพ์ชื่อแผนก เช่น สูติกรรม"
+            value={draft.spclty}
+            valueLabel={draft.spclty_name}
+            fetch={async (q) =>
+              config
+                ? (await searchSpecialties(config, q)).map<LookupItem>((r) => ({
+                    value: r.spclty,
+                    primary: r.name,
+                    secondary: r.spclty,
+                  }))
+                : []
+            }
+            onPick={(it) => setDraft((d) => ({ ...d, spclty: it.value, spclty_name: it.primary }))}
+          />
+        </div>
+      </FormSection>
+
+      <FormSection title="เหตุผลและความเร่งด่วน" cols="grid-cols-1">
+        <ChoiceField
+          label="เหตุผลการส่งต่อ"
+          list={causes}
+          required
+          options={(causes.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
+          selected={draft.refer_cause}
+          onPick={(v) => setF('refer_cause', v)}
+        />
+        <ChoiceField
+          label="ประเภทการส่งต่อ"
+          list={types}
+          required
+          options={(types.data ?? []).map((t) => ({
+            value: String(t.refer_type),
+            label: t.refer_type_name,
+          }))}
+          selected={draft.refer_type}
+          onPick={(v) => setF('refer_type', v)}
+        />
+        <ChoiceField
+          label="ระดับความเร่งด่วน"
+          list={emergencies}
+          options={[
+            { value: '', label: 'ไม่ระบุ' },
+            ...(emergencies.data ?? []).map((e) => ({
+              value: String(e.referout_emergency_type_id),
+              label: e.referout_emergency_type_name,
+            })),
+          ]}
+          selected={draft.referout_emergency_type_id}
+          onPick={(v) => setF('referout_emergency_type_id', v)}
+        />
+      </FormSection>
+
+      <FormSection title="ข้อมูลที่ปลายทางต้องรู้" cols="grid-cols-1 sm:grid-cols-2">
+        <div className="flex flex-col gap-1">
+          <FieldLabel>วินิจฉัยเบื้องต้น</FieldLabel>
+          <FormInput
+            ariaLabel="pre_diagnosis"
+            value={draft.pre_diagnosis}
+            onChange={(v) => setF('pre_diagnosis', v)}
+            placeholder="เช่น ตกเลือดหลังคลอด"
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <FieldLabel hint={draft.pdx && `รหัส ${draft.pdx}`}>โรคหลักตาม ICD-10</FieldLabel>
+          <LookupAutocomplete
+            ariaLabel="pdx"
+            placeholder="พิมพ์รหัสหรือชื่อโรค"
+            value={draft.pdx}
+            valueLabel={draft.pdx_name}
+            fetch={async (q) =>
+              config
+                ? (await searchIcd10(config, q)).map<LookupItem>((r) => ({
+                    value: r.code,
+                    primary: r.tname || r.name,
+                    secondary: r.code,
+                  }))
+                : []
+            }
+            onPick={(it) => setDraft((d) => ({ ...d, pdx: it.value, pdx_name: it.primary }))}
+          />
+        </div>
+        {NOTES.map(({ name, label, placeholder }) => (
+          <NoteField
+            key={name}
+            name={name}
+            label={label}
+            placeholder={placeholder}
+            value={draft[name]}
+            onChange={(v) => setF(name, v)}
+          />
+        ))}
+      </FormSection>
+
+      <FormSection title="ทีมส่งต่อและพาหนะ" cols="grid-cols-2 lg:grid-cols-4">
+        <ChoiceField
+          label="แพทย์ร่วมเดินทาง"
+          options={yesNo('ไปด้วย', 'ไม่ไป')}
+          selected={draft.with_doctor}
+          onPick={(v) => setF('with_doctor', v === 'Y' ? 'Y' : 'N')}
+        />
+        <ChoiceField
+          label="พยาบาลร่วมเดินทาง"
+          options={yesNo('ไปด้วย', 'ไม่ไป')}
+          selected={draft.with_nurse}
+          onPick={(v) => setF('with_nurse', v === 'Y' ? 'Y' : 'N')}
+        />
+        <ChoiceField
+          label="รถพยาบาล"
+          options={yesNo('ใช้', 'ไม่ใช้')}
+          selected={draft.with_ambulance}
+          onPick={(v) => setF('with_ambulance', v === 'Y' ? 'Y' : 'N')}
+        />
+        <div className="flex flex-col gap-1">
+          <FieldLabel>ทะเบียนรถ</FieldLabel>
+          <FormInput
+            ariaLabel="car_registration_no"
+            value={draft.car_registration_no}
+            onChange={(v) => setF('car_registration_no', v)}
+            placeholder="กข 1234 ขอนแก่น"
+          />
+        </div>
+      </FormSection>
+    </EntryDialog>
   );
 }

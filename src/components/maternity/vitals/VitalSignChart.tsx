@@ -10,17 +10,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import useSWR from 'swr';
 import { getIpdVitalSignChart, type IpdVitalSignChartResponse } from '@/lib/bms-browser-client';
+import { SimpleChipRow } from '@/components/maternity/shared/DraggableChips';
+import { FormButton } from '@/components/maternity/shared/DrawerForm';
+import { cn } from '@/lib/utils';
 import type { ConnectionConfig } from '@/types/bms-browser';
 
 /** GetIPDVitalSignChart chart pages. chart_type_id 2–7 map to printed chart
  *  pages 1–6 (id 1 is the header/summary page; see the API spec §4). */
-const CHART_PAGES: ReadonlyArray<{ chartTypeId: number; label: string }> = [
-  { chartTypeId: 2, label: 'หน้า 1' },
-  { chartTypeId: 3, label: 'หน้า 2' },
-  { chartTypeId: 4, label: 'หน้า 3' },
-  { chartTypeId: 5, label: 'หน้า 4' },
-  { chartTypeId: 6, label: 'หน้า 5' },
-  { chartTypeId: 7, label: 'หน้า 6' },
+const CHART_PAGES: ReadonlyArray<{ value: string; label: string }> = [
+  { value: '2', label: 'หน้า 1' },
+  { value: '3', label: 'หน้า 2' },
+  { value: '4', label: 'หน้า 3' },
+  { value: '5', label: 'หน้า 4' },
+  { value: '6', label: 'หน้า 5' },
+  { value: '7', label: 'หน้า 6' },
 ];
 
 /** Default page shown first: chart_type_id 2 = printed chart page 1 (the
@@ -66,96 +69,71 @@ export function VitalSignChart({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-medium text-slate-500">หน้ากราฟ:</span>
-        {CHART_PAGES.map((p) => (
-          <button
-            key={p.chartTypeId}
-            type="button"
-            onClick={() => setPage(p.chartTypeId)}
-            aria-pressed={page === p.chartTypeId}
-            className={
-              page === p.chartTypeId
-                ? 'rounded bg-ok-text px-3 py-1 text-xs font-medium text-white'
-                : 'rounded border border-slate-300 px-3 py-1 text-xs text-slate-700 hover:bg-slate-50'
-            }
-          >
-            {p.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <SimpleChipRow
+          ariaLabel="หน้ากราฟ"
+          options={CHART_PAGES}
+          selected={String(page)}
+          onPick={(v) => setPage(Number(v))}
+        />
         {busy && (
-          <span data-testid="vital-sign-chart-refreshing" className="ml-1 text-xs text-slate-400">
+          <span data-testid="vital-sign-chart-refreshing" className="text-caption text-ink-muted">
             กำลังโหลด…
           </span>
         )}
       </div>
 
-      <div className="min-h-[240px] rounded border border-slate-200 bg-white p-2">
-        {busy && !objectUrl ? (
-          <div
-            data-testid="vital-sign-chart-loading"
-            role="status"
-            className="flex h-[240px] items-center justify-center text-sm text-slate-500"
-          >
-            กำลังสร้างกราฟสัญญาณชีพ… (การสร้างครั้งแรกอาจใช้เวลาสักครู่)
-          </div>
-        ) : error ? (
-          <ChartMessage
-            testId="vital-sign-chart-error"
-            tone="error"
-            message={(error as Error).message || 'โหลดกราฟสัญญาณชีพไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'}
-            onRetry={() => void mutate()}
-          />
-        ) : data && !data.ok ? (
-          <ChartMessage
-            testId="vital-sign-chart-error"
-            tone="empty"
-            message={data.message}
-            onRetry={() => void mutate()}
-          />
-        ) : objectUrl ? (
-          // next/image can't optimize a client-side blob: object URL (no static
-          // dimensions, no remote loader) — a plain <img> is the correct element.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            data-testid="vital-sign-chart"
-            src={objectUrl}
-            alt={`กราฟสัญญาณชีพ (IPD) AN ${an}`}
-            className="mx-auto block h-auto max-w-full"
-          />
-        ) : null}
-      </div>
+      {busy && !objectUrl ? (
+        <div
+          data-testid="vital-sign-chart-loading"
+          role="status"
+          className="flex min-h-60 items-center justify-center rounded-xl bg-surface-muted px-4 text-center text-body text-ink-muted"
+        >
+          กำลังสร้างกราฟสัญญาณชีพ… ครั้งแรกอาจใช้เวลาสักครู่
+        </div>
+      ) : error ? (
+        <ChartMessage
+          failed
+          message={(error as Error).message || 'โหลดกราฟสัญญาณชีพไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'}
+          onRetry={() => void mutate()}
+        />
+      ) : data && !data.ok ? (
+        <ChartMessage message={data.message} onRetry={() => void mutate()} />
+      ) : objectUrl ? (
+        // next/image can't optimize a client-side blob: object URL (no static
+        // dimensions, no remote loader) — a plain <img> is the correct element.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          data-testid="vital-sign-chart"
+          src={objectUrl}
+          alt={`กราฟสัญญาณชีพ (IPD) AN ${an}`}
+          className="mx-auto block h-auto max-w-full"
+        />
+      ) : null}
     </div>
   );
 }
 
 function ChartMessage({
-  testId,
-  tone,
+  failed = false,
   message,
   onRetry,
 }: {
-  testId: string;
-  tone: 'error' | 'empty';
+  /** The request itself failed, rather than there being nothing to draw. */
+  failed?: boolean;
   message: string;
   onRetry: () => void;
 }) {
   return (
     <div
-      data-testid={testId}
+      data-testid="vital-sign-chart-error"
       role="alert"
-      className="flex h-[240px] flex-col items-center justify-center gap-3 px-4 text-center"
+      className="flex min-h-60 flex-col items-center justify-center gap-3 rounded-xl bg-surface-muted px-4 text-center"
     >
-      <p className={tone === 'error' ? 'text-sm text-danger-text' : 'text-sm text-slate-500'}>
-        {message}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="rounded border border-slate-300 px-3 py-1 text-xs text-slate-700 hover:bg-slate-50"
-      >
-        ลองใหม่อีกครั้ง
-      </button>
+      <p className={cn('text-body', failed ? 'text-danger-text' : 'text-ink')}>{message}</p>
+      <FormButton small onClick={onRetry}>
+        ลองใหม่
+      </FormButton>
     </div>
   );
 }

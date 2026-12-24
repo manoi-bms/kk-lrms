@@ -27,10 +27,18 @@ import {
 import type { LaborRecord, LabourRecord, PartographRow } from '@/types/maternity-ward';
 import { cn } from '@/lib/utils';
 import {
-  BeDateInput,
-  BeTimeInput,
-  _isoToBE,
-} from '@/components/maternity/shared/BeDateTimeInputs';
+  EditActions,
+  FieldLabel,
+  FormError,
+  FormField,
+  FormInput,
+  FormNotice,
+  FormSection,
+  TabStatus,
+  TabTitle,
+} from '../shared/DrawerForm';
+import { hosxpWriteErrorText } from '@/lib/actionable-errors';
+import { formatHosxpDateTime } from '@/lib/hosxp-date';
 
 // ─── Draft state ──────────────────────────────────────────────────────────
 
@@ -44,22 +52,36 @@ interface DraftState {
   mother_hct: string;
   mother_aging: string;
   // labor — stage timeline (date + time pairs)
-  start_date: string;       start_time: string;
-  cervical_3cm_date: string; cervical_3cm_time: string;
-  close_date: string;       close_time: string;
-  finish_date: string;      finish_time: string;
-  other_date: string;       other_time: string;
+  start_date: string;
+  start_time: string;
+  cervical_3cm_date: string;
+  cervical_3cm_time: string;
+  close_date: string;
+  close_time: string;
+  finish_date: string;
+  finish_time: string;
+  other_date: string;
+  other_time: string;
 }
 
 function blankDraft(): DraftState {
   return {
-    labour_g: '', labour_ga: '', anc_count: '',
-    mother_gvalue: '', mother_hct: '', mother_aging: '',
-    start_date: '',       start_time: '',
-    cervical_3cm_date: '', cervical_3cm_time: '',
-    close_date: '',       close_time: '',
-    finish_date: '',      finish_time: '',
-    other_date: '',       other_time: '',
+    labour_g: '',
+    labour_ga: '',
+    anc_count: '',
+    mother_gvalue: '',
+    mother_hct: '',
+    mother_aging: '',
+    start_date: '',
+    start_time: '',
+    cervical_3cm_date: '',
+    cervical_3cm_time: '',
+    close_date: '',
+    close_time: '',
+    finish_date: '',
+    finish_time: '',
+    other_date: '',
+    other_time: '',
   };
 }
 
@@ -81,9 +103,12 @@ function strField(row: Record<string, unknown> | null | undefined, k: string): s
 // values entered on the Stage tab always win over derived ones (see
 // rowsToDraft below); we only fill blanks.
 interface DerivedTimes {
-  start_date: string;       start_time: string;
-  cervical_3cm_date: string; cervical_3cm_time: string;
-  close_date: string;       close_time: string;
+  start_date: string;
+  start_time: string;
+  cervical_3cm_date: string;
+  cervical_3cm_time: string;
+  close_date: string;
+  close_time: string;
 }
 
 function splitDateTime(observeDt: string): { date: string; time: string } {
@@ -97,9 +122,12 @@ function splitDateTime(observeDt: string): { date: string; time: string } {
 
 function deriveStageTimesFromPartograph(rows: PartographRow[] | undefined): DerivedTimes {
   const empty: DerivedTimes = {
-    start_date: '', start_time: '',
-    cervical_3cm_date: '', cervical_3cm_time: '',
-    close_date: '', close_time: '',
+    start_date: '',
+    start_time: '',
+    cervical_3cm_date: '',
+    cervical_3cm_time: '',
+    close_date: '',
+    close_time: '',
   };
   if (!rows || rows.length === 0) return empty;
   // Ascending sort so [0] is the earliest observation.
@@ -113,9 +141,12 @@ function deriveStageTimesFromPartograph(rows: PartographRow[] | undefined): Deri
   const full = firstFull ? splitDateTime(firstFull.observe_datetime) : { date: '', time: '' };
 
   return {
-    start_date: onset.date,         start_time: onset.time,
-    cervical_3cm_date: active.date, cervical_3cm_time: active.time,
-    close_date: full.date,          close_time: full.time,
+    start_date: onset.date,
+    start_time: onset.time,
+    cervical_3cm_date: active.date,
+    cervical_3cm_time: active.time,
+    close_date: full.date,
+    close_time: full.time,
   };
 }
 
@@ -141,26 +172,26 @@ function rowsToDraft(
     d.mother_gvalue = labor.mother_gvalue?.toString() ?? '';
     d.mother_hct = labor.mother_hct?.toString() ?? '';
     d.mother_aging = labor.mother_aging?.toString() ?? '';
-    d.start_date         = strField(lr, 'labour_startdate');
-    d.start_time         = strField(lr, 'labour_starttime');
-    d.cervical_3cm_date  = strField(lr, 'labour_cervical_3cm_date');
-    d.cervical_3cm_time  = strField(lr, 'labour_cervical_3cm_time');
-    d.close_date         = strField(lr, 'labour_closedate');
-    d.close_time         = strField(lr, 'labour_closetime');
-    d.finish_date        = strField(lr, 'labour_finishdate');
-    d.finish_time        = strField(lr, 'labour_finishtime');
-    d.other_date         = strField(lr, 'labour_otherdate');
-    d.other_time         = strField(lr, 'labour_othertime');
+    d.start_date = strField(lr, 'labour_startdate');
+    d.start_time = strField(lr, 'labour_starttime');
+    d.cervical_3cm_date = strField(lr, 'labour_cervical_3cm_date');
+    d.cervical_3cm_time = strField(lr, 'labour_cervical_3cm_time');
+    d.close_date = strField(lr, 'labour_closedate');
+    d.close_time = strField(lr, 'labour_closetime');
+    d.finish_date = strField(lr, 'labour_finishdate');
+    d.finish_time = strField(lr, 'labour_finishtime');
+    d.other_date = strField(lr, 'labour_otherdate');
+    d.other_time = strField(lr, 'labour_othertime');
   }
   // Auto-fill stage-1/2/3 timestamps from partograph observations when the
   // labor row didn't store them. Manual-entered values always win.
   const derived = deriveStageTimesFromPartograph(partograph);
-  d.start_date         = preferLabor(d.start_date, derived.start_date);
-  d.start_time         = preferLabor(d.start_time, derived.start_time);
-  d.cervical_3cm_date  = preferLabor(d.cervical_3cm_date, derived.cervical_3cm_date);
-  d.cervical_3cm_time  = preferLabor(d.cervical_3cm_time, derived.cervical_3cm_time);
-  d.close_date         = preferLabor(d.close_date, derived.close_date);
-  d.close_time         = preferLabor(d.close_time, derived.close_time);
+  d.start_date = preferLabor(d.start_date, derived.start_date);
+  d.start_time = preferLabor(d.start_time, derived.start_time);
+  d.cervical_3cm_date = preferLabor(d.cervical_3cm_date, derived.cervical_3cm_date);
+  d.cervical_3cm_time = preferLabor(d.cervical_3cm_time, derived.cervical_3cm_time);
+  d.close_date = preferLabor(d.close_date, derived.close_date);
+  d.close_time = preferLabor(d.close_time, derived.close_time);
   return d;
 }
 
@@ -178,127 +209,48 @@ function toStrOrNull(v: string): string | null {
   return v === '' ? null : v;
 }
 
-// ─── UI primitives (shared style with PreLabourTab) ──────────────────────
-
-interface FieldProps {
+/** One moment of the labour: its date and its time, under one name. */
+function TimePair({
+  label,
+  date,
+  time,
+  onDate,
+  onTime,
+  ariaDate,
+  ariaTime,
+  readOnly,
+}: {
   label: string;
-  ariaLabel?: string;
-  value: string;
-  onChange?: (v: string) => void;
-  type?: 'text' | 'date' | 'time' | 'number';
-  hint?: string;
-  readOnly?: boolean;
-}
-
-function Field({
-  label, ariaLabel, value, onChange, type = 'text', hint, readOnly,
-}: FieldProps) {
-  const inputCls =
-    'h-11 w-full rounded-md border border-slate-200 bg-white px-3 text-body text-slate-900 shadow-sm transition-colors hover:border-slate-300 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20';
-  const numericCls = type === 'number' ? 'font-semibold tabular-nums' : '';
-
+  date: string;
+  time: string;
+  onDate: (v: string) => void;
+  onTime: (v: string) => void;
+  ariaDate: string;
+  ariaTime: string;
+  readOnly: boolean;
+}) {
   if (readOnly) {
-    const formatted = type === 'date' ? _isoToBE(value) : value;
-    const display = formatted === '' || formatted === undefined || formatted === null ? '—' : formatted;
     return (
-      <div className="flex flex-col gap-1">
-        <span className="flex items-baseline gap-2 text-caption font-semibold text-slate-800">
-          <span className="truncate">{label}</span>
-          {hint && <span className="text-caption font-normal text-slate-500">{hint}</span>}
-        </span>
-        <span
+      <div>
+        <FieldLabel>{label}</FieldLabel>
+        <div
           className={cn(
-            'min-h-[44px] flex items-center text-body font-medium text-slate-900',
-            (type === 'number' || type === 'time') && 'tabular-nums font-semibold',
+            'text-body-lg tabular-nums',
+            date ? 'font-semibold text-ink' : 'text-ink-muted',
           )}
         >
-          {display}
-        </span>
+          {formatHosxpDateTime(date, time) ?? '—'}
+        </div>
       </div>
     );
   }
-
   return (
     <div className="flex flex-col gap-1">
-      <label className="flex items-baseline gap-2 text-caption font-semibold text-slate-800">
-        <span className="truncate">{label}</span>
-        {hint && <span className="text-caption font-normal text-slate-500">{hint}</span>}
-      </label>
-      {type === 'date' ? (
-        <BeDateInput
-          aria-label={ariaLabel ?? label}
-          value={value}
-          onChange={(v) => onChange?.(v)}
-          className={inputCls}
-        />
-      ) : type === 'time' ? (
-        <BeTimeInput
-          aria-label={ariaLabel ?? label}
-          value={value}
-          onChange={(v) => onChange?.(v)}
-          className={cn(inputCls, 'tabular-nums font-semibold')}
-        />
-      ) : (
-        <input
-          type={type === 'number' ? 'text' : type}
-          inputMode={type === 'number' ? 'numeric' : undefined}
-          aria-label={ariaLabel ?? label}
-          value={value}
-          onChange={(e) => onChange?.(e.target.value)}
-          className={cn(inputCls, numericCls)}
-        />
-      )}
-    </div>
-  );
-}
-
-interface SectionProps {
-  title: string;
-  tone: 'timeline' | 'labs' | 'summary';
-  cols?: string;
-  children: React.ReactNode;
-}
-
-const TONE_TOKENS = {
-  timeline: { ink: 'text-violet-700', bar: 'bg-violet-500', bg: 'bg-violet-50/40', ring: 'ring-violet-200/60' },
-  labs:     { ink: 'text-cyan-700',   bar: 'bg-cyan-500',   bg: 'bg-cyan-50/40',   ring: 'ring-cyan-200/60' },
-  summary:  { ink: 'text-indigo-700', bar: 'bg-indigo-500', bg: 'bg-indigo-50/40', ring: 'ring-indigo-200/60' },
-};
-
-function Section({ title, tone, cols = 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4', children }: SectionProps) {
-  const t = TONE_TOKENS[tone];
-  return (
-    <section className={cn('relative overflow-hidden rounded-lg bg-white shadow-sm ring-1', t.ring)}>
-      <span aria-hidden className={cn('absolute left-0 top-0 bottom-0 w-1', t.bar)} />
-      <h4 className={cn('flex items-center gap-2 border-b border-slate-100 px-5 py-3 text-body font-bold tracking-tight', t.ink, t.bg)}>
-        {title}
-      </h4>
-      <div className={cn('grid gap-x-4 gap-y-3.5 p-5', cols)}>{children}</div>
-    </section>
-  );
-}
-
-// Compact two-column "date + time" pair for stage milestones.
-interface TimePairProps {
-  label: string;
-  hint?: string;
-  date: string;
-  time: string;
-  onDate?: (v: string) => void;
-  onTime?: (v: string) => void;
-  ariaDate: string;
-  ariaTime: string;
-  readOnly?: boolean;
-}
-function TimePair({ label, hint, date, time, onDate, onTime, ariaDate, ariaTime, readOnly }: TimePairProps) {
-  return (
-    <div className="col-span-2 grid grid-cols-2 gap-3">
-      <div className="col-span-2 -mb-2 flex items-baseline gap-2 text-caption font-semibold text-slate-800">
-        <span>{label}</span>
-        {hint && <span className="text-caption font-normal text-slate-500">{hint}</span>}
+      <FieldLabel>{label}</FieldLabel>
+      <div className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-2">
+        <FormInput ariaLabel={ariaDate} value={date} onChange={onDate} type="date" />
+        <FormInput ariaLabel={ariaTime} value={time} onChange={onTime} type="time" />
       </div>
-      <Field label="วันที่" ariaLabel={ariaDate} value={date} onChange={onDate} type="date" readOnly={readOnly} />
-      <Field label="เวลา"  ariaLabel={ariaTime} value={time} onChange={onTime} type="time" readOnly={readOnly} />
     </div>
   );
 }
@@ -307,13 +259,11 @@ function TimePair({ label, hint, date, time, onDate, onTime, ariaDate, ariaTime,
 
 export function StageTab({ an }: { an: string }) {
   const { config, userInfo } = useBmsSession();
-  const labour = useSWR<LabourRecord | null>(
-    config ? ['labour', config.apiUrl, an] : null,
-    () => getPatientLabour(config!, an),
+  const labour = useSWR<LabourRecord | null>(config ? ['labour', config.apiUrl, an] : null, () =>
+    getPatientLabour(config!, an),
   );
-  const labor = useSWR<LaborRecord | null>(
-    config ? ['labor', config.apiUrl, an] : null,
-    () => getPatientLabor(config!, an),
+  const labor = useSWR<LaborRecord | null>(config ? ['labor', config.apiUrl, an] : null, () =>
+    getPatientLabor(config!, an),
   );
   // Partograph observations feed the derived stage-1/2/3 timestamps. We
   // tolerate failures here (treated as "no derivation available") so a
@@ -334,7 +284,6 @@ export function StageTab({ an }: { an: string }) {
     () => deriveStageTimesFromPartograph(partograph.data),
     [partograph.data],
   );
-  const partographCount = partograph.data?.length ?? 0;
 
   const labourReady = !labour.isLoading && !labour.error;
   const laborReady = !labor.isLoading && !labor.error;
@@ -350,15 +299,9 @@ export function StageTab({ an }: { an: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [labourReady, laborReady, labour.data, labor.data, partograph.data]);
 
-  if (!config) {
-    return <div className="p-4 text-slate-500">ไม่พร้อมใช้งาน (ไม่มี BMS session)</div>;
-  }
-  if (labour.isLoading || labor.isLoading) {
-    return <div className="p-4 text-slate-500">กำลังโหลด…</div>;
-  }
-  const err = labour.error ?? labor.error;
-  if (err) {
-    return <div className="p-4 text-danger-text">โหลดไม่สำเร็จ: {(err as Error).message}</div>;
+  const err = (labour.error ?? labor.error) as Error | undefined;
+  if (!config || labour.isLoading || labor.isLoading || err) {
+    return <TabStatus hasSession={!!config} error={err} />;
   }
 
   const hcode = userInfo?.hospcode ?? '';
@@ -393,16 +336,9 @@ export function StageTab({ an }: { an: string }) {
         if (labourExists && labour.data?.ipt_labour_id !== undefined) {
           labourFields.ipt_labour_id = labour.data.ipt_labour_id;
         }
-        await upsertLabour(
-          config,
-          userInfo,
-          an,
-          labourFields,
-          hcode,
-          labourExists,
-        );
+        await upsertLabour(config, userInfo, an, labourFields, hcode, labourExists);
       } catch (e) {
-        setSaveError(`บันทึก ipt_labour ไม่สำเร็จ: ${(e as Error).message}`);
+        setSaveError(hosxpWriteErrorText('บันทึกข้อมูลการคลอด', e));
         return;
       }
       try {
@@ -424,16 +360,9 @@ export function StageTab({ an }: { an: string }) {
         if (laborExists && labor.data?.laborid !== undefined) {
           laborFields.laborid = labor.data.laborid;
         }
-        await upsertLabor(
-          config,
-          userInfo,
-          an,
-          laborFields,
-          hcode,
-          laborExists,
-        );
+        await upsertLabor(config, userInfo, an, laborFields, hcode, laborExists);
       } catch (e) {
-        setSaveError(`บันทึก ipt_labour สำเร็จ แต่ labor ไม่สำเร็จ: ${(e as Error).message}`);
+        setSaveError(`ข้อมูลการคลอดบันทึกแล้ว แต่${hosxpWriteErrorText('บันทึกเวลาและข้อมูลมารดา', e)}`);
         return;
       }
       await Promise.all([labour.mutate(), labor.mutate()]);
@@ -443,114 +372,176 @@ export function StageTab({ an }: { an: string }) {
     }
   }
 
+  // Only the times the labour record itself does not hold.
+  const recorded = labor.data as Record<string, unknown> | null | undefined;
+  const fromPartograph = (
+    [
+      ['เริ่มเจ็บครรภ์', 'labour_startdate', derivedTimes.start_date, derivedTimes.start_time],
+      [
+        'ปากมดลูกเปิด 3 ซม.',
+        'labour_cervical_3cm_date',
+        derivedTimes.cervical_3cm_date,
+        derivedTimes.cervical_3cm_time,
+      ],
+      ['ปากมดลูกเปิดหมด', 'labour_closedate', derivedTimes.close_date, derivedTimes.close_time],
+    ] as const
+  ).flatMap(([label, column, date, time]) => {
+    const at = formatHosxpDateTime(date, time);
+    return at && !recorded?.[column] ? [{ label, at }] : [];
+  });
+
   return (
     <div className="space-y-4 p-4">
       {/* Title + action bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-900 pb-3">
-        <div className="flex items-center gap-3">
-          <span aria-hidden className="block h-1.5 w-8 bg-cyan-600" />
-          <h2 className="text-title font-bold tracking-tight text-slate-900">
-            บันทึก Stage
-          </h2>
-        </div>
-        {!editing ? (
-          <button
-            type="button"
-            onClick={startEdit}
-            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-label font-semibold text-slate-700 transition-colors hover:border-cyan-400 hover:text-cyan-700"
-          >
-            แก้ไข
-          </button>
-        ) : (
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={cancel}
-              disabled={saving}
-              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-label font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40"
-            >
-              ยกเลิก
-            </button>
-            <button
-              type="button"
-              onClick={save}
-              disabled={saving}
-              className="rounded-md border-2 border-cyan-700 bg-cyan-700 px-6 py-2 text-label font-bold text-white transition-colors hover:bg-cyan-800 disabled:opacity-40"
-            >
-              {saving ? 'กำลังบันทึก…' : 'บันทึก'}
-            </button>
-          </div>
-        )}
-      </div>
+      <TabTitle title="ระยะคลอด">
+        <EditActions
+          editing={editing}
+          saving={saving}
+          onEdit={startEdit}
+          onCancel={cancel}
+          onSave={save}
+        />
+      </TabTitle>
 
       {/* Empty-state banner — keeps "ไม่พบข้อมูล" phrase + adds CTA */}
       {noRowsYet && editing && (
-        <div className="rounded-lg border-2 border-cyan-200 bg-cyan-50 px-4 py-3 text-caption text-cyan-900">
-          ไม่พบข้อมูลระยะคลอดสำหรับ AN <span className="font-mono font-bold">{an}</span> — กรอกฟอร์มด้านล่างแล้วกด <strong>บันทึก</strong> เพื่อสร้างข้อมูลใหม่
-        </div>
+        <FormNotice>
+          ไม่พบข้อมูลระยะคลอดของผู้คลอดรายนี้ กรอกด้านล่างแล้วกด <strong>บันทึก</strong> เพื่อเริ่มบันทึก
+        </FormNotice>
       )}
 
-      {saveError && (
-        <div role="alert" className="rounded-lg border border-danger/40 bg-danger-tint px-3 py-2 text-caption font-semibold text-danger-text shadow-sm">
-          {saveError}
-        </div>
-      )}
+      <FormError>{saveError}</FormError>
 
-      {/* Partograph auto-sync banner — surfaces when derivation contributed
-          values, so the nurse knows where the timestamps came from and can
-          override or accept by clicking บันทึก. */}
-      {partographCount > 0 &&
-        (derivedTimes.start_date ||
-          derivedTimes.cervical_3cm_date ||
-          derivedTimes.close_date) && (
-          <div className="rounded-md border border-violet-200 bg-violet-50 px-3 py-2 text-caption text-violet-900">
-            <span className="font-semibold">ระยะที่ 1–3 ดึงจาก Partograph อัตโนมัติ</span>
-            {' · '}
-            <span className="text-violet-700">{partographCount} observations</span>
-            {derivedTimes.start_date && (
-              <>
-                {' · '}เริ่มเจ็บ <span className="font-mono font-semibold">{derivedTimes.start_date} {derivedTimes.start_time.slice(0, 5)}</span>
-              </>
-            )}
-            {derivedTimes.cervical_3cm_date && (
-              <>
-                {' · '}3 ซม. <span className="font-mono font-semibold">{derivedTimes.cervical_3cm_date} {derivedTimes.cervical_3cm_time.slice(0, 5)}</span>
-              </>
-            )}
-            {derivedTimes.close_date && (
-              <>
-                {' · '}ปากเปิดหมด <span className="font-mono font-semibold">{derivedTimes.close_date} {derivedTimes.close_time.slice(0, 5)}</span>
-              </>
-            )}
-            <div className="mt-0.5 text-caption text-violet-600">
-              ค่าที่กรอกเองจะแทนที่ค่าจาก Partograph เสมอ — กดบันทึกเพื่อยืนยัน
-            </div>
-          </div>
-        )}
+      {/* Times the partograph filled in, so nobody takes them for typed ones. */}
+      {fromPartograph.length > 0 && (
+        <FormNotice>
+          <p className="font-semibold">
+            เติมเวลาจากพาร์โทกราฟให้แล้ว {fromPartograph.length} ช่อง ค่าที่บันทึกเองใช้แทนเสมอ
+          </p>
+          <ul className="mt-1 flex flex-wrap gap-x-5 text-ink-muted">
+            {fromPartograph.map(({ label, at }) => (
+              <li key={label}>
+                {label} <span className="tabular-nums text-ink">{at}</span>
+              </li>
+            ))}
+          </ul>
+        </FormNotice>
+      )}
 
       {/* Stage timeline — 5 milestones, each a date+time pair */}
-      <Section title="ระยะการคลอด · Timeline" tone="timeline" cols="grid-cols-2 sm:grid-cols-4 lg:grid-cols-4">
-        <TimePair label="1 · เริ่มเจ็บครรภ์" hint="onset" date={draft.start_date} time={draft.start_time} onDate={(v) => setDraft((d) => ({ ...d, start_date: v }))} onTime={(v) => setDraft((d) => ({ ...d, start_time: v }))} ariaDate="labour_startdate" ariaTime="labour_starttime" readOnly={!editing} />
-        <TimePair label="2 · ปากมดลูกเปิด 3 ซม." hint="active phase" date={draft.cervical_3cm_date} time={draft.cervical_3cm_time} onDate={(v) => setDraft((d) => ({ ...d, cervical_3cm_date: v }))} onTime={(v) => setDraft((d) => ({ ...d, cervical_3cm_time: v }))} ariaDate="labour_cervical_3cm_date" ariaTime="labour_cervical_3cm_time" readOnly={!editing} />
-        <TimePair label="3 · ปากเปิดหมด" hint="full dilation" date={draft.close_date} time={draft.close_time} onDate={(v) => setDraft((d) => ({ ...d, close_date: v }))} onTime={(v) => setDraft((d) => ({ ...d, close_time: v }))} ariaDate="labour_closedate" ariaTime="labour_closetime" readOnly={!editing} />
-        <TimePair label="4 · เด็กเกิด" hint="birth" date={draft.finish_date} time={draft.finish_time} onDate={(v) => setDraft((d) => ({ ...d, finish_date: v }))} onTime={(v) => setDraft((d) => ({ ...d, finish_time: v }))} ariaDate="labour_finishdate" ariaTime="labour_finishtime" readOnly={!editing} />
-        <TimePair label="5 · รกคลอด" hint="placenta" date={draft.other_date} time={draft.other_time} onDate={(v) => setDraft((d) => ({ ...d, other_date: v }))} onTime={(v) => setDraft((d) => ({ ...d, other_time: v }))} ariaDate="labour_otherdate" ariaTime="labour_othertime" readOnly={!editing} />
-      </Section>
+      <FormSection title="เวลาของแต่ละระยะ" cols="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+        <TimePair
+          label="เริ่มเจ็บครรภ์"
+          date={draft.start_date}
+          time={draft.start_time}
+          onDate={(v) => setDraft((d) => ({ ...d, start_date: v }))}
+          onTime={(v) => setDraft((d) => ({ ...d, start_time: v }))}
+          ariaDate="labour_startdate"
+          ariaTime="labour_starttime"
+          readOnly={!editing}
+        />
+        <TimePair
+          label="ปากมดลูกเปิด 3 ซม."
+          date={draft.cervical_3cm_date}
+          time={draft.cervical_3cm_time}
+          onDate={(v) => setDraft((d) => ({ ...d, cervical_3cm_date: v }))}
+          onTime={(v) => setDraft((d) => ({ ...d, cervical_3cm_time: v }))}
+          ariaDate="labour_cervical_3cm_date"
+          ariaTime="labour_cervical_3cm_time"
+          readOnly={!editing}
+        />
+        <TimePair
+          label="ปากมดลูกเปิดหมด"
+          date={draft.close_date}
+          time={draft.close_time}
+          onDate={(v) => setDraft((d) => ({ ...d, close_date: v }))}
+          onTime={(v) => setDraft((d) => ({ ...d, close_time: v }))}
+          ariaDate="labour_closedate"
+          ariaTime="labour_closetime"
+          readOnly={!editing}
+        />
+        <TimePair
+          label="ทารกเกิด"
+          date={draft.finish_date}
+          time={draft.finish_time}
+          onDate={(v) => setDraft((d) => ({ ...d, finish_date: v }))}
+          onTime={(v) => setDraft((d) => ({ ...d, finish_time: v }))}
+          ariaDate="labour_finishdate"
+          ariaTime="labour_finishtime"
+          readOnly={!editing}
+        />
+        <TimePair
+          label="รกคลอด"
+          date={draft.other_date}
+          time={draft.other_time}
+          onDate={(v) => setDraft((d) => ({ ...d, other_date: v }))}
+          onTime={(v) => setDraft((d) => ({ ...d, other_time: v }))}
+          ariaDate="labour_otherdate"
+          ariaTime="labour_othertime"
+          readOnly={!editing}
+        />
+      </FormSection>
 
       {/* Maternal labs */}
-      <Section title="ผลห้องปฏิบัติการมารดา · Maternal Labs" tone="labs" cols="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
-        <Field label="Mother G" ariaLabel="mother_gvalue" type="number" value={draft.mother_gvalue} onChange={(v) => setDraft((d) => ({ ...d, mother_gvalue: v }))} readOnly={!editing} hint="gravidity" />
-        <Field label="HCT" ariaLabel="mother_hct" type="number" value={draft.mother_hct} onChange={(v) => setDraft((d) => ({ ...d, mother_hct: v }))} readOnly={!editing} hint="%" />
-        <Field label="อายุมารดา" ariaLabel="mother_aging" type="number" value={draft.mother_aging} onChange={(v) => setDraft((d) => ({ ...d, mother_aging: v }))} readOnly={!editing} hint="ปี" />
-      </Section>
+      <FormSection title="ข้อมูลมารดา" cols="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+        <FormField
+          label="ครรภ์ที่"
+          ariaLabel="mother_gvalue"
+          type="number"
+          value={draft.mother_gvalue}
+          onChange={(v) => setDraft((d) => ({ ...d, mother_gvalue: v }))}
+          readOnly={!editing}
+        />
+        <FormField
+          label="Hct"
+          ariaLabel="mother_hct"
+          type="number"
+          value={draft.mother_hct}
+          onChange={(v) => setDraft((d) => ({ ...d, mother_hct: v }))}
+          readOnly={!editing}
+          hint="%"
+        />
+        <FormField
+          label="อายุ"
+          ariaLabel="mother_aging"
+          type="number"
+          value={draft.mother_aging}
+          onChange={(v) => setDraft((d) => ({ ...d, mother_aging: v }))}
+          readOnly={!editing}
+          hint="ปี"
+        />
+      </FormSection>
 
       {/* Labour summary — fields shared with PreLabourTab; kept here for
           backward-compat with existing tests that exercise labour_g etc. */}
-      <Section title="Labour summary · ipt_labour" tone="summary" cols="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
-        <Field label="G" ariaLabel="labour_g" type="number" value={draft.labour_g} onChange={(v) => setDraft((d) => ({ ...d, labour_g: v }))} readOnly={!editing} />
-        <Field label="GA" ariaLabel="labour_ga" type="number" value={draft.labour_ga} onChange={(v) => setDraft((d) => ({ ...d, labour_ga: v }))} readOnly={!editing} hint="weeks" />
-        <Field label="ANC count" ariaLabel="anc_count" type="number" value={draft.anc_count} onChange={(v) => setDraft((d) => ({ ...d, anc_count: v }))} readOnly={!editing} hint="visits" />
-      </Section>
+      <FormSection title="การตั้งครรภ์" cols="grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+        <FormField
+          label="ตั้งครรภ์ (G)"
+          ariaLabel="labour_g"
+          type="number"
+          value={draft.labour_g}
+          onChange={(v) => setDraft((d) => ({ ...d, labour_g: v }))}
+          readOnly={!editing}
+        />
+        <FormField
+          label="อายุครรภ์"
+          ariaLabel="labour_ga"
+          type="number"
+          value={draft.labour_ga}
+          onChange={(v) => setDraft((d) => ({ ...d, labour_ga: v }))}
+          readOnly={!editing}
+          hint="สัปดาห์"
+        />
+        <FormField
+          label="ฝากครรภ์แล้ว"
+          ariaLabel="anc_count"
+          type="number"
+          value={draft.anc_count}
+          onChange={(v) => setDraft((d) => ({ ...d, anc_count: v }))}
+          readOnly={!editing}
+          hint="ครั้ง"
+        />
+      </FormSection>
     </div>
   );
 }

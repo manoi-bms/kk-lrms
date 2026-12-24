@@ -23,10 +23,7 @@ import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { useState } from 'react';
 
 import { BedTile } from './BedTile';
-import {
-  decideBedMoveAction,
-  type BedMoveDecision,
-} from './decideBedMoveAction';
+import { decideBedMoveAction, type BedMoveDecision } from './decideBedMoveAction';
 import type { BedSlot, BedOccupancy } from '@/types/maternity-ward';
 
 export interface BedMovePayload {
@@ -244,17 +241,17 @@ export function WardLayoutView({
           return (
             <section
               key={room.roomno}
-              className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
+              className="overflow-hidden rounded-xl border border-border bg-white shadow-sm"
             >
-              <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-100 bg-slate-50/60 px-5 py-3">
-                <h2 className="text-base font-semibold text-slate-900">
+              <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface-page px-5 py-3">
+                <h2 className="text-body-lg font-semibold text-ink">
                   {room.room_name ?? `ห้อง ${room.roomno}`}
                 </h2>
-                <span className="inline-flex items-center rounded-md bg-white px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600 ring-1 ring-slate-200">
+                <span className="inline-flex items-center rounded-md bg-white px-2 py-0.5 text-caption font-medium tabular-nums text-ink-muted ring-1 ring-border">
                   {`${total} เตียง · ใช้งาน ${occ}`}
                 </span>
                 <div
-                  className="ml-auto hidden h-1.5 w-40 overflow-hidden rounded-full bg-slate-200/70 md:block"
+                  className="ml-auto hidden h-1.5 w-40 overflow-hidden rounded-full bg-border md:block"
                   aria-hidden
                 >
                   <div
