@@ -89,9 +89,8 @@ export interface PersistVitalsResult {
 }
 
 /**
- * Writes only what changed. After a complete pull the hospital's record is
- * followed exactly, corrections and deletions included; after a partial one,
- * values are only added.
+ * Writes only what changed. After a complete pull, corrections and deletions
+ * made at the hospital are followed; after a partial one, values are only added.
  */
 export async function persistLaborVitals(
   db: DatabaseAdapter,
@@ -146,8 +145,13 @@ export async function persistLaborVitals(
       );
       result.written++;
     }
+    // A woman with no reading at all is more likely a gap in the pull than every
+    // one of hers deleted, so hers stay; old readings are not judged anyway.
+    const heard = new Set([...incoming.values()].map((r) => r.patientId));
     const gone = section.complete
-      ? [...storedByKey].filter(([key]) => !incoming.has(key)).map(([, s]) => s.id)
+      ? [...storedByKey]
+          .filter(([key, s]) => !incoming.has(key) && heard.has(s.patient_id))
+          .map(([, s]) => s.id)
       : [];
     if (gone.length > 0) {
       await tx.execute(`DELETE FROM cached_vital_signs WHERE id IN (${marks(gone)})`, gone);

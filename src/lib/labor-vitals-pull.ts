@@ -33,25 +33,26 @@ export interface LaborVitalsSection {
 /** Far above a full ward: about 10 notes a day for each admitted woman. */
 export const LABOR_VITALS_ROW_LIMIT = 2000;
 
-const admitted = (table: string) => `
-    FROM ${table}
-    JOIN ipt i ON i.an = t.an
-    JOIN ward w ON w.ward = i.ward AND w.is_maternity_ward = 'Y'
-   WHERE i.confirm_discharge = 'N'
-     AND i.ipt_admit_type_id = 3`;
+/** Admission numbers go into the SQL text, so only plain ones do. */
+const PLAIN_AN = /^[0-9A-Za-z-]{1,20}$/;
+const inList = (ans: string[]) => ans.map((an) => `'${an}'`).join(', ');
 
 /** `extended`: SpO2 and measured blood loss, which old HOSxP builds lack. */
-export const nurseNoteVitalsSql = (extended: boolean): string => `
+export const nurseNoteVitalsSql = (ans: string[], extended: boolean): string => `
   SELECT t.an, t.note_date, t.note_time, t.bp_systolic, t.bp_diastolic,
          t.pulse, t.heart_rate, t.respiratory_rate, t.temperature${
            extended ? ',\n         t.spo2_ra, t.spo2_o2, t.fluid_blood_loss_int' : ''
-         }${admitted('ipd_nurse_note t')}
+         }
+    FROM ipd_nurse_note t
+   WHERE t.an IN (${inList(ans)})
    ORDER BY t.note_date DESC, t.note_time DESC
    LIMIT ${LABOR_VITALS_ROW_LIMIT}`;
 
-export const deliveryVitalsSql = (): string => `
+export const deliveryVitalsSql = (ans: string[]): string => `
   SELECT t.an, t.labour_finishdate, t.labour_finishtime,
-         t.placenta_bloodloss, t.placenta_bps, t.placenta_bpd, t.placenta_heart${admitted('labor t')}
+         t.placenta_bloodloss, t.placenta_bps, t.placenta_bpd, t.placenta_heart
+    FROM labor t
+   WHERE t.an IN (${inList(ans)})
      AND t.labour_finishdate IS NOT NULL
    ORDER BY t.labour_finishdate DESC, t.labour_finishtime DESC
    LIMIT ${LABOR_VITALS_ROW_LIMIT}`;
@@ -119,21 +120,27 @@ const orNull = (err: unknown): null => {
 /** Null when there is nobody to ask about or neither source answered. */
 export async function pullLaborVitals(
   run: (sql: string) => Promise<Row[]>,
-  ans: string[],
+  admissions: string[],
 ): Promise<LaborVitalsSection | null> {
+  const ans = admissions.filter((an) => PLAIN_AN.test(an));
   if (ans.length === 0) return null;
+  // The fallback reads fewer columns, whether the build is old or the first try
+  // merely failed. Its blanks prove nothing, so it never counts as complete.
+  let fellBack = false;
   const [notes, births] = await Promise.all([
-    run(nurseNoteVitalsSql(true)).catch(async (err) => {
+    run(nurseNoteVitalsSql(ans, true)).catch(async (err) => {
       if (isAbort(err)) throw err;
-      return run(nurseNoteVitalsSql(false)).catch(orNull);
+      fellBack = true;
+      return run(nurseNoteVitalsSql(ans, false)).catch(orNull);
     }),
-    run(deliveryVitalsSql()).catch(orNull),
+    run(deliveryVitalsSql(ans)).catch(orNull),
   ]);
   if (notes === null && births === null) return null;
   const wanted = new Set(ans);
   return {
     ans,
-    complete: [notes, births].every((r) => r !== null && r.length < LABOR_VITALS_ROW_LIMIT),
+    complete:
+      !fellBack && [notes, births].every((r) => r !== null && r.length < LABOR_VITALS_ROW_LIMIT),
     readings: [...(notes ?? []).map(fromNote), ...(births ?? []).map(fromDelivery)].filter(
       (r): r is LaborVitalReading => r !== null && wanted.has(r.an) && hasValue(r),
     ),

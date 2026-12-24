@@ -49,16 +49,18 @@ function run(h: { note?: Row[] | Error; basicNote?: Row[] | Error; delivery?: Ro
 }
 
 describe('labour vitals SQL', () => {
-  it.each([nurseNoteVitalsSql(true), nurseNoteVitalsSql(false), deliveryVitalsSql()])(
-    'reads only women still admitted to a maternity ward, with a row limit',
-    (sql) => {
-      expect(sql).toMatch(/is_maternity_ward = 'Y'/);
-      expect(sql).toMatch(/confirm_discharge = 'N'/);
-      expect(sql).toMatch(/ipt_admit_type_id = 3/);
-      expect(sql).toContain(`LIMIT ${LABOR_VITALS_ROW_LIMIT}`);
-      expect(sql).not.toMatch(/IFNULL|DATE_FORMAT|::/);
-    },
-  );
+  it.each([
+    nurseNoteVitalsSql(['AN1', 'AN2'], true),
+    nurseNoteVitalsSql(['AN1', 'AN2'], false),
+    deliveryVitalsSql(['AN1', 'AN2']),
+  ])('asks for exactly the women in this push, with a row limit', (sql) => {
+    expect(sql).toContain("IN ('AN1', 'AN2')");
+    // Not "whoever is on the ward now": a woman who left since the labour query
+    // would come back empty, and look as if her readings had been deleted.
+    expect(sql).not.toMatch(/confirm_discharge|is_maternity_ward/);
+    expect(sql).toContain(`LIMIT ${LABOR_VITALS_ROW_LIMIT}`);
+    expect(sql).not.toMatch(/IFNULL|DATE_FORMAT|::/);
+  });
 });
 
 describe('pullLaborVitals', () => {
@@ -167,7 +169,8 @@ describe('pullLaborVitals', () => {
       run({ note: new Error('Unknown column spo2_ra'), basicNote: [note({ spo2_ra: undefined })] }),
       ['AN1'],
     );
-    expect(r).toMatchObject({ complete: true });
+    // SpO2 and blood loss were never asked for, so their blanks prove nothing.
+    expect(r).toMatchObject({ complete: false });
     expect(r?.readings[0]).toMatchObject({ pulse: 95, spo2: null });
   });
 
@@ -191,6 +194,13 @@ describe('pullLaborVitals', () => {
     const idle = run({});
     expect(await pullLaborVitals(idle, [])).toBeNull();
     expect(idle).not.toHaveBeenCalled();
+  });
+
+  it('never puts an odd admission number into the SQL', async () => {
+    const asked = run({});
+    const r = await pullLaborVitals(asked, ["AN1' OR '1'='1", 'AN2']);
+    expect(r?.ans).toEqual(['AN2']);
+    for (const [sql] of asked.mock.calls) expect(sql).toContain("IN ('AN2')");
   });
 
   it('lets a cancelled cycle stop', async () => {

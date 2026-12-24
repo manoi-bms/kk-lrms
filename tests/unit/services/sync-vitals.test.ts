@@ -131,6 +131,13 @@ describe('persistLaborVitals', () => {
     expect(rows[0]).toMatchObject({ sbp: 100, pph_amount_ml: 300 });
   });
 
+  it('keeps the history of a woman who comes back with nothing at all', async () => {
+    await patient('AN1');
+    await push([reading()]);
+    expect(await push([])).toMatchObject({ removed: 0 });
+    expect(await stored()).toHaveLength(1);
+  });
+
   it('joins a note and a delivery record with the same time, keeping the larger loss', async () => {
     await patient('AN1');
     await push([
