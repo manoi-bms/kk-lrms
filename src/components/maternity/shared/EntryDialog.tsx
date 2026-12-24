@@ -20,6 +20,8 @@ export interface EntryDialogProps {
   onSubmit: () => void;
   /** Why saving is not possible yet. */
   blocked?: string;
+  /** Off for a form whose text boxes search: Enter there means search. */
+  enterSaves?: boolean;
   onCancel: () => void;
   /** Omit while adding: there is nothing to delete yet. */
   onDelete?: () => void;
@@ -36,6 +38,7 @@ export function EntryDialog({
   error,
   onSubmit,
   blocked,
+  enterSaves = true,
   onCancel,
   onDelete,
   actions,
@@ -55,6 +58,11 @@ export function EntryDialog({
           onSubmit={(e) => {
             e.preventDefault();
             onSubmit();
+          }}
+          onKeyDown={(e) => {
+            if (!enterSaves && e.key === 'Enter' && e.target instanceof HTMLInputElement) {
+              e.preventDefault();
+            }
           }}
           className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto]"
         >

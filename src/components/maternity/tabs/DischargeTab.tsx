@@ -297,6 +297,7 @@ export function DischargeTab({ occupant }: { occupant: BedOccupancy | null }) {
         dchtype: '01',
         dchstts: '04',
         dch_doctor: '',
+        dch_doctor_name: '',
         // Preserve specialty + severity + followup — those are draft notes
         // that may stay valid across confirm cycles, matching HOSxP behavior
         // (only the 5 fields the Delphi handler nulls are wiped).

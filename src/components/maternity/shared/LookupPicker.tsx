@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnchoredDropdown } from './AnchoredDropdown';
 import { FORM_INPUT } from './DrawerForm';
+import { LookupNote } from './LookupNote';
 
 export interface LookupItem {
   /** What the nurse reads: the drug's name, or how it is given. */
@@ -36,6 +37,7 @@ export function LookupPicker({
   const [items, setItems] = useState<LookupItem[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [lastPicked, setLastPicked] = useState(initialQuery);
 
@@ -52,10 +54,14 @@ export function LookupPicker({
       setLoading(true);
       fetch(trimmed)
         .then((rows) => {
-          if (!cancelled) setItems(rows);
+          if (cancelled) return;
+          setItems(rows);
+          setFailed(false);
         })
         .catch(() => {
-          if (!cancelled) setItems([]);
+          if (cancelled) return;
+          setItems([]);
+          setFailed(true);
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
@@ -110,6 +116,7 @@ export function LookupPicker({
           </button>
         ))}
       </AnchoredDropdown>
+      <LookupNote typed={query} picked={lastPicked} failed={failed} />
     </>
   );
 }

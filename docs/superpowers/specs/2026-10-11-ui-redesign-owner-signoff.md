@@ -111,7 +111,12 @@ Each says what is shipped today and what to decide.
       baby, complications and medicines used to fail without a word.
     - The refer-out form cannot be saved until the earlier record has been
       read, because saving blind would add a second one.
-    - The Labour ID field was removed from the baby form.
+    - The read-only Labour ID field was removed from the pre-labour tab.
+    - Search boxes (hospital, doctor, ICD-10, medicines) save only a row picked
+      from the list, as before. Text typed and not picked now says so in amber,
+      and names the earlier choice that would be saved instead.
+    - An open vital-signs or partograph form stays, with what was typed, when
+      the connection drops during a save.
 
 ## Privacy / PDPA (data protection owner)
 

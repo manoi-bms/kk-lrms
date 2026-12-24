@@ -4,7 +4,7 @@
 // replaces the 5-field inline editor with a modal dialog that exposes every
 // field in the Delphi form, grouped by clinical section.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import type { ReactNode } from 'react';
 
@@ -291,6 +291,25 @@ describe('PartographTab entry dialog — Batch 1', () => {
       expect(within(dlg).getByRole('alert')).toHaveTextContent(/บันทึก.*ไม่สำเร็จ.*rest 501/),
     );
     confirm.mockRestore();
+  });
+
+  it('losing the connection during a save keeps the form and what was typed', async () => {
+    mockUpsert.mockRejectedValue(new Error('rest 500'));
+    await openTable([makeRow({ contraction_duration_sec: 40, contraction_strength: 'Moderate' })]);
+    await waitFor(() => expect(screen.getByText('140')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /^แก้ไข$/ }));
+    const dlg = await screen.findByRole('dialog');
+    const fhr = within(dlg).getByDisplayValue('140');
+    fireEvent.change(fhr, { target: { value: '151' } });
+    const reads = mockGet.mock.calls.length;
+    mockGet.mockRejectedValue(new Error('BMS down'));
+    fireEvent.click(within(dlg).getByRole('button', { name: /^บันทึก$/ }));
+    await waitFor(() => expect(mockGet.mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(within(screen.getByRole('dialog')).getByDisplayValue('151')).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent(/ไม่สำเร็จ/);
   });
 
   it('delete inside dialog calls deletePartograph after confirm', async () => {

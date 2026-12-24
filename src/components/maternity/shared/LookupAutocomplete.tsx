@@ -18,6 +18,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnchoredDropdown } from './AnchoredDropdown';
 import { FORM_INPUT } from './DrawerForm';
+import { LookupNote } from './LookupNote';
 
 export interface LookupItem {
   /** Stored value (committed to the form / DB). */
@@ -66,6 +67,7 @@ export function LookupAutocomplete({
   const [items, setItems] = useState<LookupItem[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   // lastPicked tracks "what string represents an already-resolved pick".
   // Search stays inactive while query equals this — so re-rendering with
@@ -104,10 +106,14 @@ export function LookupAutocomplete({
       setLoading(true);
       fetch(trimmed)
         .then((rows) => {
-          if (!cancelled) setItems(rows);
+          if (cancelled) return;
+          setItems(rows);
+          setFailed(false);
         })
         .catch(() => {
-          if (!cancelled) setItems([]);
+          if (cancelled) return;
+          setItems([]);
+          setFailed(true);
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
@@ -165,6 +171,7 @@ export function LookupAutocomplete({
           </button>
         ))}
       </AnchoredDropdown>
+      <LookupNote typed={query} picked={lastPicked} failed={failed} />
     </>
   );
 }

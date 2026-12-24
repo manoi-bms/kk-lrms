@@ -125,7 +125,9 @@ export function PartographTab({ an, occupant }: { an: string; occupant?: BedOccu
     [alerts],
   );
 
-  if (!config || isLoading || error) {
+  // A reload that fails behind an open form must not take the form, and what was
+  // typed in it, away.
+  if (!config || isLoading || (error && !dialog.open)) {
     return <TabStatus hasSession={!!config} error={error as Error | undefined} />;
   }
 

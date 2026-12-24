@@ -6,7 +6,7 @@
 // note_date / note_time, plus the nurse_note_id PK minted via
 // get_serialnumber.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import type { ReactNode } from 'react';
 
@@ -305,6 +305,29 @@ describe('VitalsTab — entry dialog (Batch 2.1)', () => {
     fireEvent.click(within(dlg).getByRole('button', { name: /^บันทึก$/ }));
     expect(await within(dlg).findByRole('alert')).toHaveTextContent(/บันทึก.*ไม่สำเร็จ.*rest 500/);
     expect(within(dlg).getByLabelText('pulse')).toHaveValue('92');
+  });
+
+  it('losing the connection during a save keeps the form, and what was typed, until it is back', async () => {
+    mockBmsSession.mockReturnValue({ config: cfg, userInfo });
+    mockGet.mockResolvedValue([]);
+    mockUpsert.mockRejectedValue(new Error('rest 500'));
+    render(<VitalsTab an="AN1" />, { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: /เพิ่มข้อมูลใหม่/ }));
+    const dlg = await screen.findByRole('dialog');
+    fireEvent.change(within(dlg).getByLabelText('pulse'), { target: { value: '99' } });
+    const reads = mockGet.mock.calls.length;
+    mockGet.mockRejectedValue(new Error('BMS down'));
+    fireEvent.click(within(dlg).getByRole('button', { name: /^บันทึก$/ }));
+    await waitFor(() => expect(mockGet.mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(within(screen.getByRole('dialog')).getByLabelText('pulse')).toHaveValue('99');
+    expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent(/ไม่สำเร็จ/);
+
+    // With the form closed, the tab says it could not be read.
+    fireEvent.click(within(dlg).getByRole('button', { name: 'ยกเลิก' }));
+    expect(await screen.findByText(/โหลดไม่สำเร็จ.*BMS down/)).toBeInTheDocument();
   });
 
   it('save is blocked when no clinical value is entered', async () => {

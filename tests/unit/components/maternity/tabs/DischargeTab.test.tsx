@@ -51,6 +51,7 @@ import {
   dischargePatient,
   getPatientIptDischarge,
   getPatientReferOut,
+  searchDoctors,
 } from '@/services/maternity-ward';
 import { DischargeTab } from '@/components/maternity/tabs/DischargeTab';
 import type { BedOccupancy } from '@/types/maternity-ward';
@@ -205,6 +206,29 @@ describe('DischargeTab CRUD', () => {
     fireEvent.click(screen.getByRole('button', { name: 'บันทึกร่าง' }));
     expect(await screen.findByText(/บันทึกร่างแล้ว/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
+    confirm.mockRestore();
+  });
+
+  it('a doctor cleared with the switch is not named anywhere after it', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    mockDischarge.mockResolvedValue(undefined);
+    vi.mocked(searchDoctors).mockResolvedValue([{ code: 'D7', name: 'นพ.ทดสอบ' }] as never);
+    render(<DischargeTab occupant={baseOccupant} />, { wrapper });
+    flipConfirmToggleOn();
+    fireEvent.change(screen.getByLabelText('dch_doctor'), { target: { value: 'ทด' } });
+    fireEvent.click(await screen.findByRole('button', { name: /นพ\.ทดสอบ/ }));
+    expect(screen.getByLabelText('dch_doctor')).toHaveValue('นพ.ทดสอบ');
+
+    flipConfirmToggleOn(); // off: the date, the time and the doctor are cleared
+    expect(screen.getByLabelText('dch_doctor')).toHaveValue('');
+    flipConfirmToggleOn();
+    setDate('19/4/2569');
+    setTime('14:30');
+    fireEvent.click(screen.getByRole('button', { name: /ยืนยันการจำหน่าย/ }));
+    await screen.findByText(/ดำเนินการจำหน่ายเรียบร้อย/);
+    expect(mockDischarge.mock.calls[0][3]).toMatchObject({ dch_doctor: null });
+    expect(screen.queryByDisplayValue('นพ.ทดสอบ')).toBeNull();
+    expect(screen.queryByText('นพ.ทดสอบ')).toBeNull();
     confirm.mockRestore();
   });
 

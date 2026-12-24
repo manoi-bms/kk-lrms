@@ -160,7 +160,7 @@ function ChoiceField({
   return (
     <div className="flex flex-col gap-1.5">
       <FieldLabel required={required}>{label}</FieldLabel>
-      {list && list.data === undefined ? (
+      {list && list.data === undefined && (
         <div className="flex flex-wrap items-center gap-3 text-label text-ink-muted">
           <span>{list.error ? 'โหลดตัวเลือกไม่ได้' : 'กำลังโหลดตัวเลือก…'}</span>
           {!!list.error && (
@@ -169,7 +169,8 @@ function ChoiceField({
             </FormButton>
           )}
         </div>
-      ) : (
+      )}
+      {options.length > 0 && (
         <SimpleChipRow ariaLabel={label} options={options} selected={selected} onPick={onPick} />
       )}
     </div>
@@ -198,8 +199,13 @@ const yesNo = (yes: string, no: string) => [
   { value: 'Y', label: yes },
 ];
 
-export function ReferOutDialog({
-  open,
+/** Mounted per opening: every opening reads the earlier referral again and
+ *  starts from it, never from what an earlier opening left behind. */
+export function ReferOutDialog({ open, ...props }: ReferOutDialogProps) {
+  return open ? <ReferOutForm {...props} /> : null;
+}
+
+function ReferOutForm({
   config,
   userInfo,
   hcode,
@@ -209,38 +215,38 @@ export function ReferOutDialog({
   defaultTime,
   onClose,
   onSaved,
-}: ReferOutDialogProps) {
+}: Omit<ReferOutDialogProps, 'open'>) {
+  const [openingId] = useState(Math.random);
   const [draft, setDraft] = useState<DraftState>(EMPTY_DRAFT);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   // Lookups
   const causes = useSWR(
-    open && config ? ['refer-cause-list', config.apiUrl] : null,
+    config ? ['refer-cause-list', config.apiUrl] : null,
     () => listReferCauses(config!),
     { revalidateOnFocus: false },
   );
   const types = useSWR(
-    open && config ? ['refer-type-list', config.apiUrl] : null,
+    config ? ['refer-type-list', config.apiUrl] : null,
     () => listReferTypes(config!),
     { revalidateOnFocus: false },
   );
   const emergencies = useSWR(
-    open && config ? ['refer-emergency-list', config.apiUrl] : null,
+    config ? ['refer-emergency-list', config.apiUrl] : null,
     () => listReferoutEmergencyTypes(config!),
     { revalidateOnFocus: false },
   );
 
   // Existing referout — populates the dialog so the nurse can edit.
   const existing = useSWR<ReferOutRow | null>(
-    open && config ? ['referout', config.apiUrl, an] : null,
+    config ? ['referout', config.apiUrl, an, openingId] : null,
     () => getPatientReferOut(config!, an),
     { revalidateOnFocus: false },
   );
 
-  // Hydrate the draft when the dialog opens or when the existing row arrives.
+  // Fill the form once the earlier record, or its absence, is known.
   useEffect(() => {
-    if (!open) return;
     const row = existing.data;
     if (row) {
       const num = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
@@ -284,7 +290,7 @@ export function ReferOutDialog({
         refer_time: defaultTime ?? '',
       });
     }
-  }, [open, existing.data, existing.isLoading, defaultDate, defaultTime]);
+  }, [existing.data, existing.isLoading, defaultDate, defaultTime]);
 
   async function save() {
     if (!config || !userInfo) return;
@@ -346,11 +352,12 @@ export function ReferOutDialog({
 
   // The record is written whole, one per admission: without the earlier one a
   // save would add a second.
-  const unread = existing.data === undefined;
+  const waiting = existing.data === undefined;
+  const unread = waiting || !!existing.error;
 
   return (
     <EntryDialog
-      open={open}
+      open
       title="ส่งต่อโรงพยาบาล"
       status={
         <p className="text-label text-ink-muted">
@@ -364,207 +371,222 @@ export function ReferOutDialog({
       saving={saving}
       error={
         existing.error ? (
-          <span className="flex flex-wrap items-center justify-between gap-3">
-            อ่านข้อมูลส่งต่อเดิมไม่ได้ จึงยังบันทึกไม่ได้ (รายละเอียด: {(existing.error as Error).message})
-            <FormButton small onClick={() => void existing.mutate()}>
-              ลองใหม่
-            </FormButton>
-          </span>
+          <>
+            {saveError && <p>{saveError}</p>}
+            <span className="flex flex-wrap items-center justify-between gap-3">
+              อ่านข้อมูลส่งต่อเดิมไม่ได้ จึงยังบันทึกไม่ได้ (รายละเอียด: {(existing.error as Error).message})
+              <FormButton small onClick={() => void existing.mutate()}>
+                ลองใหม่
+              </FormButton>
+            </span>
+          </>
         ) : (
           saveError
         )
       }
       blocked={unread || !config || !userInfo ? 'รอข้อมูลเดิมจาก HOSxP' : undefined}
+      enterSaves={false}
       onSubmit={() => void save()}
       onCancel={onClose}
     >
-      <FormSection title="ปลายทาง" cols="grid-cols-2 lg:grid-cols-4">
-        <div className="flex flex-col gap-1 col-span-2">
-          <FieldLabel required hint={draft.refer_hospcode && `รหัส ${draft.refer_hospcode}`}>
-            โรงพยาบาลปลายทาง
-          </FieldLabel>
-          <LookupAutocomplete
-            ariaLabel="refer_hospcode_search"
-            placeholder="พิมพ์ชื่อหรือรหัสโรงพยาบาล"
-            value={draft.refer_hospcode}
-            valueLabel={draft.refer_hospcode_name}
-            fetch={async (q) =>
-              config
-                ? (await searchHospcodes(config, q)).map<LookupItem>((r) => ({
-                    value: r.hospcode,
-                    primary: r.name,
-                    secondary: r.hospcode,
-                  }))
-                : []
-            }
-            onPick={(it) =>
-              setDraft((d) => ({ ...d, refer_hospcode: it.value, refer_hospcode_name: it.primary }))
-            }
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <FieldLabel>วันที่ส่งต่อ</FieldLabel>
-          <FormInput
-            ariaLabel="refer_date"
-            type="date"
-            value={draft.refer_date}
-            onChange={(v) => setF('refer_date', v)}
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <FieldLabel>เวลาส่งต่อ</FieldLabel>
-          <FormInput
-            ariaLabel="refer_time"
-            type="time"
-            value={draft.refer_time.slice(0, 5)}
-            onChange={(v) => setF('refer_time', v)}
-          />
-        </div>
-        <div className="flex flex-col gap-1 col-span-2">
-          <FieldLabel hint={draft.doctor && `รหัส ${draft.doctor}`}>แพทย์ผู้ส่งต่อ</FieldLabel>
-          <LookupAutocomplete
-            ariaLabel="refer_doctor"
-            placeholder="พิมพ์ชื่อหรือรหัสแพทย์"
-            value={draft.doctor}
-            valueLabel={draft.doctor_name}
-            fetch={async (q) =>
-              config
-                ? (await searchDoctors(config, q)).map<LookupItem>((r) => ({
-                    value: r.code,
-                    primary: r.name,
-                    secondary: r.code,
-                  }))
-                : []
-            }
-            onPick={(it) => setDraft((d) => ({ ...d, doctor: it.value, doctor_name: it.primary }))}
-          />
-        </div>
-        <div className="flex flex-col gap-1 col-span-2">
-          <FieldLabel hint={draft.spclty && `รหัส ${draft.spclty}`}>แผนกที่ส่งต่อ</FieldLabel>
-          <LookupAutocomplete
-            ariaLabel="refer_spclty"
-            placeholder="พิมพ์ชื่อแผนก เช่น สูติกรรม"
-            value={draft.spclty}
-            valueLabel={draft.spclty_name}
-            fetch={async (q) =>
-              config
-                ? (await searchSpecialties(config, q)).map<LookupItem>((r) => ({
-                    value: r.spclty,
-                    primary: r.name,
-                    secondary: r.spclty,
-                  }))
-                : []
-            }
-            onPick={(it) => setDraft((d) => ({ ...d, spclty: it.value, spclty_name: it.primary }))}
-          />
-        </div>
-      </FormSection>
+      {/* Locked until the earlier record is in: it would replace what was typed. */}
+      <fieldset disabled={waiting} className="space-y-5 [&>section:first-child]:border-t-0">
+        <FormSection title="ปลายทาง" cols="grid-cols-2 lg:grid-cols-4">
+          <div className="flex flex-col gap-1 col-span-2">
+            <FieldLabel required hint={draft.refer_hospcode && `รหัส ${draft.refer_hospcode}`}>
+              โรงพยาบาลปลายทาง
+            </FieldLabel>
+            <LookupAutocomplete
+              ariaLabel="refer_hospcode_search"
+              placeholder="พิมพ์ชื่อหรือรหัสโรงพยาบาล"
+              value={draft.refer_hospcode}
+              valueLabel={draft.refer_hospcode_name}
+              fetch={async (q) =>
+                config
+                  ? (await searchHospcodes(config, q)).map<LookupItem>((r) => ({
+                      value: r.hospcode,
+                      primary: r.name,
+                      secondary: r.hospcode,
+                    }))
+                  : []
+              }
+              onPick={(it) =>
+                setDraft((d) => ({
+                  ...d,
+                  refer_hospcode: it.value,
+                  refer_hospcode_name: it.primary,
+                }))
+              }
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <FieldLabel>วันที่ส่งต่อ</FieldLabel>
+            <FormInput
+              ariaLabel="refer_date"
+              type="date"
+              value={draft.refer_date}
+              onChange={(v) => setF('refer_date', v)}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <FieldLabel>เวลาส่งต่อ</FieldLabel>
+            <FormInput
+              ariaLabel="refer_time"
+              type="time"
+              value={draft.refer_time.slice(0, 5)}
+              onChange={(v) => setF('refer_time', v)}
+            />
+          </div>
+          <div className="flex flex-col gap-1 col-span-2">
+            <FieldLabel hint={draft.doctor && `รหัส ${draft.doctor}`}>แพทย์ผู้ส่งต่อ</FieldLabel>
+            <LookupAutocomplete
+              ariaLabel="refer_doctor"
+              placeholder="พิมพ์ชื่อหรือรหัสแพทย์"
+              value={draft.doctor}
+              valueLabel={draft.doctor_name}
+              fetch={async (q) =>
+                config
+                  ? (await searchDoctors(config, q)).map<LookupItem>((r) => ({
+                      value: r.code,
+                      primary: r.name,
+                      secondary: r.code,
+                    }))
+                  : []
+              }
+              onPick={(it) =>
+                setDraft((d) => ({ ...d, doctor: it.value, doctor_name: it.primary }))
+              }
+            />
+          </div>
+          <div className="flex flex-col gap-1 col-span-2">
+            <FieldLabel hint={draft.spclty && `รหัส ${draft.spclty}`}>แผนกที่ส่งต่อ</FieldLabel>
+            <LookupAutocomplete
+              ariaLabel="refer_spclty"
+              placeholder="พิมพ์ชื่อแผนก เช่น สูติกรรม"
+              value={draft.spclty}
+              valueLabel={draft.spclty_name}
+              fetch={async (q) =>
+                config
+                  ? (await searchSpecialties(config, q)).map<LookupItem>((r) => ({
+                      value: r.spclty,
+                      primary: r.name,
+                      secondary: r.spclty,
+                    }))
+                  : []
+              }
+              onPick={(it) =>
+                setDraft((d) => ({ ...d, spclty: it.value, spclty_name: it.primary }))
+              }
+            />
+          </div>
+        </FormSection>
 
-      <FormSection title="เหตุผลและความเร่งด่วน" cols="grid-cols-1">
-        <ChoiceField
-          label="เหตุผลการส่งต่อ"
-          list={causes}
-          required
-          options={(causes.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
-          selected={draft.refer_cause}
-          onPick={(v) => setF('refer_cause', v)}
-        />
-        <ChoiceField
-          label="ประเภทการส่งต่อ"
-          list={types}
-          required
-          options={(types.data ?? []).map((t) => ({
-            value: String(t.refer_type),
-            label: t.refer_type_name,
-          }))}
-          selected={draft.refer_type}
-          onPick={(v) => setF('refer_type', v)}
-        />
-        <ChoiceField
-          label="ระดับความเร่งด่วน"
-          list={emergencies}
-          options={[
-            { value: '', label: 'ไม่ระบุ' },
-            ...(emergencies.data ?? []).map((e) => ({
-              value: String(e.referout_emergency_type_id),
-              label: e.referout_emergency_type_name,
-            })),
-          ]}
-          selected={draft.referout_emergency_type_id}
-          onPick={(v) => setF('referout_emergency_type_id', v)}
-        />
-      </FormSection>
+        <FormSection title="เหตุผลและความเร่งด่วน" cols="grid-cols-1">
+          <ChoiceField
+            label="เหตุผลการส่งต่อ"
+            list={causes}
+            required
+            options={(causes.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
+            selected={draft.refer_cause}
+            onPick={(v) => setF('refer_cause', v)}
+          />
+          <ChoiceField
+            label="ประเภทการส่งต่อ"
+            list={types}
+            required
+            options={(types.data ?? []).map((t) => ({
+              value: String(t.refer_type),
+              label: t.refer_type_name,
+            }))}
+            selected={draft.refer_type}
+            onPick={(v) => setF('refer_type', v)}
+          />
+          <ChoiceField
+            label="ระดับความเร่งด่วน"
+            list={emergencies}
+            options={[
+              { value: '', label: 'ไม่ระบุ' },
+              ...(emergencies.data ?? []).map((e) => ({
+                value: String(e.referout_emergency_type_id),
+                label: e.referout_emergency_type_name,
+              })),
+            ]}
+            selected={draft.referout_emergency_type_id}
+            onPick={(v) => setF('referout_emergency_type_id', v)}
+          />
+        </FormSection>
 
-      <FormSection title="ข้อมูลที่ปลายทางต้องรู้" cols="grid-cols-1 sm:grid-cols-2">
-        <div className="flex flex-col gap-1">
-          <FieldLabel>วินิจฉัยเบื้องต้น</FieldLabel>
-          <FormInput
-            ariaLabel="pre_diagnosis"
-            value={draft.pre_diagnosis}
-            onChange={(v) => setF('pre_diagnosis', v)}
-            placeholder="เช่น ตกเลือดหลังคลอด"
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <FieldLabel hint={draft.pdx && `รหัส ${draft.pdx}`}>โรคหลักตาม ICD-10</FieldLabel>
-          <LookupAutocomplete
-            ariaLabel="pdx"
-            placeholder="พิมพ์รหัสหรือชื่อโรค"
-            value={draft.pdx}
-            valueLabel={draft.pdx_name}
-            fetch={async (q) =>
-              config
-                ? (await searchIcd10(config, q)).map<LookupItem>((r) => ({
-                    value: r.code,
-                    primary: r.tname || r.name,
-                    secondary: r.code,
-                  }))
-                : []
-            }
-            onPick={(it) => setDraft((d) => ({ ...d, pdx: it.value, pdx_name: it.primary }))}
-          />
-        </div>
-        {NOTES.map(({ name, label, placeholder }) => (
-          <NoteField
-            key={name}
-            name={name}
-            label={label}
-            placeholder={placeholder}
-            value={draft[name]}
-            onChange={(v) => setF(name, v)}
-          />
-        ))}
-      </FormSection>
+        <FormSection title="ข้อมูลที่ปลายทางต้องรู้" cols="grid-cols-1 sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <FieldLabel>วินิจฉัยเบื้องต้น</FieldLabel>
+            <FormInput
+              ariaLabel="pre_diagnosis"
+              value={draft.pre_diagnosis}
+              onChange={(v) => setF('pre_diagnosis', v)}
+              placeholder="เช่น ตกเลือดหลังคลอด"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <FieldLabel hint={draft.pdx && `รหัส ${draft.pdx}`}>โรคหลักตาม ICD-10</FieldLabel>
+            <LookupAutocomplete
+              ariaLabel="pdx"
+              placeholder="พิมพ์รหัสหรือชื่อโรค"
+              value={draft.pdx}
+              valueLabel={draft.pdx_name}
+              fetch={async (q) =>
+                config
+                  ? (await searchIcd10(config, q)).map<LookupItem>((r) => ({
+                      value: r.code,
+                      primary: r.tname || r.name,
+                      secondary: r.code,
+                    }))
+                  : []
+              }
+              onPick={(it) => setDraft((d) => ({ ...d, pdx: it.value, pdx_name: it.primary }))}
+            />
+          </div>
+          {NOTES.map(({ name, label, placeholder }) => (
+            <NoteField
+              key={name}
+              name={name}
+              label={label}
+              placeholder={placeholder}
+              value={draft[name]}
+              onChange={(v) => setF(name, v)}
+            />
+          ))}
+        </FormSection>
 
-      <FormSection title="ทีมส่งต่อและพาหนะ" cols="grid-cols-2 lg:grid-cols-4">
-        <ChoiceField
-          label="แพทย์ร่วมเดินทาง"
-          options={yesNo('ไปด้วย', 'ไม่ไป')}
-          selected={draft.with_doctor}
-          onPick={(v) => setF('with_doctor', v === 'Y' ? 'Y' : 'N')}
-        />
-        <ChoiceField
-          label="พยาบาลร่วมเดินทาง"
-          options={yesNo('ไปด้วย', 'ไม่ไป')}
-          selected={draft.with_nurse}
-          onPick={(v) => setF('with_nurse', v === 'Y' ? 'Y' : 'N')}
-        />
-        <ChoiceField
-          label="รถพยาบาล"
-          options={yesNo('ใช้', 'ไม่ใช้')}
-          selected={draft.with_ambulance}
-          onPick={(v) => setF('with_ambulance', v === 'Y' ? 'Y' : 'N')}
-        />
-        <div className="flex flex-col gap-1">
-          <FieldLabel>ทะเบียนรถ</FieldLabel>
-          <FormInput
-            ariaLabel="car_registration_no"
-            value={draft.car_registration_no}
-            onChange={(v) => setF('car_registration_no', v)}
-            placeholder="กข 1234 ขอนแก่น"
+        <FormSection title="ทีมส่งต่อและพาหนะ" cols="grid-cols-2 lg:grid-cols-4">
+          <ChoiceField
+            label="แพทย์ร่วมเดินทาง"
+            options={yesNo('ไปด้วย', 'ไม่ไป')}
+            selected={draft.with_doctor}
+            onPick={(v) => setF('with_doctor', v === 'Y' ? 'Y' : 'N')}
           />
-        </div>
-      </FormSection>
+          <ChoiceField
+            label="พยาบาลร่วมเดินทาง"
+            options={yesNo('ไปด้วย', 'ไม่ไป')}
+            selected={draft.with_nurse}
+            onPick={(v) => setF('with_nurse', v === 'Y' ? 'Y' : 'N')}
+          />
+          <ChoiceField
+            label="รถพยาบาล"
+            options={yesNo('ใช้', 'ไม่ใช้')}
+            selected={draft.with_ambulance}
+            onPick={(v) => setF('with_ambulance', v === 'Y' ? 'Y' : 'N')}
+          />
+          <div className="flex flex-col gap-1">
+            <FieldLabel>ทะเบียนรถ</FieldLabel>
+            <FormInput
+              ariaLabel="car_registration_no"
+              value={draft.car_registration_no}
+              onChange={(v) => setF('car_registration_no', v)}
+              placeholder="กข 1234 ขอนแก่น"
+            />
+          </div>
+        </FormSection>
+      </fieldset>
     </EntryDialog>
   );
 }
