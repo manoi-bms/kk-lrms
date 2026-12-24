@@ -121,6 +121,12 @@ describe('HospitalsPage — roster rows', () => {
     await screen.findByTestId('hospital-row-10670');
     expect(cells('hospital-row-10670')[2]).toHaveTextContent('ไม่ทราบ');
     expect(cells('hospital-row-10995')[2]).toHaveTextContent(/^0$/);
+    // The level heading adds up to nothing known either, so it is not 0.
+    // (The page holds the table and the phone cards; both carry the heading.)
+    const heading = (name: string) =>
+      screen.getAllByRole('heading', { name: new RegExp(name) })[0].parentElement;
+    expect(heading(HOSPITAL_LEVELS[HospitalLevel.A_S].nameTh)).toHaveTextContent('ห้องคลอด ไม่ทราบ');
+    expect(heading(HOSPITAL_LEVELS[HospitalLevel.M2].nameTh)).toHaveTextContent('ห้องคลอด 0');
   });
 
   it('classifies each row by sync freshness and shows relative sync age', async () => {

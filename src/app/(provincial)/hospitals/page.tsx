@@ -229,6 +229,11 @@ function RosterCard({
 }
 
 function LevelHeading({ group: g }: { group: RosterGroup }) {
+  // A total of nothing is only zero when every hospital in it sent data.
+  const total = (n: number) =>
+    n === 0 && g.hospitals.some((h) => knownCount(0, h.lastSyncAt) === null)
+      ? 'ไม่ทราบ'
+      : n.toLocaleString('en-US');
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4">
       <h3 className="text-body-lg font-semibold text-ink">
@@ -236,8 +241,8 @@ function LevelHeading({ group: g }: { group: RosterGroup }) {
         <span className="text-label font-normal text-ink-muted">{g.hospitals.length} แห่ง</span>
       </h3>
       <p className="flex flex-wrap gap-x-3 text-caption font-normal text-ink-muted">
-        <span>ANC {g.stats.anc.toLocaleString('en-US')}</span>
-        <span>ห้องคลอด {g.stats.labor}</span>
+        <span>ANC {total(g.stats.anc)}</span>
+        <span>ห้องคลอด {total(g.stats.labor)}</span>
         {g.stats.high > 0 && <span>เสี่ยงสูง {g.stats.high}</span>}
       </p>
     </div>
