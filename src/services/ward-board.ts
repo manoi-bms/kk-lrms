@@ -7,6 +7,7 @@
 // needs the clinical owner's sign-off, not a UI edit.
 import type { BedOccupancyFull, BedSlot } from '@/types/maternity-ward';
 import { isNewbornAdmitType } from '@/config/hosxp-admit-types';
+import { ACTIVE_PHASE_FROM_CM } from '@/config/labour-progress';
 
 /**
  * Split the ward's HOSxP admissions into the patients this board counts and
@@ -30,7 +31,7 @@ export function splitWardOccupants<T extends Pick<BedOccupancyFull, 'ipt_admit_t
 export const PROLONGED_LATENT_RULE = { minHours: 12, cervixBelowCm: 4 } as const;
 
 /** Cervix (cm) at which the tile reads active, then transition. */
-export const LABOUR_STAGE_CM = { activeFrom: 4, transitionFrom: 7 } as const;
+export const LABOUR_STAGE_CM = { activeFrom: ACTIVE_PHASE_FROM_CM, transitionFrom: 7 } as const;
 
 export type LabourStageKind = 'prolongedLatent' | 'transition' | 'active' | 'latent';
 

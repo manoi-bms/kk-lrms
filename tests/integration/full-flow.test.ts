@@ -663,23 +663,23 @@ describe('Full Flow Integration Tests', () => {
       // At T+2h (which is before the action line's start of T+6h), action line returns first value = 4
       expect(entries[1].actionLineCm).toBe(4);
 
-      // Entry 2: 5cm at T+4h -> alert line at T+4h: started at T+2h with 4cm, rate 1cm/hr => 4 + 2 = 6
+      // Entry 2: 5cm at T+4h -> alert line at T+4h: started at T+2h with 4cm, rate 1.2cm/hr => 4 + 2.4
       expect(entries[2].dilationCm).toBe(5);
-      expect(entries[2].alertLineCm).toBe(6);
+      expect(entries[2].alertLineCm).toBeCloseTo(6.4);
       // Action line at T+4h: action line at T+6h is 4cm, T+4h is before that => 4
       expect(entries[2].actionLineCm).toBe(4);
 
-      // Entry 3: 6cm at T+6h -> alert line: 4 + 4 = 8
+      // Entry 3: 6cm at T+6h -> alert line: 4 + 4.8
       expect(entries[3].dilationCm).toBe(6);
-      expect(entries[3].alertLineCm).toBe(8);
+      expect(entries[3].alertLineCm).toBeCloseTo(8.8);
       // Action line at T+6h: action line starts at T+6h with 4cm => 4
       expect(entries[3].actionLineCm).toBe(4);
 
-      // Entry 4: 7cm at T+8h -> alert line: 4 + 6 = 10
+      // Entry 4: 7cm at T+8h -> alert line: full (10 cm) since T+7h
       expect(entries[4].dilationCm).toBe(7);
       expect(entries[4].alertLineCm).toBe(10);
-      // Action line at T+8h: action started at T+6h (4cm), T+7h (5cm), T+8h (6cm) => 6
-      expect(entries[4].actionLineCm).toBe(6);
+      // Action line at T+8h: action started at T+6h (4cm), two hours at 1.2 => 6.4
+      expect(entries[4].actionLineCm).toBeCloseTo(6.4);
     });
 
     it('returns empty entries for no vital signs', () => {

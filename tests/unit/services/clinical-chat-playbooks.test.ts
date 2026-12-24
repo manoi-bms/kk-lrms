@@ -18,6 +18,7 @@ import {
 import { RISK_LEVELS } from '@/config/risk-levels';
 import { RiskLevel } from '@/types/domain';
 import { REFERRAL_SLA } from '@/config/referral-sla';
+import { ACTIVE_PHASE_FROM_CM, ACTIVE_PHASE_RATE_TH } from '@/config/labour-progress';
 import { ANC_MAX_GA_WEEKS, ANC_LAST_VISIT_MAX_AGE_DAYS } from '@/config/anc-freshness';
 import { chatToolSurface } from '@/config/clinical-chat-tools';
 
@@ -89,5 +90,12 @@ describe('chat playbooks — thresholds track the enforcing constants (anti-drif
     for (const severity of ['INFO', 'WARN', 'ALERT', 'CRITICAL']) {
       expect(body).toContain(severity);
     }
+  });
+
+  it('the partograph playbook quotes the start and the rate the alert line uses', () => {
+    const body = findPlaybook('partograph-reading')?.body ?? '';
+    expect(body).toContain(`${ACTIVE_PHASE_FROM_CM} ซม.`);
+    expect(body).toContain(ACTIVE_PHASE_RATE_TH);
+    expect(body).not.toContain('1 ซม./ชม.');
   });
 });

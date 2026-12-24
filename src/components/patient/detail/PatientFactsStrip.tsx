@@ -1,6 +1,7 @@
 // The five figures a labour patient is judged by, in one row under her name.
 import { FactGrid, type Fact } from '@/components/shared/FactGrid';
 import { gestationFact } from '@/components/shared/pregnancy-facts';
+import { isActivePhase } from '@/config/labour-progress';
 import { LABOUR_PHASE_LABEL_TH } from '@/config/obstetric-display';
 import { CPD_MAX_SCORE, RISK_LEVELS } from '@/config/risk-levels';
 import { formatDurationTh, formatRelativeAge } from '@/lib/relative-time';
@@ -16,7 +17,7 @@ const VITALS_LATE_AFTER_HOURS = 1;
 function cervixFact(last: Timed<number> | null): Fact {
   const base = { label: 'ปากมดลูก', value: last?.value ?? null, unit: 'ซม.' };
   if (last === null) return { ...base, note: 'รอประเมิน' };
-  const phase = last.value < 4 ? 'latent' : last.value <= 7 ? 'active' : 'transition';
+  const phase = !isActivePhase(last.value) ? 'latent' : last.value <= 7 ? 'active' : 'transition';
   return {
     ...base,
     note: `${LABOUR_PHASE_LABEL_TH[phase]} ${formatRelativeAge(last.at)}ก่อน`,

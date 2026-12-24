@@ -89,9 +89,11 @@ describe('LaborProgressCard — characterization', () => {
 
   it.each([
     [3, 'latent'],
+    [3.5, 'latent'],
+    [4, 'active'],
     [7, 'active'],
     [8, 'transition'],
-  ] as const)('dilation %s cm → %s phase (card cut-offs ≤3 / ≤7 / >7)', (cm, phase) => {
+  ] as const)('dilation %s cm → %s phase (active from 4 cm, transition past 7)', (cm, phase) => {
     render(
       <LaborProgressCard
         partogramEntries={[
@@ -101,6 +103,32 @@ describe('LaborProgressCard — characterization', () => {
       />,
     );
     expect(screen.getByText(COPY.phase[phase])).toBeInTheDocument();
+  });
+
+  const point = (h: number, dilationCm: number) => ({
+    measuredAt: ago(h),
+    dilationCm,
+    alertLineCm: null,
+    actionLineCm: null,
+  });
+
+  it('measures the rate from the start of active labour, not through the slow latent hours', () => {
+    render(
+      <LaborProgressCard partogramEntries={[point(9, 2), point(3, 4), point(1, 7)]} contractions={[]} />,
+    );
+    expect(screen.getByText('1.5')).toBeInTheDocument(); // (7 − 4) cm / 2 h, not 5 cm / 8 h
+    expect(screen.queryByText(/ช้ากว่า/)).toBeNull();
+  });
+
+  it('calls 1 cm an hour slow: 1.2 to 1.5 is expected', () => {
+    render(<LaborProgressCard partogramEntries={[point(3, 4), point(1, 6)]} contractions={[]} />);
+    expect(screen.getByText('ช้ากว่า 1.2 ซม./ชม.')).toBeInTheDocument();
+  });
+
+  it('gives no rate for one reading in active labour', () => {
+    render(<LaborProgressCard partogramEntries={[point(9, 2), point(1, 5)]} contractions={[]} />);
+    expect(screen.queryByText(/ช้ากว่า/)).toBeNull();
+    expect(screen.queryByText('0.4')).toBeNull();
   });
 
   it('empty partogram shows the empty message', () => {

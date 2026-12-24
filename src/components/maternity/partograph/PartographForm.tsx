@@ -11,6 +11,15 @@ import type { CdssAlertDto, CdssSeverity, PartographObservationDto } from '@/typ
 import { assignLanes, selectTimeLabels } from './time-labels';
 import { countBySeverity } from '@/services/partogram';
 import { MIN_TEXT_PX } from '@/config/design-tokens';
+import {
+  ACTION_LINE_DELAY_HOURS,
+  ACTIVE_PHASE_FROM_CM,
+  ACTIVE_PHASE_RATE,
+  ACTIVE_PHASE_RATE_TH,
+  expectedDilationCm,
+  hoursToFullDilation,
+  isActivePhase,
+} from '@/config/labour-progress';
 
 export interface PartographFormHeader {
   an: string;
@@ -81,6 +90,7 @@ const C = {
   FHR_REF: '#383430',
   DIL: '#E02020',
   DIL_OK: '#408020',
+  EXPECTED: '#DDEBD2',
   DESC: '#606060',
   ALERT: '#808000',
   ACTION: '#A00000',
@@ -106,24 +116,27 @@ const C = {
 
 const chartW = P.LEFT_W + P.MAX_HOURS * P.HOUR_W;
 
+// The time axis starts at hour 0 (unlike the Delphi form, whose first column
+// reads 1). A table strip gives each hour a column centred on it; a plotted
+// strip has its axis on hour 0 and a line at every hour, so its labels take
+// half a column more. Readings line up from the top strip to the bottom one.
+const PLOT_LEFT_W = P.LEFT_W + P.HOUR_W / 2;
+const LAST_HOUR = P.MAX_HOURS - 1;
+
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
-function obsX(o: PartographObservationDto, firstMs: number): number {
-  // Port of ObsX: prefer hour_no; fall back to derived from firstDT.
-  const left = P.MARGIN + P.LEFT_W;
-  if (o.hourNo && o.hourNo > 0) {
-    return left + (o.hourNo - 1) * P.HOUR_W + P.HOUR_W / 2;
-  }
-  if (!firstMs || !o.observeDatetime) return -1;
-  const hrs = (Date.parse(o.observeDatetime) - firstMs) / 3_600_000;
-  return left + Math.round(hrs * P.HOUR_W) + P.HOUR_W / 2;
+const hourX = (hour: number): number => P.MARGIN + PLOT_LEFT_W + hour * P.HOUR_W;
+
+/** Hours since the first reading: HOSxP's hour_no counts from 1. */
+function obsHour(o: PartographObservationDto, firstMs: number): number {
+  if (o.hourNo && o.hourNo > 0) return o.hourNo - 1;
+  if (!firstMs || !o.observeDatetime) return NaN;
+  return (Date.parse(o.observeDatetime) - firstMs) / 3_600_000;
 }
 
-function obsHour(o: PartographObservationDto, firstMs: number): number {
-  // Port of ObsHour: 0-based hour offset.
-  if (o.hourNo && o.hourNo > 0) return o.hourNo - 1;
-  if (!firstMs || !o.observeDatetime) return 0;
-  return Math.max(0, Math.round((Date.parse(o.observeDatetime) - firstMs) / 3_600_000));
+function obsX(o: PartographObservationDto, firstMs: number): number {
+  const hour = obsHour(o, firstMs);
+  return Number.isFinite(hour) ? hourX(hour) : -1;
 }
 
 function firstObsMs(obs: PartographObservationDto[]): number {
@@ -232,9 +245,9 @@ function RowLabel({
 }
 
 function HourGrid({ x, y, w, h }: { x: number; y: number; w: number; h: number }) {
-  // Vertical major lines at every hour boundary + outer frame top/bottom.
+  // A vertical line every hour from the left edge + outer frame top/bottom.
   const lines: React.ReactElement[] = [];
-  for (let i = 0; i <= P.MAX_HOURS; i++) {
+  for (let i = 0; i * P.HOUR_W <= w; i++) {
     const px = x + i * P.HOUR_W;
     lines.push(
       <line key={`v${i}`} x1={px} y1={y} x2={px} y2={y + h} stroke={C.MAJOR} strokeWidth={0.5} />,
@@ -508,7 +521,7 @@ function FhrStrip({
   obs: PartographObservationDto[];
   firstMs: number;
 }) {
-  const chartLeft = x + P.LEFT_W;
+  const chartLeft = x + PLOT_LEFT_W;
   const chartTop = y + 8;
   const chartRight = x + w;
   const chartBottom = y + h - 10;
@@ -551,7 +564,7 @@ function FhrStrip({
 
   return (
     <g data-testid="strip-fhr">
-      <RowLabel x={x} y={y} w={P.LEFT_W} h={h} title="FETAL HEART" subtitle="RATE (bpm)" />
+      <RowLabel x={x} y={y} w={PLOT_LEFT_W} h={h} title="FETAL HEART" subtitle="RATE (bpm)" />
       <rect
         x={chartLeft}
         y={chartTop}
@@ -770,6 +783,49 @@ function CategoricalStrip({
 
 // ─── Strip: Cervix (Plot X + Alert/Action lines + phase headers) ───────────
 
+/** A straight reference line with its name written along it. */
+function ProgressLine({
+  line: { x1, y1, x2, y2 },
+  testid,
+  label,
+  color,
+  dash,
+}: {
+  line: { x1: number; y1: number; x2: number; y2: number };
+  testid: string;
+  label: string;
+  color: string;
+  dash?: string;
+}) {
+  const [mx, my] = [(x1 + x2) / 2, (y1 + y2) / 2];
+  const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+  return (
+    <>
+      <line
+        data-testid={testid}
+        x1={x1}
+        y1={y1}
+        x2={x2}
+        y2={y2}
+        stroke={color}
+        strokeWidth={2}
+        strokeDasharray={dash}
+      />
+      <text
+        x={mx}
+        y={my + 14}
+        fontSize={MIN_TEXT_PX}
+        fontWeight={700}
+        fill={color}
+        transform={`rotate(${angle}, ${mx}, ${my})`}
+        textAnchor="middle"
+      >
+        {label}
+      </text>
+    </>
+  );
+}
+
 function CervixStrip({
   x,
   y,
@@ -785,7 +841,7 @@ function CervixStrip({
   obs: PartographObservationDto[];
   firstMs: number;
 }) {
-  const chartLeft = x + P.LEFT_W;
+  const chartLeft = x + PLOT_LEFT_W;
   const chartTop = y + 18;
   const chartRight = x + w;
   const chartBottom = y + h - 2;
@@ -794,27 +850,38 @@ function CervixStrip({
   const yToPx = (v: number) =>
     chartBottom - ((v - yMin) / (yMax - yMin)) * (chartBottom - chartTop);
 
-  // Compute alert/action anchor: first observation with dilation >= 4.
-  let firstDilHour = 0;
-  let dilCm = 4;
-  for (const o of obs) {
-    if (o.cervicalDilationCm != null && o.cervicalDilationCm >= 4) {
-      firstDilHour = obsHour(o, firstMs);
-      dilCm = o.cervicalDilationCm;
-      break;
-    }
-  }
+  // The lines start at the first reading in active labour. A blank form shows
+  // them from hour 0 as a guide; while every reading is latent there are none.
+  const dilations = obs.filter((o) => (o.cervicalDilationCm ?? 0) > 0);
+  const firstActive = dilations.find((o) => isActivePhase(o.cervicalDilationCm!));
+  const start = firstActive
+    ? { hour: obsHour(firstActive, firstMs), cm: firstActive.cervicalDilationCm! }
+    : dilations.length === 0
+      ? { hour: 0, cm: ACTIVE_PHASE_FROM_CM }
+      : null;
 
-  const activeX = chartLeft + firstDilHour * P.HOUR_W + P.HOUR_W / 2;
-  const alertStartX = activeX;
-  const alertStartY = yToPx(dilCm);
-  const alertEndX = Math.min(
-    chartRight,
-    chartLeft + (firstDilHour + Math.round(10 - dilCm)) * P.HOUR_W + P.HOUR_W / 2,
-  );
-  const alertEndY = yToPx(10);
-  const actionStartX = alertStartX + 4 * P.HOUR_W;
-  const actionEndX = Math.min(chartRight, alertEndX + 4 * P.HOUR_W);
+  /** From `cm` at `hour` up to full dilation, or to the edge of the chart. */
+  const riseFrom = (hour: number, cm: number, rate: number) => {
+    const end = Math.min(hour + hoursToFullDilation(cm, rate), LAST_HOUR);
+    return {
+      x1: hourX(hour),
+      y1: yToPx(cm),
+      x2: hourX(end),
+      y2: yToPx(expectedDilationCm(cm, end - hour, rate)),
+    };
+  };
+  const { slowest, fastest } = ACTIVE_PHASE_RATE;
+  const alertLine = start && riseFrom(start.hour, start.cm, slowest);
+  const fastEdge = start && riseFrom(start.hour, start.cm, fastest);
+  const actionLine =
+    start && start.hour + ACTION_LINE_DELAY_HOURS < LAST_HOUR
+      ? riseFrom(start.hour + ACTION_LINE_DELAY_HOURS, start.cm, slowest)
+      : null;
+
+  const isBehind = (o: PartographObservationDto): boolean => {
+    const hours = start ? obsHour(o, firstMs) - start.hour : -1;
+    return start !== null && hours >= 0 && o.cervicalDilationCm! < expectedDilationCm(start.cm, hours);
+  };
 
   // Gridlines every 1 cm.
   const grid: React.ReactElement[] = [];
@@ -839,8 +906,9 @@ function CervixStrip({
 
   return (
     <g data-testid="strip-cervix">
-      <RowLabel x={x} y={y} w={P.LEFT_W} h={h} title="CERVIX (cm)" subtitle="Plot X" />
+      <RowLabel x={x} y={y} w={PLOT_LEFT_W} h={h} title="CERVIX (cm)" subtitle="Plot X" />
       <rect
+        data-role="plot-area"
         x={chartLeft}
         y={chartTop}
         width={chartRight - chartLeft}
@@ -849,10 +917,38 @@ function CervixStrip({
       />
       {grid}
       <HourGrid x={chartLeft} y={chartTop} w={chartRight - chartLeft} h={chartBottom - chartTop} />
+      {/* Expected progress, between the slowest and the fastest rate */}
+      {alertLine && fastEdge && (
+        <polygon
+          data-testid="cervix-expected-band"
+          points={[
+            [fastEdge.x1, fastEdge.y1],
+            [fastEdge.x2, fastEdge.y2],
+            [alertLine.x2, alertLine.y2],
+          ]
+            .map((p) => p.join(','))
+            .join(' ')}
+          fill={C.EXPECTED}
+        />
+      )}
+      <rect
+        x={x + 8}
+        y={chartBottom - 34}
+        width={12}
+        height={10}
+        fill={C.EXPECTED}
+        stroke={C.DIL_OK}
+      />
+      <text x={x + 24} y={chartBottom - 25} fontSize={MIN_TEXT_PX} fill={C.LABEL}>
+        คาดหวัง
+      </text>
+      <text x={x + 8} y={chartBottom - 9} fontSize={MIN_TEXT_PX} fill={C.LABEL}>
+        {ACTIVE_PHASE_RATE_TH}
+      </text>
       {/* Phase labels */}
-      {firstDilHour > 0 && (
+      {(start === null || start.hour > 0) && (
         <text
-          x={chartLeft + (firstDilHour * P.HOUR_W) / 2 - 30}
+          x={chartLeft + 6}
           y={y + 14}
           fontSize={MIN_TEXT_PX}
           fontWeight={700}
@@ -861,101 +957,62 @@ function CervixStrip({
           LATENT PHASE
         </text>
       )}
-      <text x={activeX + 10} y={y + 14} fontSize={MIN_TEXT_PX} fontWeight={700} fill={C.SECT_LBL}>
-        ACTIVE PHASE
-      </text>
-      <line x1={activeX} y1={y} x2={activeX} y2={chartTop - 1} stroke={C.MAJOR} />
-      {/* Alert line (solid olive) */}
-      <line
-        data-testid="cervix-alert-line"
-        x1={alertStartX}
-        y1={alertStartY}
-        x2={alertEndX}
-        y2={alertEndY}
-        stroke={C.ALERT}
-        strokeWidth={2}
-      />
-      {/* Action line (dashed maroon) */}
-      {actionStartX < chartRight && (
-        <line
-          data-testid="cervix-action-line"
-          x1={actionStartX}
-          y1={alertStartY}
-          x2={actionEndX}
-          y2={alertEndY}
-          stroke={C.ACTION}
-          strokeWidth={2}
-          strokeDasharray="6 4"
+      {alertLine && (
+        <>
+          <text
+            x={alertLine.x1 + 10}
+            y={y + 14}
+            fontSize={MIN_TEXT_PX}
+            fontWeight={700}
+            fill={C.SECT_LBL}
+          >
+            ACTIVE PHASE
+          </text>
+          <line x1={alertLine.x1} y1={y} x2={alertLine.x1} y2={chartTop - 1} stroke={C.MAJOR} />
+        </>
+      )}
+      {/* Alert line (solid olive), action line (dashed maroon) */}
+      {alertLine && (
+        <ProgressLine line={alertLine} testid="cervix-alert-line" label="ALERT" color={C.ALERT} />
+      )}
+      {actionLine && (
+        <ProgressLine
+          line={actionLine}
+          testid="cervix-action-line"
+          label="ACTION"
+          color={C.ACTION}
+          dash="6 4"
         />
       )}
-      {/* Diagonal text labels */}
-      {(() => {
-        const mx = (alertStartX + alertEndX) / 2;
-        const my = (alertStartY + alertEndY) / 2;
-        const angle =
-          (Math.atan2(alertEndY - alertStartY, alertEndX - alertStartX) * 180) / Math.PI;
-        return (
-          <>
-            <text
-              x={mx}
-              y={my - 6}
-              fontSize={MIN_TEXT_PX}
-              fontWeight={700}
-              fill={C.ALERT}
-              transform={`rotate(${angle}, ${mx}, ${my})`}
-              textAnchor="middle"
-            >
-              ALERT
-            </text>
-            {actionStartX < chartRight && (
-              <text
-                x={(actionStartX + actionEndX) / 2}
-                y={my - 6}
-                fontSize={MIN_TEXT_PX}
-                fontWeight={700}
-                fill={C.ACTION}
-                transform={`rotate(${angle}, ${(actionStartX + actionEndX) / 2}, ${my})`}
-                textAnchor="middle"
-              >
-                ACTION
-              </text>
-            )}
-          </>
-        );
-      })()}
       {/* Plot X marks */}
-      {obs
-        .filter((o) => o.cervicalDilationCm != null && o.cervicalDilationCm > 0)
-        .map((o) => {
-          const px = obsX(o, firstMs);
-          if (px < chartLeft || px > chartRight) return null;
-          const v = o.cervicalDilationCm!;
-          const py = yToPx(v);
-          // Color-code: red if behind alert line, green if ahead.
-          const expected = dilCm + (obsHour(o, firstMs) - firstDilHour);
-          const behind = v < expected;
-          const color = behind ? C.ABN : C.DIL_OK;
-          return (
-            <g key={o.id} data-role="cervix-x">
-              <line
-                x1={px - 6}
-                y1={py - 6}
-                x2={px + 7}
-                y2={py + 7}
-                stroke={color}
-                strokeWidth={2}
-              />
-              <line
-                x1={px - 6}
-                y1={py + 6}
-                x2={px + 7}
-                y2={py - 7}
-                stroke={color}
-                strokeWidth={2}
-              />
-            </g>
-          );
-        })}
+      {dilations.map((o) => {
+        const px = obsX(o, firstMs);
+        if (px < chartLeft || px > chartRight) return null;
+        const py = yToPx(o.cervicalDilationCm!);
+        // Red when behind the alert line, green when on it or ahead.
+        const behind = isBehind(o);
+        const color = behind ? C.ABN : C.DIL_OK;
+        return (
+          <g key={o.id} data-role="cervix-x" data-behind={behind}>
+            <line
+              x1={px - 6}
+              y1={py - 6}
+              x2={px + 7}
+              y2={py + 7}
+              stroke={color}
+              strokeWidth={2}
+            />
+            <line
+              x1={px - 6}
+              y1={py + 6}
+              x2={px + 7}
+              y2={py - 7}
+              stroke={color}
+              strokeWidth={2}
+            />
+          </g>
+        );
+      })}
       <StripFrame x={x} y={y} w={w} h={h} />
     </g>
   );
@@ -978,7 +1035,7 @@ function DescentStrip({
   obs: PartographObservationDto[];
   firstMs: number;
 }) {
-  const chartLeft = x + P.LEFT_W;
+  const chartLeft = x + PLOT_LEFT_W;
   const chartTop = y + 8;
   const chartRight = x + w;
   const chartBottom = y + h - 8;
@@ -1009,7 +1066,7 @@ function DescentStrip({
 
   return (
     <g data-testid="strip-descent">
-      <RowLabel x={x} y={y} w={P.LEFT_W} h={h} title="DESCENT" subtitle="Plot O   (5..0)" />
+      <RowLabel x={x} y={y} w={PLOT_LEFT_W} h={h} title="DESCENT" subtitle="Plot O   (5..0)" />
       <rect
         x={chartLeft}
         y={chartTop}
@@ -1041,12 +1098,11 @@ function HoursStrip({ x, y, w, h }: { x: number; y: number; w: number; h: number
   const chartLeft = x + P.LEFT_W;
   const chartRight = x + w;
   const cells: React.ReactElement[] = [];
-  for (let i = 1; i <= P.MAX_HOURS; i++) {
-    const cx = chartLeft + (i - 1) * P.HOUR_W + P.HOUR_W / 2;
+  for (let i = 0; i <= LAST_HOUR; i++) {
     cells.push(
       <text
         key={i}
-        x={cx}
+        x={hourX(i)}
         y={y + h / 2 + 4}
         fontSize={MIN_TEXT_PX}
         fontWeight={700}
@@ -1275,7 +1331,7 @@ function PulseBpStrip({
   obs: PartographObservationDto[];
   firstMs: number;
 }) {
-  const chartLeft = x + P.LEFT_W;
+  const chartLeft = x + PLOT_LEFT_W;
   const chartTop = y + 2;
   const chartRight = x + w;
   const chartBottom = y + h - 2;
@@ -1315,7 +1371,7 @@ function PulseBpStrip({
 
   return (
     <g data-testid="strip-pulse-bp">
-      <RowLabel x={x} y={y} w={P.LEFT_W} h={h} title="PULSE (.) &" subtitle="BP (arrows)" />
+      <RowLabel x={x} y={y} w={PLOT_LEFT_W} h={h} title="PULSE (.) &" subtitle="BP (arrows)" />
       <rect
         x={chartLeft}
         y={chartTop}

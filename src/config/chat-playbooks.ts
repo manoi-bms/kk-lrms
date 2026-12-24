@@ -13,6 +13,12 @@
 // src/skills/*.md): every threshold is INTERPOLATED from the same constant the
 // services enforce. Change RISK_LEVELS or REFERRAL_SLA and the playbook text
 // changes with it, so the bot can never quote a rule the app no longer applies.
+import {
+  ACTION_LINE_DELAY_HOURS,
+  ACTIVE_PHASE_FROM_CM,
+  ACTIVE_PHASE_RATE,
+  ACTIVE_PHASE_RATE_TH,
+} from '@/config/labour-progress';
 import { RiskLevel } from '@/types/domain';
 import { RISK_LEVELS } from '@/config/risk-levels';
 import { REFERRAL_SLA } from '@/config/referral-sla';
@@ -33,11 +39,6 @@ export interface ChatPlaybook {
 const LOW = RISK_LEVELS[RiskLevel.LOW];
 const MEDIUM = RISK_LEVELS[RiskLevel.MEDIUM];
 const HIGH = RISK_LEVELS[RiskLevel.HIGH];
-
-/** Alert line starts at this dilation; the action line sits 4h to its right.
- *  Mirrors calculateAlertLine/calculateActionLine in src/services/partogram.ts. */
-const ALERT_LINE_START_CM = 4;
-const ACTION_LINE_OFFSET_HOURS = 4;
 
 export const CHAT_PLAYBOOKS: readonly ChatPlaybook[] = [
   {
@@ -73,8 +74,9 @@ export const CHAT_PLAYBOOKS: readonly ChatPlaybook[] = [
       '# การอ่าน Partograph ใน KK-LRMS',
       '',
       '## เส้นอ้างอิง',
-      `- **Alert line** เริ่มคำนวณเมื่อปากมดลูกเปิด ${ALERT_LINE_START_CM} ซม. (อัตราอ้างอิง 1 ซม./ชม.)`,
-      `- **Action line** คือ alert line เลื่อนไปทางขวา ${ACTION_LINE_OFFSET_HOURS} ชั่วโมง`,
+      `- Active phase เริ่มเมื่อปากมดลูกเปิด ${ACTIVE_PHASE_FROM_CM} ซม. อัตราที่คาดหวังคือ ${ACTIVE_PHASE_RATE_TH}`,
+      `- **Alert line** เริ่มที่ชั่วโมงที่ 0 ของ active phase และเพิ่มขึ้น ${ACTIVE_PHASE_RATE.slowest} ซม. ทุก 1 ชั่วโมง`,
+      `- **Action line** คือ alert line เลื่อนไปทางขวา ${ACTION_LINE_DELAY_HOURS} ชั่วโมง`,
       '- กราฟที่ "ตกไปทางขวาของ alert line" = ความก้าวหน้าช้ากว่าที่ควร ต้องประเมินซ้ำ',
       '- กราฟที่ "ข้าม action line" = ต้องรายงานแพทย์/พิจารณาแทรกแซงทันที',
       '',

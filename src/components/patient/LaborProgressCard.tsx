@@ -3,6 +3,12 @@
 import { AlertTriangle } from 'lucide-react';
 import { FactGrid, type Fact } from '@/components/shared/FactGrid';
 import { SectionCard } from '@/components/shared/SectionCard';
+import {
+  ACTIVE_PHASE_FROM_CM,
+  ACTIVE_PHASE_RATE,
+  FULL_DILATION_CM,
+  isActivePhase,
+} from '@/config/labour-progress';
 import { CONTRACTION_LABEL_TH, LABOUR_PHASE_LABEL_TH } from '@/config/obstetric-display';
 import { cn } from '@/lib/utils';
 import type { ContractionEntry } from '@/types/api';
@@ -29,33 +35,33 @@ interface LaborProgressCardProps {
 
 type Phase = keyof typeof LABOUR_PHASE_LABEL_TH;
 
-/** Upper end of the latent and active phases on this card, in cm. */
-const LATENT_MAX_CM = 3;
+/** Past this the card reads as transition, in cm. */
 const ACTIVE_MAX_CM = 7;
-const FULL_CM = 10;
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
 function getPhase(cm: number): Phase {
-  if (cm <= LATENT_MAX_CM) return 'latent';
+  if (!isActivePhase(cm)) return 'latent';
   return cm <= ACTIVE_MAX_CM ? 'active' : 'transition';
 }
 
 /**
- * Calculate dilation rate in cm/hour between the earliest and latest entries.
- * Returns null if fewer than 2 entries or if time difference is zero.
+ * Dilation rate in cm/hour. Once active labour has started it is measured from
+ * there: slow hours in the latent phase are normal and would hide a good pace.
+ * Null with fewer than 2 readings to compare, or no time between them.
  */
 function calcDilationRate(entries: PartogramEntry[]): number | null {
-  if (entries.length < 2) return null;
-
   const sorted = [...entries].sort(
     (a, b) => new Date(a.measuredAt).getTime() - new Date(b.measuredAt).getTime(),
   );
+  const activeFrom = sorted.findIndex((e) => isActivePhase(e.dilationCm));
+  const compared = activeFrom === -1 ? sorted : sorted.slice(activeFrom);
+  if (compared.length < 2) return null;
 
-  const first = sorted[0];
-  const last = sorted[sorted.length - 1];
+  const first = compared[0];
+  const last = compared[compared.length - 1];
 
   const timeDiffHours =
     (new Date(last.measuredAt).getTime() - new Date(first.measuredAt).getTime()) / (1000 * 60 * 60);
@@ -78,7 +84,7 @@ function newest<T extends { measuredAt: string }>(entries: readonly T[]): T | nu
 // ---------------------------------------------------------------------------
 
 function DilationScale({ cm }: { cm: number }) {
-  const at = (v: number) => `${(Math.min(Math.max(v, 0), FULL_CM) / FULL_CM) * 100}%`;
+  const at = (v: number) => `${(Math.min(Math.max(v, 0), FULL_DILATION_CM) / FULL_DILATION_CM) * 100}%`;
   return (
     <div>
       <div className="flex items-baseline gap-2">
@@ -93,7 +99,7 @@ function DilationScale({ cm }: { cm: number }) {
             style={{ width: at(cm) }}
           />
           {/* Where one phase ends and the next begins. */}
-          {[LATENT_MAX_CM, ACTIVE_MAX_CM].map((v) => (
+          {[ACTIVE_PHASE_FROM_CM, ACTIVE_MAX_CM].map((v) => (
             <div
               key={v}
               className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-surface-card"
@@ -102,12 +108,12 @@ function DilationScale({ cm }: { cm: number }) {
           ))}
         </div>
         <div className="relative mt-1 h-5 text-caption tabular-nums text-ink-muted">
-          {[0, LATENT_MAX_CM, ACTIVE_MAX_CM, FULL_CM].map((v) => (
+          {[0, ACTIVE_PHASE_FROM_CM, ACTIVE_MAX_CM, FULL_DILATION_CM].map((v) => (
             <span
               key={v}
               className={cn(
                 'absolute',
-                v === FULL_CM ? '-translate-x-full' : v > 0 && '-translate-x-1/2',
+                v === FULL_DILATION_CM ? '-translate-x-full' : v > 0 && '-translate-x-1/2',
               )}
               style={{ left: at(v) }}
             >
@@ -150,14 +156,14 @@ export function LaborProgressCard({ partogramEntries, contractions }: LaborProgr
 
   const rate = calcDilationRate(partogramEntries ?? []);
   const contraction = newest(contractions);
-  // Past the latent phase, 1 cm an hour is the expected pace.
-  const slow = rate !== null && rate < 1 && getPhase(latest.dilationCm) !== 'latent';
+  const slow =
+    rate !== null && rate < ACTIVE_PHASE_RATE.slowest && isActivePhase(latest.dilationCm);
   const facts: Fact[] = [
     {
       label: 'อัตราการขยาย',
       value: rate === null ? null : rate.toFixed(1),
       unit: 'ซม./ชม.',
-      ...(slow ? { tone: 'warn' as const, note: 'ช้ากว่า 1 ซม./ชม.' } : {}),
+      ...(slow ? { tone: 'warn' as const, note: `ช้ากว่า ${ACTIVE_PHASE_RATE.slowest} ซม./ชม.` } : {}),
     },
     {
       label: 'การหดรัดตัวล่าสุด',

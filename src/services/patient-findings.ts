@@ -2,6 +2,7 @@
 // CPD score, and the one line under her name. Pure and client-safe. The cut-offs
 // were moved here unchanged from the patient page's panels; where they differ
 // from the hospital page is listed in the owner sign-off document.
+import { isActivePhase } from '@/config/labour-progress';
 import type { Fact, FactTone } from '@/components/shared/FactGrid';
 import {
   GA_TERM_LABEL_TH,
@@ -436,7 +437,7 @@ function admissionTemperature(v: number): Verdict {
 
 function admissionCervix(v: number): Verdict {
   if (v >= 8) return { tone: 'danger', note: 'มาถึงใกล้คลอด' };
-  return v >= 4
+  return isActivePhase(v)
     ? { tone: 'warn', note: LABOUR_PHASE_LABEL_TH.active }
     : { note: LABOUR_PHASE_LABEL_TH.latent };
 }

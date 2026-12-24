@@ -5,9 +5,20 @@ import { obs, tAt } from './partogram-cdss-fixtures';
 const { analyzeCervix } = _internals;
 
 describe('analyzeCervix — rules 10/11 alert/action line', () => {
-  it('on-track 1cm/h progression → no alert', () => {
-    const list = [obs({ cervicalDilationCm: 4 }, tAt(0)), obs({ cervicalDilationCm: 5 }, tAt(60))];
+  it.each([1.2, 1.5])('%s cm/h, inside the expected 1.2-1.5 → no alert', (rate) => {
+    const list = [
+      obs({ cervicalDilationCm: 4 }, tAt(0)),
+      obs({ cervicalDilationCm: 4 + rate }, tAt(60)),
+      obs({ cervicalDilationCm: 4 + rate * 3 }, tAt(180)),
+    ];
     expect(analyzeCervix(list)).toEqual([]);
+  });
+  it('1 cm/h is slower than expected → ALERT', () => {
+    const list = [obs({ cervicalDilationCm: 4 }, tAt(0)), obs({ cervicalDilationCm: 6 }, tAt(120))];
+    const a = analyzeCervix(list);
+    expect(a.map((x) => [x.severity, x.message])).toEqual([
+      ['ALERT', 'ปากมดลูก 6.0 ซม. เลย Alert line (คาด 6.4)'],
+    ]);
   });
   it('4cm at 0h, 4.5cm at 1h → ALERT (Alert line)', () => {
     const list = [
@@ -18,19 +29,17 @@ describe('analyzeCervix — rules 10/11 alert/action line', () => {
     const alertLine = a.find((x) => x.severity === 'ALERT' && x.section === 'CERVIX');
     expect(alertLine).toBeDefined();
     expect(alertLine!.obsIndex).toBe(1);
-    expect(alertLine!.message).toBe('ปากมดลูก 4.5 ซม. เลย Alert line (คาด 5.0)');
+    expect(alertLine!.message).toBe('ปากมดลูก 4.5 ซม. เลย Alert line (คาด 5.2)');
   });
-  it('4cm at 0h, 0.5cm at 1h → CRITICAL (Action line)', () => {
-    // expected = 4 + 1 = 5; 0.5 < (5 - 4) = 1 → action line
+  it('4 cm at 0h, 6 cm at 6h → CRITICAL (Action line)', () => {
+    // The action line runs 4 h behind the alert line: 4 + 1.2 × (6 − 4) = 6.4.
     const list = [
       obs({ cervicalDilationCm: 4 }, tAt(0)),
-      obs({ cervicalDilationCm: 0.5 }, tAt(60)),
+      obs({ cervicalDilationCm: 6 }, tAt(6 * 60)),
     ];
-    const a = analyzeCervix(list);
-    // Skip rule applies: dilation <= 0? 0.5 > 0, so it does evaluate.
-    const action = a.find((x) => x.severity === 'CRITICAL' && x.section === 'CERVIX');
-    expect(action).toBeDefined();
-    expect(action!.message).toBe('ปากมดลูก 0.5 ซม. เลย Action line (คาด 5.0+)');
+    const action = analyzeCervix(list).find((x) => x.message.includes('Action line'));
+    expect(action?.severity).toBe('CRITICAL');
+    expect(action?.message).toBe('ปากมดลูก 6.0 ซม. เลย Action line (คาด 10.0+)');
   });
   it('skips obs with dilation 0 / null when checking alert line', () => {
     const list = [
@@ -56,8 +65,8 @@ describe('analyzeCervix — 10cm dilation cap (rules 10/11)', () => {
   });
 
   it('still flags genuinely slow progress below 10 cm against the WHO Alert and Action lines', () => {
-    // Anchor 4 cm at t0: Alert line hits 10 cm at t0+6h; Action line hits 8 cm at t0+8h and 10 cm at t0+10h.
-    // 9 cm at t0+8h: behind Alert line (10 cm) but ahead of Action line (8 cm) -> ALERT.
+    // Anchor 4 cm at t0: Alert line hits 10 cm at t0+5h; Action line hits 8.8 cm at t0+8h and 10 cm at t0+9h.
+    // 9 cm at t0+8h: behind Alert line (10 cm) but ahead of Action line (8.8 cm) -> ALERT.
     const alertOnly = analyzeCervix([
       obs({ cervicalDilationCm: 4 }, tAt(0)),
       obs({ cervicalDilationCm: 9 }, tAt(8 * 60)),
@@ -65,7 +74,7 @@ describe('analyzeCervix — 10cm dilation cap (rules 10/11)', () => {
     expect(alertOnly.length).toBe(1);
     expect(alertOnly[0].severity).toBe('ALERT');
 
-    // 9 cm at t0+11h: 1h past the Action line (10 cm at t0+10h) -> CRITICAL.
+    // 9 cm at t0+11h: 2h past the Action line (10 cm at t0+9h) -> CRITICAL.
     const pastAction = analyzeCervix([
       obs({ cervicalDilationCm: 4 }, tAt(0)),
       obs({ cervicalDilationCm: 9 }, tAt(11 * 60)),

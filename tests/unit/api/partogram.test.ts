@@ -153,10 +153,9 @@ describe('Partogram API Logic', () => {
 
     // Alert line at start time (4cm) should be 4
     expect(entries[0].alertLineCm).toBe(4);
-    // Alert line at +1 hour should be 5 (1cm/hour progression)
-    expect(entries[1].alertLineCm).toBe(5);
-    // Alert line at +2 hours should be 6
-    expect(entries[2].alertLineCm).toBe(6);
+    // 1.2 cm more every hour after that
+    expect(entries[1].alertLineCm).toBeCloseTo(5.2);
+    expect(entries[2].alertLineCm).toBeCloseTo(6.4);
 
     // Action line is 4 hours behind alert line in dilation
     // At the alert line start time, action line = alert line value at time - 4h

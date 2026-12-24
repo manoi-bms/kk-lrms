@@ -9,6 +9,7 @@
 
 import { useMemo, useState } from 'react';
 import type { PartographRow } from '@/types/maternity-ward';
+import { isActivePhase } from '@/config/labour-progress';
 import { LABOUR_PHASE_LABEL_TH } from '@/config/obstetric-display';
 import { formatRelativeTime } from '@/lib/utils';
 import type { ChipTone } from './shared/DraggableChips';
@@ -457,7 +458,8 @@ export function PartographEntryDialog({
   const dilationNow = toFloatOrNull(draft.cervical_dilation_cm);
   const prevDil = prevRow?.cervical_dilation_cm ?? null;
   const phase =
-    (dilationNow !== null && dilationNow >= 4) || (prevDil !== null && prevDil >= 4)
+    (dilationNow !== null && isActivePhase(dilationNow)) ||
+    (prevDil !== null && isActivePhase(prevDil))
       ? 'active'
       : 'latent';
   const lastEntry = prevRow?.observe_datetime ?? null;

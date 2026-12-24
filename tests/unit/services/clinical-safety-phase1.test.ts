@@ -36,7 +36,7 @@ describe('P0-5: Partograph CDSS safety fixes', () => {
       expect(action?.obsIndex).toBe(1);
     });
 
-    it('fires CRITICAL for 6 cm -> 7 cm after 6 hours (Action Line is at 8 cm)', () => {
+    it('fires CRITICAL for 6 cm -> 7 cm after 6 hours (Action Line is at 8.4 cm)', () => {
       const alerts = analyzeCervix([
         obs({ cervicalDilationCm: 6 }, tAt(0)),
         obs({ cervicalDilationCm: 7 }, tAt(6 * 60)),
@@ -48,7 +48,7 @@ describe('P0-5: Partograph CDSS safety fixes', () => {
       expect(action).toBeDefined();
     });
 
-    it('fires CRITICAL for 4 cm -> 9 cm after 11 hours (1h past Action Line hitting 10 cm at 10h)', () => {
+    it('fires CRITICAL for 4 cm -> 9 cm after 11 hours (2h past Action Line hitting 10 cm at 9h)', () => {
       const alerts = analyzeCervix([
         obs({ cervicalDilationCm: 4 }, tAt(0)),
         obs({ cervicalDilationCm: 9 }, tAt(11 * 60)),

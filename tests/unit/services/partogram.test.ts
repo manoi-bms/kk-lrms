@@ -7,29 +7,37 @@ import {
 } from '@/services/partogram';
 
 describe('Partogram Service', () => {
+  // The owner's rule (2026-12-24): active phase from 4 cm, hourly steps,
+  // 1.2-1.5 cm an hour expected. The alert line is the slow edge, 1.2.
   describe('calculateAlertLine', () => {
-    it('starts at 4cm dilation and progresses 1cm/hr', () => {
-      const startTime = new Date('2024-01-01T08:00:00Z');
-      const alertLine = calculateAlertLine(startTime, 4);
+    it('starts at 4 cm and gains 1.2 cm every hour, reaching 10 cm at hour 5', () => {
+      const line = calculateAlertLine(new Date('2024-01-01T08:00:00Z'), 4);
 
-      // Should generate points from 4cm to 10cm at 1cm/hr
-      expect(alertLine.length).toBe(7); // 4, 5, 6, 7, 8, 9, 10
-      expect(alertLine[0].dilationCm).toBe(4);
-      expect(alertLine[0].measuredAt).toBe('2024-01-01T08:00:00.000Z');
-
-      expect(alertLine[1].dilationCm).toBe(5);
-      expect(alertLine[1].measuredAt).toBe('2024-01-01T09:00:00.000Z');
-
-      expect(alertLine[6].dilationCm).toBe(10);
-      expect(alertLine[6].measuredAt).toBe('2024-01-01T14:00:00.000Z');
+      expect(line.map((p) => Number(p.dilationCm.toFixed(2)))).toEqual([4, 5.2, 6.4, 7.6, 8.8, 10]);
+      expect(line.map((p) => p.measuredAt.slice(11, 16))).toEqual([
+        '08:00',
+        '09:00',
+        '10:00',
+        '11:00',
+        '12:00',
+        '13:00',
+      ]);
     });
 
-    it('handles custom start dilation', () => {
-      const startTime = new Date('2024-01-01T10:00:00Z');
-      const alertLine = calculateAlertLine(startTime, 6);
+    it('starts at her own dilation when labour is first seen later, and still ends at 10 cm', () => {
+      const line = calculateAlertLine(new Date('2024-01-01T10:00:00Z'), 6);
 
-      expect(alertLine[0].dilationCm).toBe(6);
-      expect(alertLine.length).toBe(5); // 6, 7, 8, 9, 10
+      expect(line[0].dilationCm).toBe(6);
+      expect(line.at(-1)).toEqual({ measuredAt: '2024-01-01T13:20:00.000Z', dilationCm: 10 });
+    });
+
+    it('ends at 10 cm for a half-centimetre start too', () => {
+      const line = calculateAlertLine(new Date('2024-01-01T10:00:00Z'), 4.5);
+      expect(line.at(-1)?.dilationCm).toBe(10);
+    });
+
+    it('is a single point once the cervix is already full', () => {
+      expect(calculateAlertLine(new Date('2024-01-01T10:00:00Z'), 10)).toHaveLength(1);
     });
   });
 
@@ -44,7 +52,7 @@ describe('Partogram Service', () => {
       expect(actionLine[0].dilationCm).toBe(4);
       expect(actionLine[0].measuredAt).toBe('2024-01-01T12:00:00.000Z'); // +4 hours
 
-      expect(actionLine[1].dilationCm).toBe(5);
+      expect(actionLine[1].dilationCm).toBeCloseTo(5.2);
       expect(actionLine[1].measuredAt).toBe('2024-01-01T13:00:00.000Z');
     });
   });

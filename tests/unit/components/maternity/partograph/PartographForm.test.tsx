@@ -107,6 +107,97 @@ describe('PartographForm (SVG port of PartographRenderUnit)', () => {
     expect(cervix.querySelector('[data-testid="cervix-action-line"]')).not.toBeNull();
   });
 
+  describe('the alert line starts at hour 0 (owner, 2026-12-24)', () => {
+    const strip = (id: string) => screen.getByTestId(id);
+    const num = (el: Element | null, name: string) => Number(el?.getAttribute(name));
+    const alertLine = () => strip('strip-cervix').querySelector('[data-testid="cervix-alert-line"]');
+    /** Where the hours row prints a given hour. */
+    const hourX = (hour: number) =>
+      num(
+        Array.from(strip('strip-hours').querySelectorAll('text')).find(
+          (t) => t.textContent === String(hour) && t.getAttribute('text-anchor') === 'middle',
+        ) ?? null,
+        'x',
+      );
+    const show = (observations: PartographObservationDto[]) =>
+      render(<PartographForm header={header} observations={observations} alerts={[]} />);
+
+    it('counts the hours from 0', () => {
+      show([]);
+      expect(hourX(0)).toBeGreaterThan(0);
+      expect(hourX(1) - hourX(0)).toBe(30);
+      expect(hourX(24)).toBeNaN();
+    });
+
+    it('draws the axis of the cervix chart on hour 0, and starts the line there at 4 cm', () => {
+      show([makeObs({ cervicalDilationCm: 4, hourNo: 1 })]);
+      const plot = strip('strip-cervix').querySelector('[data-role="plot-area"]');
+      expect(num(plot, 'x')).toBe(hourX(0));
+      expect(num(alertLine(), 'x1')).toBe(hourX(0));
+    });
+
+    it('rises 1.2 cm an hour: 4 cm at hour 0, 10 cm at hour 5', () => {
+      show([makeObs({ cervicalDilationCm: 4, hourNo: 1 })]);
+      expect(num(alertLine(), 'x2')).toBeCloseTo(hourX(5));
+      const action = strip('strip-cervix').querySelector('[data-testid="cervix-action-line"]');
+      expect(num(action, 'x1')).toBeCloseTo(hourX(4));
+      expect(num(action, 'x2')).toBeCloseTo(hourX(9));
+    });
+
+    it('shades the expected 1.2-1.5 cm an hour, and says so', () => {
+      show([makeObs({ cervicalDilationCm: 4, hourNo: 1 })]);
+      const band = strip('strip-cervix').querySelector('[data-testid="cervix-expected-band"]');
+      const xs = (band?.getAttribute('points') ?? '').split(' ').map((p) => Number(p.split(',')[0]));
+      expect(xs[0]).toBeCloseTo(hourX(0));
+      expect(xs[1]).toBeCloseTo(hourX(4)); // 1.5 cm an hour
+      expect(xs[2]).toBeCloseTo(hourX(5)); // 1.2 cm an hour
+      expect(strip('strip-cervix')).toHaveTextContent('1.2–1.5 ซม./ชม.');
+    });
+
+    it('starts where active labour starts when she was first seen in the latent phase', () => {
+      show([
+        makeObs({ id: 'a', hourNo: 1, cervicalDilationCm: 2 }),
+        makeObs({ id: 'b', hourNo: 4, cervicalDilationCm: 4 }),
+      ]);
+      expect(num(alertLine(), 'x1')).toBe(hourX(3));
+      expect(strip('strip-cervix')).toHaveTextContent('LATENT PHASE');
+    });
+
+    it('draws no line while every reading is under 4 cm', () => {
+      show([
+        makeObs({ id: 'a', hourNo: 1, cervicalDilationCm: 2 }),
+        makeObs({ id: 'b', hourNo: 5, cervicalDilationCm: 3 }),
+      ]);
+      expect(alertLine()).toBeNull();
+      expect(strip('strip-cervix')).toHaveTextContent('LATENT PHASE');
+      expect(strip('strip-cervix')).not.toHaveTextContent('ACTIVE PHASE');
+      expect(strip('strip-cervix').querySelectorAll('[data-behind="true"]')).toHaveLength(0);
+    });
+
+    it('marks a reading behind the line, and never a full cervix', () => {
+      show([
+        makeObs({ id: 'a', hourNo: 1, cervicalDilationCm: 4 }),
+        makeObs({ id: 'b', hourNo: 3, cervicalDilationCm: 6 }), // 6.4 expected
+        makeObs({ id: 'c', hourNo: 9, cervicalDilationCm: 10 }),
+      ]);
+      const marks = Array.from(strip('strip-cervix').querySelectorAll('[data-role="cervix-x"]'));
+      expect(marks.map((m) => m.getAttribute('data-behind'))).toEqual(['false', 'true', 'false']);
+    });
+
+    it('stops the line at the edge of the chart without bending it', () => {
+      show([
+        makeObs({ id: 'a', hourNo: 1, cervicalDilationCm: 2 }),
+        makeObs({ id: 'b', hourNo: 22, cervicalDilationCm: 4 }),
+      ]);
+      const [x1, x2] = [num(alertLine(), 'x1'), num(alertLine(), 'x2')];
+      const [y1, y2] = [num(alertLine(), 'y1'), num(alertLine(), 'y2')];
+      const plot = strip('strip-cervix').querySelector('[data-role="plot-area"]');
+      const cmPx = num(plot, 'height') / 9; // the scale runs from 1 to 10 cm
+      expect(x2).toBeLessThanOrEqual(num(plot, 'x') + num(plot, 'width'));
+      expect((y1 - y2) / cmPx).toBeCloseTo(((x2 - x1) / 30) * 1.2);
+    });
+  });
+
   it('cervix strip renders LATENT / ACTIVE phase labels', () => {
     render(<PartographForm header={header} observations={[]} alerts={[]} />);
     const cervix = screen.getByTestId('strip-cervix');

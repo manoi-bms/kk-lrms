@@ -6,36 +6,47 @@ import type {
   CdssAlertDto,
   PartographObservationDto,
 } from '@/types/api';
+import {
+  ACTION_LINE_DELAY_HOURS,
+  ACTIVE_PHASE_FROM_CM,
+  expectedDilationCm,
+  FULL_DILATION_CM,
+  hoursToFullDilation,
+  isActivePhase,
+} from '@/config/labour-progress';
 
 interface AlertLinePoint {
   measuredAt: string;
   dilationCm: number;
 }
 
+const HOUR_MS = 3_600_000;
+
 /**
- * Calculate alert line starting at given dilation (default 4cm)
- * progressing at 1cm/hour up to 10cm.
+ * Alert line: hourly points from the start of active labour, at the slowest
+ * expected rate, ending at full dilation.
  */
-export function calculateAlertLine(startTime: Date, startDilation: number = 4): AlertLinePoint[] {
+export function calculateAlertLine(
+  startTime: Date,
+  startDilation: number = ACTIVE_PHASE_FROM_CM,
+): AlertLinePoint[] {
+  const point = (hours: number, dilationCm: number): AlertLinePoint => ({
+    measuredAt: new Date(startTime.getTime() + Math.round(hours * HOUR_MS)).toISOString(),
+    dilationCm,
+  });
+  const toFull = hoursToFullDilation(startDilation);
   const points: AlertLinePoint[] = [];
-  for (let cm = startDilation; cm <= 10; cm++) {
-    const hoursFromStart = cm - startDilation;
-    const time = new Date(startTime.getTime() + hoursFromStart * 3600000);
-    points.push({
-      measuredAt: time.toISOString(),
-      dilationCm: cm,
-    });
-  }
+  for (let h = 0; h < toFull; h++) points.push(point(h, expectedDilationCm(startDilation, h)));
+  points.push(point(toFull, FULL_DILATION_CM));
   return points;
 }
 
-/**
- * Calculate action line — same dilation values as alert line
- * but offset 4 hours to the right.
- */
+/** Action line: the alert line, a fixed number of hours later. */
 export function calculateActionLine(alertLineEntries: AlertLinePoint[]): AlertLinePoint[] {
   return alertLineEntries.map((entry) => ({
-    measuredAt: new Date(new Date(entry.measuredAt).getTime() + 4 * 3600000).toISOString(),
+    measuredAt: new Date(
+      new Date(entry.measuredAt).getTime() + ACTION_LINE_DELAY_HOURS * HOUR_MS,
+    ).toISOString(),
     dilationCm: entry.dilationCm,
   }));
 }
@@ -47,13 +58,12 @@ interface VitalSignInput {
 
 /**
  * Generate partogram entries from vital signs data.
- * Alert/action lines start computing once dilation reaches 4cm.
+ * Alert/action lines start at the first reading in active labour.
  */
 export function generatePartogramEntries(vitalSigns: VitalSignInput[]): PartogramEntry[] {
   if (vitalSigns.length === 0) return [];
 
-  // Find when active phase starts (first measurement at >= 4cm)
-  const activePhaseIndex = vitalSigns.findIndex((vs) => vs.cervixCm >= 4);
+  const activePhaseIndex = vitalSigns.findIndex((vs) => isActivePhase(vs.cervixCm));
 
   let alertLine: AlertLinePoint[] = [];
   let actionLine: AlertLinePoint[] = [];
@@ -70,7 +80,7 @@ export function generatePartogramEntries(vitalSigns: VitalSignInput[]): Partogra
     let alertLineCm: number | null = null;
     let actionLineCm: number | null = null;
 
-    if (activePhaseIndex >= 0 && vs.cervixCm >= 4) {
+    if (activePhaseIndex >= 0 && isActivePhase(vs.cervixCm)) {
       // Interpolate alert line value at this time
       alertLineCm = interpolateLineValue(alertLine, vsTime);
       actionLineCm = interpolateLineValue(actionLine, vsTime);
@@ -322,22 +332,19 @@ function analyzeCervix(obs: PartographObservationDto[]): CdssAlertDto[] {
   const out: CdssAlertDto[] = [];
   if (obs.length === 0) return out;
 
-  // Rules 10/11 — Alert/Action line, anchored at first dil >= 4 cm.
-  const firstActiveIdx = firstIndexAtDilation(obs, 4);
+  // Rules 10/11 — Alert/Action line, anchored at the first active-phase reading.
+  const firstActiveIdx = firstIndexAtDilation(obs, ACTIVE_PHASE_FROM_CM);
   if (firstActiveIdx >= 0) {
     const anchorDt = obs[firstActiveIdx].observeDatetime;
     const anchorDil = obs[firstActiveIdx].cervicalDilationCm ?? 0;
     for (let i = firstActiveIdx + 1; i < obs.length; i++) {
       const d = obs[i].cervicalDilationCm;
       if (d === null || d <= 0) continue;
-      // WHO Partograph: Alert line advances 1 cm/h from anchorDil up to 10 cm;
-      // Action line is the same line offset 4 h to the right, also capped at
-      // 10 cm. Computing `rawExpected - 4` BEFORE clamping avoids the >=6 cm
-      // blind spot where clamping expected to 10 pinned actionLine at 6 cm,
-      // while full dilation (10 cm) still satisfies `10 < 10 === false`.
-      const rawExpected = anchorDil + hoursBetween(obs[i].observeDatetime, anchorDt);
-      const alertLineCm = Math.min(10, rawExpected);
-      const actionLineCm = Math.min(10, rawExpected - 4);
+      // The rate differs from the Pascal original (1 cm/h); see labour-progress.
+      // Both lines stop at full dilation, so a full cervix is never behind.
+      const hours = hoursBetween(obs[i].observeDatetime, anchorDt);
+      const alertLineCm = expectedDilationCm(anchorDil, hours);
+      const actionLineCm = expectedDilationCm(anchorDil, hours - ACTION_LINE_DELAY_HOURS);
       if (d < actionLineCm) {
         out.push({
           severity: 'CRITICAL',
@@ -361,7 +368,7 @@ function analyzeCervix(obs: PartographObservationDto[]): CdssAlertDto[] {
   let latentStart: string | null = null;
   for (let i = 0; i < obs.length; i++) {
     const d = obs[i].cervicalDilationCm;
-    if (d !== null && d >= 4) {
+    if (d !== null && isActivePhase(d)) {
       allLatent = false;
       break;
     }
@@ -667,7 +674,7 @@ function analyzeTimeGaps(obs: PartographObservationDto[]): CdssAlertDto[] {
   for (let i = 1; i < obs.length; i++) {
     const gapH = hoursBetween(obs[i].observeDatetime, obs[i - 1].observeDatetime);
     const d = obs[i].cervicalDilationCm;
-    if (gapH > 4 && d !== null && d >= 4) {
+    if (gapH > 4 && d !== null && isActivePhase(d)) {
       out.push({
         severity: 'WARN',
         section: 'TIME',
