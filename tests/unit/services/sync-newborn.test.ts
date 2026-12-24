@@ -232,6 +232,23 @@ describe('newborn polling sync', () => {
     expect(journey[0].care_stage).toBe('DELIVERED');
   });
 
+  // Production Postgres runs in UTC, where a time with no zone lands 7 hours late.
+  it('fallback: stores the birth at the Thai clock time HOSxP recorded', async () => {
+    await db.execute(`SET TIME ZONE 'UTC'`);
+    try {
+      await syncNewbornsFromPregnancyRows(db, HOSPITAL_ID, [
+        makePregnancyRow('AN001', { labor_date: '2026-07-01T02:30:00' }),
+      ]);
+      const [{ born_at }] = await db.query<{ born_at: string | Date }>(
+        `SELECT born_at FROM cached_newborns WHERE journey_id = ?`,
+        [JOURNEY_ID],
+      );
+      expect(new Date(born_at).toISOString()).toBe('2026-06-30T19:30:00.000Z');
+    } finally {
+      await db.execute(`SET TIME ZONE LOCAL`);
+    }
+  });
+
   it('fallback: never clobbers journeys that already have detailed infant rows', async () => {
     await syncNewbornsFromRows(db, HOSPITAL_ID, [makeInfantRow('AN001', 1)]);
 

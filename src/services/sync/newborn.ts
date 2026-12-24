@@ -515,7 +515,7 @@ export async function syncNewbornsFromPregnancyRows(
   // (labor_date NULL) carry no outcome yet.
   const byAn = new Map<string, HosxpIptPregnancyRow>();
   for (const row of rows) {
-    const laborDate = normalizeHosxpDate(row.labor_date);
+    const laborDate = withThaiOffset(normalizeHosxpDate(row.labor_date));
     if (laborDate == null || !isPlausibleEventDate(laborDate)) continue;
     byAn.set(String(row.an), { ...row, labor_date: laborDate });
   }
