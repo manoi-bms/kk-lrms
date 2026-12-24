@@ -146,6 +146,27 @@ describe('GET /api/journeys/[journeyId] — HIV and syphilis visibility', () => 
     expect(body.latestRisk?.triggeredRules).toEqual([...SEROLOGY_RULES, ...OTHER_RULES]);
   }
 
+  // A hospital can call its HIV item anything, so its own wording is not shown.
+  it('shows an unrelated hospital that a local risk item exists, not what it says', async () => {
+    await insertAncScreeningIfChanged(db, journeyId, {
+      level: 'HR2',
+      triggeredRulesJson: JSON.stringify(['เบาหวาน', 'เลือดบวก', 'รายการเสี่ยงรหัส 20', 'BMI เกิน 30']),
+      riskFactorsJson: JSON.stringify({ itemIds: [14, 24, 20, 21] }),
+      recommendedFacility: null,
+      recommendedProvider: null,
+    });
+    const rules = async (hcode: string) => {
+      signInAt(hcode);
+      return ((await (await call(journeyId)).json()) as DetailBody).latestRisk!.triggeredRules;
+    };
+    expect(await rules(REGISTERING.hcode)).toContain('เลือดบวก');
+    expect(await rules(UNRELATED.hcode)).toEqual([
+      'เบาหวาน',
+      'รายการเสี่ยงที่โรงพยาบาลกำหนดเอง',
+      'รายการเสี่ยงรหัส 20',
+    ]);
+  });
+
   it('rejects a request with no session and reveals nothing', async () => {
     const res = await call(journeyId);
     expect(res.status).toBe(401);

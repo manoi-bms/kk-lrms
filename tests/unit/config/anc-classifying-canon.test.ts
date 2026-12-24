@@ -4,7 +4,11 @@
 // in docs/hosxp/KKLRMSWebhookUnit.pas. The catalog table
 // person_anc_classifying_item is confirmed identical at every hospital.
 import { describe, it, expect } from 'vitest';
-import { ANC_CLASSIFYING_CANON, classifyAncItems } from '@/config/anc-classifying-canon';
+import {
+  ANC_CLASSIFYING_CANON,
+  classifyAncItems,
+  isHospitalAncLabel,
+} from '@/config/anc-classifying-canon';
 
 describe('ANC classifying canon', () => {
   it('has all 18 provincial items with the Pascal level mapping', () => {
@@ -27,5 +31,21 @@ describe('ANC classifying canon', () => {
     const res = classifyAncItems([99]);
     expect(res.level).toBe('HR1');
     expect(res.labels[0]).toContain('99');
+  });
+});
+
+describe('items a hospital added itself', () => {
+  it('uses the hospital wording, and never lets it rename a provincial item', () => {
+    const names = { 14: 'อย่างอื่น', 20: 'BMI เกิน 30' };
+    expect(classifyAncItems([14, 20, 21], names)).toEqual({
+      level: 'HR2',
+      labels: ['เบาหวาน', 'BMI เกิน 30', 'รายการเสี่ยงรหัส 21'],
+    });
+  });
+
+  it('knows which stored labels are hospital wording', () => {
+    expect(isHospitalAncLabel('BMI เกิน 30')).toBe(true);
+    expect(isHospitalAncLabel('เบาหวาน')).toBe(false);
+    expect(isHospitalAncLabel('รายการเสี่ยงรหัส 20')).toBe(false);
   });
 });

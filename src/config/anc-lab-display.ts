@@ -2,7 +2,11 @@
  * How ANC lab results are grouped and named on screen. The rules that use this
  * live in src/services/anc-lab-presentation.ts.
  */
-import type { AncLabSource, AncLabTest } from '@/config/anc-lab-canon';
+import {
+  FETAL_CHROMOSOME_TESTS,
+  type AncLabSource,
+  type AncLabTest,
+} from '@/config/anc-lab-canon';
 
 export const ANC_LAB_TEST_LABEL: Record<AncLabTest, string> = {
   HB: 'Hb',
@@ -18,12 +22,18 @@ export const ANC_LAB_TEST_LABEL: Record<AncLabTest, string> = {
   OF: 'OF',
   DCIP: 'DCIP',
   HB_TYPING: 'Hb typing',
-  GST: 'GCT / GST',
+  GST: 'GCT 50 กรัม',
   OGTT_FASTING: 'OGTT ก่อนดื่ม',
   OGTT_1H: 'OGTT 1 ชม.',
   OGTT_2H: 'OGTT 2 ชม.',
   OGTT_3H: 'OGTT 3 ชม.',
   OGTT_UNSPECIFIED: 'OGTT (ไม่ระบุเวลา)',
+  DOWN_NIPT: 'ดาวน์ซินโดรม NIPT',
+  DOWN_SERUM: 'ดาวน์ซินโดรม ตรวจเลือด (Quad)',
+  DOWN_SCREEN: 'ดาวน์ซินโดรม',
+  TRISOMY_18: 'Trisomy 18',
+  TRISOMY_13: 'Trisomy 13',
+  KARYOTYPE: 'ตรวจโครโมโซม',
   BLOOD_GROUP: 'หมู่เลือด ABO',
   RH: 'Rh',
   URINE_ALBUMIN: 'Urine albumin',
@@ -69,9 +79,10 @@ export const ANC_LAB_PANEL_GROUPS: readonly AncLabPanelGroup[] = [
   },
   {
     id: 'glucose',
-    titleTh: 'น้ำตาลในเลือด / OGTT',
+    titleTh: 'คัดกรองเบาหวาน GCT และ OGTT',
     tests: ['GST', 'OGTT_FASTING', 'OGTT_1H', 'OGTT_2H', 'OGTT_3H', 'OGTT_UNSPECIFIED'],
   },
+  { id: 'chromosome', titleTh: 'คัดกรองดาวน์ซินโดรมและโครโมโซมทารก', tests: FETAL_CHROMOSOME_TESTS },
   { id: 'blood_group', titleTh: 'หมู่เลือด', tests: ['BLOOD_GROUP', 'RH'] },
   { id: 'urine', titleTh: 'ปัสสาวะ', tests: ['URINE_ALBUMIN', 'URINE_SUGAR'] },
 ];

@@ -50,9 +50,29 @@ export interface AncClassificationResult {
   labels: string[];
 }
 
-/** The label stored for an item id that is not in the canon. */
+const FALLBACK_PREFIX = 'รายการเสี่ยงรหัส ';
+
+/** The label stored for an item id that is not in the canon and has no name. */
 export function ancClassifyingFallbackLabel(id: number): string {
-  return `รายการเสี่ยงรหัส ${id}`;
+  return `${FALLBACK_PREFIX}${id}`;
+}
+
+/** Wording for items above 18, by id. Each hospital adds its own, so the same
+ *  id means something else elsewhere: use a name only for the hospital it came from. */
+export type AncItemNames = Readonly<Record<number, string>>;
+
+const CANON_LABELS = new Set(ANC_CLASSIFYING_CANON.map((i) => i.labelTh));
+/** Ids of the polling rules, stored in the same column as labels. */
+const RULE_ID = /^(hr\d|kk)_[a-z0-9_]+$/;
+
+/** Whether a stored label is a hospital's own wording, which can say anything. */
+export function isHospitalAncLabel(label: string): boolean {
+  return !CANON_LABELS.has(label) && !label.startsWith(FALLBACK_PREFIX) && !RULE_ID.test(label);
+}
+
+/** True for an id outside the provincial list. */
+export function isLocalAncItem(id: number): boolean {
+  return !BY_ID.has(id);
 }
 
 /**
@@ -60,13 +80,16 @@ export function ancClassifyingFallbackLabel(id: number): string {
  * Highest level wins; unknown items fall back to HR1 (safe default, same as
  * the Pascal implementation) with a code placeholder label.
  */
-export function classifyAncItems(itemIds: number[]): AncClassificationResult {
+export function classifyAncItems(
+  itemIds: number[],
+  names: AncItemNames = {},
+): AncClassificationResult {
   let max: 'LOW' | AncClassifyingLevel = 'LOW';
   const labels: string[] = [];
   for (const id of itemIds) {
     const item = BY_ID.get(id);
     const level = item?.level ?? 'HR1';
-    labels.push(item?.labelTh ?? ancClassifyingFallbackLabel(id));
+    labels.push(item?.labelTh ?? names[id] ?? ancClassifyingFallbackLabel(id));
     if (LEVEL_ORDER[level] > LEVEL_ORDER[max]) max = level;
   }
   return { level: max, labels };

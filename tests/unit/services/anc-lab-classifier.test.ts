@@ -7,7 +7,11 @@ import {
   interpretStoredResult,
   type AncLabClassifierInput,
 } from '@/services/anc-lab-classifier';
-import { ANC_LAB_ORDER_SQL_LIKE_TERMS, ANC_LAB_TESTS } from '@/config/anc-lab-canon';
+import {
+  ANC_LAB_ORDER_SQL_LIKE_TERMS,
+  ANC_LAB_TESTS,
+  FETAL_CHROMOSOME_TESTS,
+} from '@/config/anc-lab-canon';
 import { plausibleHctPct } from '@/config/lab-plausibility';
 
 const ancLab = (labItemsName: string | null, result: string, ancLabName?: string | null) =>
@@ -106,10 +110,83 @@ describe('classifyAncLab — names', () => {
     expect(ancLab(name, '142').canonicalTest).toBe(test);
   });
 
-  it('counts DTX 1 as OGTT only when the ANC catalogue name says OGTT', () => {
+  it.each([
+    ['GCT 50 g', 'GST'],
+    ['50g GST', 'GST'],
+    ['50 gm glucose challenge test', 'GST'],
+    ['OGTT Fasting', 'OGTT_FASTING'],
+    ['OGTT Blood sugar 1', 'OGTT_1H'],
+    ['OGTT Blood Sugar 2', 'OGTT_2H'],
+    ['OGTT Blood sugar 3', 'OGTT_3H'],
+    ['OGTT หลังกินน้ำตาล 1ชม.', 'OGTT_1H'],
+    ['OGTT  หลังกินน้ำตาล 3 ชม.', 'OGTT_3H'],
+    ['100 g OGTT 2 hr.', 'OGTT_2H'],
+    ['OGTT 75 g', 'OGTT_UNSPECIFIED'],
+  ])('reads %s, with the hour its name gives', (name, test) => {
+    expect(labOrder(name, '142').canonicalTest).toBe(test);
+  });
+
+  // The lab uses a general name; the hospital's ANC list says which test it was.
+  it.each([
+    ['DTX', 'ตรวจ GST', 'GST'],
+    ['Blood Sugar', 'ตรวจ GST', 'GST'],
+    ['50g GST', 'ตรวจ 50g GST', 'GST'],
+    ['DTX 1', 'ตรวจ OGTT(1hr)', 'OGTT_1H'],
+    ['DTX 3', 'ตรวจ OGTT(3hr)', 'OGTT_3H'],
+    ['BS 2', 'ตรวจ OGTT(2hr)', 'OGTT_2H'],
+    ['FBS', 'ตรวจ OGTT(FBS)', 'OGTT_FASTING'],
+  ])('takes the test and hour of %s from the ANC name %s', (name, ancName, test) => {
+    expect(ancLab(name, '142', ancName).canonicalTest).toBe(test);
+  });
+
+  it('never reads the number in DTX 1 as an hour, or a plain DTX as a GCT', () => {
     expect(ancLab('DTX 1', '142', 'OGTT 75 g').canonicalTest).toBe('OGTT_UNSPECIFIED');
     expect(ancLab('DTX 1', '142', 'น้ำตาลปลายนิ้ว').canonicalTest).toBeNull();
     expect(ancLab('DTX 2', '142', null).canonicalTest).toBeNull();
+    expect(ancLab('DTX', '142', null).canonicalTest).toBeNull();
+    expect(labOrder('FBS', '92').canonicalTest).toBeNull();
+    expect(labOrder('Blood Sugar', '92').canonicalTest).toBeNull();
+  });
+
+  it.each([
+    ['NIPT', 'DOWN_NIPT'],
+    ['NIP test', 'DOWN_NIPT'],
+    ['NIPS (Trisomy 21,18,13)', 'DOWN_NIPT'],
+    ['cfDNA', 'DOWN_NIPT'],
+    ['Quad test', 'DOWN_SERUM'],
+    ['Quadruple test', 'DOWN_SERUM'],
+    ['ตรวจคัดกรองดาวน์ซินโดรม (Quadruple)', 'DOWN_SERUM'],
+    ['Down syndrome screening', 'DOWN_SCREEN'],
+    ['คัดกรองกลุ่มอาการดาวน์', 'DOWN_SCREEN'],
+    ['Trisomy 21', 'DOWN_SCREEN'],
+    ['Trisomy 18', 'TRISOMY_18'],
+    ['Trisomy 13', 'TRISOMY_13'],
+    ['Chromosome study', 'KARYOTYPE'],
+    ['ตรวจโครโมโซมน้ำคร่ำ', 'KARYOTYPE'],
+  ])('classifies %s as %s', (name, test) => {
+    expect(ancLab(name, 'Low risk').canonicalTest).toBe(test);
+  });
+
+  it.each([
+    ['Low risk', 'negative'],
+    ['ความเสี่ยงต่ำ', 'negative'],
+    ['Screen negative', 'negative'],
+    ['No aneuploidy detected', 'negative'],
+    ['Not detected', 'negative'],
+    ['High risk', 'positive'],
+    ['ความเสี่ยงสูง', 'positive'],
+    ['Screen positive', 'positive'],
+    ['ผิดปกติ', 'abnormal'],
+    // Never guessed: a ratio needs the laboratory's own cut-off.
+    ['1:250', 'unknown'],
+    ['Low', 'unknown'],
+    ['ส่งตรวจแล้ว', 'unknown'],
+  ])('reads a Down screening result of %j as %s', (result, interpretation) => {
+    expect(labOrder('NIPT', result).interpretation).toBe(interpretation);
+  });
+
+  it('keeps every fetal chromosome result out of plaintext columns', () => {
+    for (const test of FETAL_CHROMOSOME_TESTS) expect(ANC_LAB_TESTS[test].sensitive).toBe(true);
   });
 
   it('classifies CD4 Absolute numerically', () => {
@@ -482,16 +559,19 @@ describe('anc-lab canon', () => {
 
   it('keeps SQL pre-filter terms safe to interpolate', () => {
     for (const term of ANC_LAB_ORDER_SQL_LIKE_TERMS) {
-      expect(term).toMatch(/^[a-z0-9:%() ]+$/);
+      expect(term).toMatch(/^[a-z0-9:%() ก-๙]+$/);
     }
   });
 
-  it('pre-filters every hemoglobin spelling the classifier accepts', () => {
+  it('pre-filters the spellings the classifier accepts', () => {
     const hits = (name: string): boolean =>
       ANC_LAB_ORDER_SQL_LIKE_TERMS.some((t) =>
         new RegExp(`^${t.replace(/[()]/g, '\\$&').replace(/%/g, '.*')}$`).test(name.toLowerCase()),
       );
-    for (const name of ['Hemoglobin', 'Hb', 'Hemoglobin (HGB)', 'CBC:Hb', 'Hct', 'HIV-Ab']) {
+    const accepted = ['Hemoglobin', 'Hb', 'Hemoglobin (HGB)', 'CBC:Hb', 'Hct', 'HIV-Ab'];
+    const sugarAndDown = ['50g GST', 'GCT 50 g', '100 g OGTT 2 hr.', 'NIPT', 'cf-DNA', 'Quad test'];
+    const thai = ['คัดกรองกลุ่มอาการดาวน์', 'ตรวจโครโมโซม', 'Trisomy 21'];
+    for (const name of [...accepted, ...sugarAndDown, ...thai]) {
       expect(hits(name)).toBe(true);
     }
   });

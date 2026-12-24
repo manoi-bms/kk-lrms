@@ -87,6 +87,23 @@ describe('processAncWebhook — risk screening persistence', () => {
     expect(rows[0].recommended_facility).toBe(ANC_RISK_CONFIGS[AncRiskLevel.HR3].facilityTh);
   });
 
+  it('stores the wording a hospital gave its own item, and drops what cannot be wording', async () => {
+    const push = (riskItemNames: unknown) =>
+      processAncWebhook(
+        db,
+        HOSPITAL_ID,
+        { ...payload([14, 20], 'HR2'), riskItemNames } as WebhookAncPayload,
+        sse,
+      );
+    await push({ 14: 'อย่างอื่น', 20: 'BMI เกิน 30' });
+    expect((await riskRows())[0].triggered_rules).toEqual(['เบาหวาน', 'BMI เกิน 30']);
+
+    for (const junk of [{ 20: 7 }, { 20: 'ก'.repeat(500) }, { 20: ' ' }, 'x', null]) {
+      await push(junk);
+      expect((await riskRows()).at(-1)!.triggered_rules).toEqual(['เบาหวาน', 'รายการเสี่ยงรหัส 20']);
+    }
+  });
+
   it('dedupes: an unchanged classification does not insert another row', async () => {
     await processAncWebhook(db, HOSPITAL_ID, payload([3, 16], 'HR3'), sse);
     await processAncWebhook(db, HOSPITAL_ID, payload([3, 16], 'HR3'), sse);

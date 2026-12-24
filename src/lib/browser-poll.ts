@@ -23,7 +23,11 @@
 import { intOrNull, numOrNull, strOrNull } from '@/lib/hosxp-row';
 import { pullLaborVitals, type LaborVitalsSection } from '@/lib/labor-vitals-pull';
 import { executeSql } from '@/lib/bms-browser-client';
-import { classifyAncItems } from '@/config/anc-classifying-canon';
+import {
+  classifyAncItems,
+  isLocalAncItem,
+  type AncItemNames,
+} from '@/config/anc-classifying-canon';
 import {
   LABOUR_INFANTS_SINCE,
   IPT_PREGNANCY_DELIVERIES_SINCE,
@@ -177,6 +181,8 @@ export interface BrowserPushBody {
     labsTruncated?: boolean;
     /** False when this HOSxP could not list visits made at other facilities. */
     outsideVisitsRead?: boolean;
+    /** Wording of the risk items this hospital added, by id. */
+    riskItemNames?: AncItemNames;
   };
   partograph?: { observations: BrowserPartographObservation[] };
   /** Nurse-note vital signs and delivery records of the women in this push. */
@@ -631,6 +637,28 @@ const ancClassifyingSql = (): string => `
     FROM person_anc_classifying c
    WHERE c.check_value = 'Y'
      AND c.person_anc_id IN (SELECT pa.person_anc_id FROM person_anc pa WHERE ${ancActiveWhere()})`;
+
+/** `SELECT *`: a lookup table of about 30 rows, so a differing column costs a
+ *  name and not the whole query. */
+const SQL_ANC_CLASSIFYING_ITEMS = 'SELECT * FROM person_anc_classifying_item LIMIT 500';
+
+/** This hospital's wording for the items it added to the provincial list. */
+export async function pullAncRiskItemNames(run: LabQueryRunner): Promise<AncItemNames> {
+  let rows: Record<string, unknown>[];
+  try {
+    rows = await run(SQL_ANC_CLASSIFYING_ITEMS);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    return {};
+  }
+  return Object.fromEntries(
+    rows.flatMap((row) => {
+      const id = intOrNull(row.person_anc_classifying_item_id);
+      const name = strOrNull(row.person_anc_classifying_item_name)?.trim();
+      return id !== null && name && isLocalAncItem(id) ? [[id, name]] : [];
+    }),
+  );
+}
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -1174,16 +1202,18 @@ export async function runBrowserPoll(opts: RunOptions): Promise<BrowserPollResul
   };
 
   try {
-    // Five queries in parallel — saves a couple of RTTs vs sequential. The
-    // BMS gateway tolerates up to 15 calls/sec/hospital, so 5 in parallel
+    // Six queries in parallel — saves a couple of RTTs vs sequential. The
+    // BMS gateway tolerates up to 15 calls/sec/hospital, so 6 in parallel
     // from one tab is well below the limit.
-    const [rawLaborRows, partRows, ancMasters, ancVisits, ancClasses] = await Promise.all([
-      runQuery<Record<string, unknown>>(SQL_ACTIVE_LABOUR, opts),
-      runQuery<Record<string, unknown>>(SQL_PARTOGRAPH, opts),
-      runQuery<Record<string, unknown>>(ancMastersSql(), opts),
-      runQuery<Record<string, unknown>>(ancVisitsSql(), opts),
-      runQuery<Record<string, unknown>>(ancClassifyingSql(), opts),
-    ]);
+    const [rawLaborRows, partRows, ancMasters, ancVisits, ancClasses, riskItemNames] =
+      await Promise.all([
+        runQuery<Record<string, unknown>>(SQL_ACTIVE_LABOUR, opts),
+        runQuery<Record<string, unknown>>(SQL_PARTOGRAPH, opts),
+        runQuery<Record<string, unknown>>(ancMastersSql(), opts),
+        runQuery<Record<string, unknown>>(ancVisitsSql(), opts),
+        runQuery<Record<string, unknown>>(ancClassifyingSql(), opts),
+        pullAncRiskItemNames((sql) => runQuery<Record<string, unknown>>(sql, opts)),
+      ]);
 
     // Stale-admission policy: rows still "active" in HOSxP long after
     // admission with no discharge entry (dchdate NULL — the ward skipped the
@@ -1554,6 +1584,7 @@ export async function runBrowserPoll(opts: RunOptions): Promise<BrowserPollResul
         ...(ancActive !== undefined ? { activeCids: ancActive } : {}),
         ...(ancLabBundle?.truncated ? { labsTruncated: true } : {}),
         ...(result.ancOutsideVisits ? { outsideVisitsRead: result.ancOutsideVisits.read } : {}),
+        ...(Object.keys(riskItemNames).length > 0 ? { riskItemNames } : {}),
       };
     }
     if (newbornsSection) body.newborns = newbornsSection;

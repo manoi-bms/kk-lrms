@@ -24,7 +24,7 @@ import {
   reopenReconciledJourney,
 } from '@/services/journey';
 import { AncRiskLevel, ReferralStatus } from '@/types/domain';
-import { classifyAncItems } from '@/config/anc-classifying-canon';
+import { classifyAncItems, type AncItemNames } from '@/config/anc-classifying-canon';
 import { ANC_RISK_CONFIGS, ANC_RISK_LEVEL_ORDER } from '@/config/anc-risk-rules';
 import { insertAncScreeningIfChanged } from '@/services/anc-screening';
 import { logger } from '@/lib/logger';
@@ -355,6 +355,8 @@ export interface WebhookAncPayload {
   patients: WebhookAncPatient[];
   /** A lab query hit its row limit at the sender, so labs may be partial. */
   labsTruncated?: boolean;
+  /** This hospital's wording for risk items outside the provincial list, by id. */
+  riskItemNames?: Record<string, string>;
 }
 
 /**
@@ -1706,13 +1708,27 @@ export function resolveCanonicalAncRisk(
   return declared ? maxRiskLevel(declared, derived) : derived;
 }
 
+const MAX_RISK_ITEM_NAME = 200;
+
+/** Keeps only what can be wording; an id without one keeps its placeholder. */
+function readRiskItemNames(value: unknown): AncItemNames {
+  if (!value || typeof value !== 'object') return {};
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([id, name]) => {
+      const text = typeof name === 'string' ? name.trim() : '';
+      return text !== '' && text.length <= MAX_RISK_ITEM_NAME ? [[id, text]] : [];
+    }),
+  );
+}
+
 async function recordAncRiskScreening(
   db: DatabaseAdapter,
   journeyId: string,
   level: AncRiskLevel,
   itemIds: number[],
+  itemNames: AncItemNames,
 ): Promise<void> {
-  const derived = classifyAncItems(itemIds);
+  const derived = classifyAncItems(itemIds, itemNames);
   const config = ANC_RISK_CONFIGS[level];
   await insertAncScreeningIfChanged(db, journeyId, {
     level,
@@ -1787,6 +1803,7 @@ export async function processAncWebhook(
   let downgradesBlocked = 0;
   let visitConflicts = 0;
   let outsideVisitsStored = 0;
+  const riskItemNames = readRiskItemNames(payload.riskItemNames);
   let fieldOverflows = 0;
 
   // Defense-in-depth against "value too long for type character varying(N)":
@@ -2108,7 +2125,7 @@ export async function processAncWebhook(
       // (`canonicalRisk` stays in the guard — it is type-load-bearing, narrowing
       //  the null case for the recordAncRiskScreening call below.)
       if (Array.isArray(patient.riskItemIds) && canonicalRisk && !downgradeBlockReason) {
-        await recordAncRiskScreening(tx, id, canonicalRisk, patient.riskItemIds);
+        await recordAncRiskScreening(tx, id, canonicalRisk, patient.riskItemIds, riskItemNames);
       }
 
       return id;

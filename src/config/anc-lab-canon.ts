@@ -33,6 +33,12 @@ export type AncLabTest =
   | 'OGTT_2H'
   | 'OGTT_3H'
   | 'OGTT_UNSPECIFIED'
+  | 'DOWN_NIPT'
+  | 'DOWN_SERUM'
+  | 'DOWN_SCREEN'
+  | 'TRISOMY_18'
+  | 'TRISOMY_13'
+  | 'KARYOTYPE'
   | 'CD4'
   | 'URINE_ALBUMIN'
   | 'URINE_SUGAR'
@@ -141,6 +147,27 @@ const THAL_RESULT_ID: AncLabResultShape = {
   ],
 };
 
+/**
+ * Fetal chromosome screening. Only whole phrases are read: a bare number or a
+ * ratio such as 1:250 needs that laboratory's own cut-off, so it stays unknown.
+ */
+const FETAL_CHROMOSOME: AncLabResultShape = {
+  kind: 'qualitative',
+  forms: [
+    {
+      pattern:
+        /^(?:(?:screen(?:ing)?\s*)?neg(?:ative)?|(?:no|not)\b.*detected|normal|ปกติ|ไม่พบ(?:ความผิดปกติ)?|(?:low[\s-]*risk|(?:ความ)?เสี่ยงต่ำ)\b.*|(?:ความ)?เสี่ยงต่ำ.*)$/i,
+      interpretation: 'negative',
+    },
+    {
+      pattern:
+        /^(?:(?:screen(?:ing)?\s*)?pos(?:itive)?|detected|(?:high[\s-]*risk)\b.*|(?:ความ)?เสี่ยงสูง.*)$/i,
+      interpretation: 'positive',
+    },
+    { pattern: /^(?:abnormal|ผิดปกติ|พบความผิดปกติ)$/i, interpretation: 'abnormal' },
+  ],
+};
+
 // Data-quality bounds for plasma glucose, mg/dL; not diagnostic thresholds.
 const GLUCOSE: AncLabResultShape = { kind: 'numeric', min: 10, max: 900 };
 
@@ -160,6 +187,22 @@ export const GLUCOSE_SCREEN_TESTS = [
   'OGTT_2H',
   'OGTT_3H',
   'OGTT_UNSPECIFIED',
+] as const satisfies readonly AncLabTest[];
+
+/** Tests that answer whether the baby was screened for Down syndrome, most
+ *  exact first. Trisomy 18 and 13 alone do not answer it. */
+export const DOWN_SCREEN_TESTS = [
+  'KARYOTYPE',
+  'DOWN_NIPT',
+  'DOWN_SERUM',
+  'DOWN_SCREEN',
+] as const satisfies readonly AncLabTest[];
+export type DownScreenTest = (typeof DOWN_SCREEN_TESTS)[number];
+
+export const FETAL_CHROMOSOME_TESTS = [
+  ...DOWN_SCREEN_TESTS,
+  'TRISOMY_18',
+  'TRISOMY_13',
 ] as const satisfies readonly AncLabTest[];
 
 export const ANC_LAB_TESTS: Record<AncLabTest, AncLabTestDefinition> = {
@@ -196,6 +239,12 @@ export const ANC_LAB_TESTS: Record<AncLabTest, AncLabTestDefinition> = {
   OGTT_2H: { shape: GLUCOSE },
   OGTT_3H: { shape: GLUCOSE },
   OGTT_UNSPECIFIED: { shape: GLUCOSE },
+  DOWN_NIPT: { shape: FETAL_CHROMOSOME, sensitive: true },
+  DOWN_SERUM: { shape: FETAL_CHROMOSOME, sensitive: true },
+  DOWN_SCREEN: { shape: FETAL_CHROMOSOME, sensitive: true },
+  TRISOMY_18: { shape: FETAL_CHROMOSOME, sensitive: true },
+  TRISOMY_13: { shape: FETAL_CHROMOSOME, sensitive: true },
+  KARYOTYPE: { shape: FETAL_CHROMOSOME, sensitive: true },
   CD4: { shape: { kind: 'numeric', min: 0, max: 5000 }, sensitive: true },
   URINE_ALBUMIN: { shape: QUALITATIVE },
   URINE_SUGAR: { shape: QUALITATIVE },
@@ -211,6 +260,9 @@ export interface AncLabNameRule {
   /** The normalised ANC catalogue name must also match. */
   requireAncLabName?: RegExp;
 }
+
+/** A finger-stick or plasma sugar whose own name does not say which test it is. */
+const PLAIN_SUGAR = /^(dtx|bs|fbs|blood sugar|glucose)\s*\d*$/;
 
 /** First match wins, so look-alikes come before the tests they resemble. */
 export const ANC_LAB_NAME_RULES: readonly AncLabNameRule[] = [
@@ -243,14 +295,30 @@ export const ANC_LAB_NAME_RULES: readonly AncLabNameRule[] = [
   { pattern: /^(cbc\s*:\s*)?mch$/, test: 'MCH' },
   { pattern: /^blood\s*group|^abo\b/, test: 'BLOOD_GROUP' },
   { pattern: /^rh\b/, test: 'RH' },
-  { pattern: /^gst\b/, test: 'GST' },
-  { pattern: /^(ogtt|fbs).*ก่อน/, test: 'OGTT_FASTING' },
-  { pattern: /^ogtt.*\b1\s*(hr|hour|ชม)/, test: 'OGTT_1H' },
-  { pattern: /^ogtt.*\b2\s*(hr|hour|ชม)/, test: 'OGTT_2H' },
-  { pattern: /^ogtt.*\b3\s*(hr|hour|ชม)/, test: 'OGTT_3H' },
-  { pattern: /^ogtt/, test: 'OGTT_UNSPECIFIED' },
-  // DTX n numbers the sample, not the hour, so the time point stays unknown.
-  { pattern: /^dtx\s*\d+$/, test: 'OGTT_UNSPECIFIED', requireAncLabName: /ogtt/ },
+  { pattern: /\b(gst|gct)\b|glucose challenge/, test: 'GST' },
+  { pattern: /ogtt.*(ก่อน|fasting|\bfbs\b)|^fbs.*ก่อน/, test: 'OGTT_FASTING' },
+  { pattern: /ogtt.*(\b1\s*(hr|hour|ชม)|blood sugar 1$)/, test: 'OGTT_1H' },
+  { pattern: /ogtt.*(\b2\s*(hr|hour|ชม)|blood sugar 2$)/, test: 'OGTT_2H' },
+  { pattern: /ogtt.*(\b3\s*(hr|hour|ชม)|blood sugar 3$)/, test: 'OGTT_3H' },
+  { pattern: /\bogtt\b/, test: 'OGTT_UNSPECIFIED' },
+  // Any sugar taken under one of these ANC entries is that test. The number in
+  // DTX 1 counts samples, so only the ANC entry can give the hour.
+  { pattern: PLAIN_SUGAR, test: 'GST', requireAncLabName: /\b(gst|gct)\b/ },
+  { pattern: PLAIN_SUGAR, test: 'OGTT_FASTING', requireAncLabName: /ogtt.*(fbs|fasting|ก่อน)/ },
+  { pattern: PLAIN_SUGAR, test: 'OGTT_1H', requireAncLabName: /ogtt.*\b1\s*(hr|hour|ชม)/ },
+  { pattern: PLAIN_SUGAR, test: 'OGTT_2H', requireAncLabName: /ogtt.*\b2\s*(hr|hour|ชม)/ },
+  { pattern: PLAIN_SUGAR, test: 'OGTT_3H', requireAncLabName: /ogtt.*\b3\s*(hr|hour|ชม)/ },
+  { pattern: PLAIN_SUGAR, test: 'OGTT_UNSPECIFIED', requireAncLabName: /ogtt/ },
+  // No hospital had sent one of these when the names were written (2026-12-24).
+  { pattern: /\bnip[ts]?\b|cf\s*-?\s*dna|non.?invasive prenatal/, test: 'DOWN_NIPT' },
+  {
+    pattern: /\bquad(ruple)?\b|triple (test|marker)|first trimester screen/,
+    test: 'DOWN_SERUM',
+  },
+  { pattern: /\bdown\b|ดาวน์|trisomy\s*21|\bt21\b/, test: 'DOWN_SCREEN' },
+  { pattern: /trisomy\s*18|\bt18\b/, test: 'TRISOMY_18' },
+  { pattern: /trisomy\s*13|\bt13\b/, test: 'TRISOMY_13' },
+  { pattern: /chromosome|karyotyp|โครโมโซม/, test: 'KARYOTYPE' },
   { pattern: /^cd4\b/, test: 'CD4' },
   { pattern: /^urine\s*albumin/, test: 'URINE_ALBUMIN' },
   { pattern: /^urine\s*sugar/, test: 'URINE_SUGAR' },
@@ -384,11 +452,25 @@ export const ANC_LAB_ORDER_SQL_LIKE_TERMS: readonly string[] = [
   'blood group%',
   'abo%',
   'rh%',
-  'gst%',
-  'ogtt%',
+  '%gst%',
+  '%gct%',
+  '%glucose challenge%',
+  '%ogtt%',
   'fbs%',
   'dtx%',
   'cd4%',
   'urine albumin%',
   'urine sugar%',
+  '%nip%',
+  '%cf%dna%',
+  '%invasive prenatal%',
+  '%quad%',
+  '%triple%',
+  '%trimester%',
+  '%down%',
+  '%ดาวน์%',
+  '%trisomy%',
+  '%chromosome%',
+  '%karyotyp%',
+  '%โครโมโซม%',
 ];

@@ -12,6 +12,7 @@
  * make any director an ADMIN, and those hcodes are not care providers.
  */
 import type { DatabaseAdapter } from '@/db/adapter';
+import { isHospitalAncLabel } from '@/config/anc-classifying-canon';
 import { ANC_SEROLOGY_RISK_KEYS, isRestrictedDiagnosisCode } from '@/config/anc-risk-rules';
 import { listJourneyLabResults, type JourneyLabResult } from '@/services/anc-lab-results';
 import { getJourneyDetail } from '@/services/journey-list';
@@ -182,6 +183,16 @@ export async function withholdRestrictedReferralsForHospital<T extends Withholda
   );
 }
 
+/** In place of a hospital's own wording, which could name HIV in any words. */
+const LOCAL_RISK_ITEM_TH = 'รายการเสี่ยงที่โรงพยาบาลกำหนดเอง';
+
+function withholdRules(rules: readonly string[]): string[] {
+  const kept = rules
+    .filter((rule) => !isSerologyRule(rule))
+    .map((rule) => (isHospitalAncLabel(rule) ? LOCAL_RISK_ITEM_TH : rule));
+  return [...new Set(kept)];
+}
+
 /** Removes HIV and syphilis status from a journey detail, except its referrals. */
 function withholdSerology(detail: JourneyDetailResponse): JourneyDetailResponse {
   return {
@@ -194,7 +205,7 @@ function withholdSerology(detail: JourneyDetailResponse): JourneyDetailResponse 
     },
     latestRisk: detail.latestRisk && {
       ...detail.latestRisk,
-      triggeredRules: detail.latestRisk.triggeredRules.filter((rule) => !isSerologyRule(rule)),
+      triggeredRules: withholdRules(detail.latestRisk.triggeredRules),
     },
   };
 }
