@@ -6,7 +6,7 @@ import { encrypt, getEncryptionKey } from '@/lib/encryption';
 import { isValidThaiCidChecksum } from '@/lib/cid';
 import { createHash, randomUUID } from 'crypto';
 import { logger } from '@/lib/logger';
-import { normalizeHosxpDate, isPlausibleEventDate } from '@/lib/hosxp-date';
+import { normalizeHosxpDate, isPlausibleEventDate, withThaiOffset } from '@/lib/hosxp-date';
 import { STILLBIRTH_CLOSED_REASON } from '@/config/anc-freshness';
 import { transitionToDelivered } from '@/services/journey';
 import { CooperativeYielder } from '@/lib/event-loop';
@@ -26,7 +26,7 @@ export async function syncNewbornData(
   for (const infant of infantRows) {
     const bornAt =
       infant.birth_date && infant.birth_time
-        ? `${infant.birth_date}T${infant.birth_time}`
+        ? withThaiOffset(`${infant.birth_date}T${infant.birth_time}`)
         : (infant.birth_date ?? new Date().toISOString());
 
     await upsertNewborn(db, {

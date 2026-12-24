@@ -27,3 +27,14 @@ export function isPlausibleEventDate(
   if (!Number.isFinite(ms)) return false;
   return ms <= now.getTime() + 86_400_000;
 }
+
+/** HOSxP date-times carry no zone and are always Thai clock time. Stored bare in
+ *  a UTC database they land 7 hours late, so name the zone before writing. A
+ *  value that already names one, or is only a date, is returned unchanged. */
+export function withThaiOffset(value: string): string;
+export function withThaiOffset(value: string | null | undefined): string | null;
+export function withThaiOffset(value: string | null | undefined): string | null {
+  if (value == null) return null;
+  const m = value.trim().match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/);
+  return m ? `${m[1]}T${m[2]}+07:00` : value;
+}

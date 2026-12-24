@@ -13,6 +13,7 @@
 // DRY note: callers (polling.ts, webhook.ts) MUST call this function instead
 // of poking cached_partograph_observations directly so the severity roll-up
 // stays correct.
+import { withThaiOffset } from '@/lib/hosxp-date';
 import { v4 as uuidv4 } from 'uuid';
 import type { DatabaseAdapter } from '@/db/adapter';
 import type { CdssSeverity, PartographObservationDto } from '@/types/api';
@@ -224,7 +225,7 @@ async function upsertPartographObservationsTx(
         hospitalId,
         row.sourceSystem,
         row.sourcePk,
-        row.observeDatetime,
+        withThaiOffset(row.observeDatetime),
         row.hourNo,
         row.fetalHeartRate,
         row.amnioticFluid,
@@ -249,7 +250,7 @@ async function upsertPartographObservationsTx(
         row.urineAcetone,
         row.note,
         row.entryStaff,
-        row.entryDatetime,
+        withThaiOffset(row.entryDatetime),
         now,
         now,
         now,

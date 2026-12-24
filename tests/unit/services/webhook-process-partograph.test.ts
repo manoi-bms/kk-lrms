@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { createTestDb } from '../../helpers/testDb';
 import type { DatabaseAdapter } from '@/db/adapter';
 import type { SseManager } from '@/lib/sse';
+import { upsertCachedPatients } from '@/services/sync/patient';
 import { processPartographWebhook, type WebhookPartographPayload } from '@/services/webhook';
 
 // Duck-typed mock — SseManager has a private constructor; we only call broadcast().
@@ -103,6 +104,45 @@ describe('processPartographWebhook', () => {
     expect(stored[0].source_system).toBe('webhook');
     expect(stored[0].source_pk).toBe('EXT-1');
     expect(stored[0].fetal_heart_rate).toBe(140);
+  });
+
+  it('stores a bare hospital time as Thai time, for the admission and the reading', async () => {
+    const at = async (sql: string) =>
+      new Date((await db.query<{ at: string }>(sql, []))[0].at).toISOString();
+    await upsertCachedPatients(db, hospitalId, [
+      {
+        hn: 'HN-1',
+        an: 'AN-1',
+        name: 'enc:test-name',
+        cid: null,
+        cidHash: null,
+        age: 28,
+        gravida: 1,
+        gaWeeks: 38,
+        ancCount: 5,
+        admitDate: '2026-12-24T03:00:00',
+        laborStatus: 'ACTIVE',
+        syncedAt: new Date().toISOString(),
+      },
+    ]);
+    await processPartographWebhook(
+      db,
+      hospitalId,
+      {
+        type: 'partograph',
+        hospitalCode: '99901',
+        observations: [
+          { an: 'AN-1', externalObservationId: 'EXT-1', observeDatetime: '2026-12-24T16:00:00' },
+        ],
+      },
+      asSse(sse),
+    );
+    expect(await at('SELECT admit_date AS at FROM cached_patients')).toBe(
+      '2026-12-23T20:00:00.000Z',
+    );
+    expect(await at('SELECT observe_datetime AS at FROM cached_partograph_observations')).toBe(
+      '2026-12-24T09:00:00.000Z',
+    );
   });
 
   it('skips rows for unknown ANs and reports them in observationsSkipped', async () => {

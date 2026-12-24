@@ -11,6 +11,7 @@ import { ErrorState } from '@/components/shared/ErrorState';
 import { DataTable, type DataTableColumn } from '@/components/shared/DataTable';
 import { AlertSummaryPanel } from '@/components/patient/AlertSummaryPanel';
 import { VitalTrends } from '@/components/patient/detail/VitalTrends';
+import { fmtDateTimeTh } from '@/components/patient/detail/format';
 import {
   PartographForm,
   PARTOGRAPH_NATIVE_WIDTH,
@@ -44,7 +45,7 @@ const COLUMNS: DataTableColumn<PartographObservationDto>[] = [
   {
     key: 'time',
     header: 'เวลา',
-    cell: (o) => o.observeDatetime?.replace('T', ' ').slice(0, 16) ?? '-',
+    cell: (o) => fmtDateTimeTh(o.observeDatetime ?? null),
   },
   { key: 'hour', header: 'ชั่วโมงที่', numeric: true, cell: (o) => o.hourNo ?? '-' },
   {

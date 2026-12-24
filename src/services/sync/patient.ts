@@ -1,5 +1,6 @@
 // Patient sync — HOSxP rows ↔ cached_patients, change/transfer detection
 import { v4 as uuidv4 } from 'uuid';
+import { withThaiOffset } from '@/lib/hosxp-date';
 import { createHash } from 'crypto';
 import type { DatabaseAdapter } from '@/db/adapter';
 import type { HosxpIptRow, HosxpPregnancyRow, HosxpPatientRow } from '@/types/hosxp';
@@ -140,7 +141,7 @@ export async function upsertCachedPatients(
           p.gaWeeks,
           p.gaDay ?? null,
           p.ancCount,
-          p.admitDate,
+          withThaiOffset(p.admitDate),
           p.heightCm ?? null,
           p.weightKg ?? null,
           weightDiffKg,
@@ -157,7 +158,7 @@ export async function upsertCachedPatients(
           p.effacementPctAdmit ?? null,
           p.stationAdmit ?? null,
           p.laborStatus,
-          p.deliveredAt ?? null,
+          withThaiOffset(p.deliveredAt),
           p.syncedAt,
           now,
           existing[0].id,
@@ -194,7 +195,7 @@ export async function upsertCachedPatients(
           p.gaWeeks,
           p.gaDay ?? null,
           p.ancCount,
-          p.admitDate,
+          withThaiOffset(p.admitDate),
           p.heightCm ?? null,
           p.weightKg ?? null,
           weightDiffKg,
@@ -211,7 +212,7 @@ export async function upsertCachedPatients(
           p.effacementPctAdmit ?? null,
           p.stationAdmit ?? null,
           p.laborStatus,
-          p.deliveredAt ?? null,
+          withThaiOffset(p.deliveredAt),
           p.syncedAt,
           now,
           now,
