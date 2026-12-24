@@ -161,12 +161,13 @@ const fixtureWithVisits = {
   ancVisits: [visitAllNull, visitBpAbnormalPartial],
 };
 
-async function renderPageWithVisits() {
+async function renderJourneyWith(ancVisits: object[]) {
+  const data = { ...fixture, ancVisits };
   await act(async () => {
     render(
       <SWRConfig
         value={{
-          fetcher: async (_url: string) => fixtureWithVisits,
+          fetcher: async (_url: string) => data,
           provider: () => new Map(),
           dedupingInterval: 0,
         }}
@@ -178,6 +179,8 @@ async function renderPageWithVisits() {
     );
   });
 }
+
+const renderPageWithVisits = () => renderJourneyWith(fixtureWithVisits.ancVisits);
 
 describe('JourneyDetailPage — redesign', () => {
   it('shows the HOSxP sync freshness stamp', async () => {
@@ -205,6 +208,31 @@ describe('JourneyDetailPage — redesign', () => {
     expect(within(panel).getByText(/PE\/DVT/)).toBeInTheDocument();
     expect(within(panel).getByText(/350/)).toBeInTheDocument();
     expect(within(panel).getByText(/obesity/)).toBeInTheDocument();
+  });
+});
+
+describe('JourneyDetailPage — how the baby lies', () => {
+  const visit = (over: object, n: number) => ({ ...visitAllNull, visitNumber: n, ...over });
+
+  it('never calls a breech, transverse or footling baby head-down', async () => {
+    await renderJourneyWith([
+      visit({ presentation: 'BREECH', engagement: 'HF' }, 1),
+      visit({ presentation: 'TRANSVERSE', engagement: 'HPE' }, 2),
+      visit({ presentation: 'FOOT', engagement: 'Breech' }, 3),
+      visit({ presentation: 'LOA', engagement: 'HE' }, 4),
+    ]);
+    expect(await screen.findByText('ท่าก้น')).toBeInTheDocument();
+    expect(screen.getByText('ท่าขวาง')).toBeInTheDocument();
+    expect(screen.getByText('ท่าเท้า')).toBeInTheDocument();
+    expect(screen.getByText('LOA')).toBeInTheDocument();
+    expect(screen.queryByText(/CEPHALIC/)).toBeNull();
+  });
+
+  it('shows the engagement note as the hospital recorded it', async () => {
+    await renderJourneyWith([visit({ engagement: 'HPE' }, 1), visit({ engagement: 'Breech' }, 2)]);
+    expect(await screen.findByText('HPE')).toBeInTheDocument();
+    expect(screen.getByText('Breech')).toBeInTheDocument();
+    expect(screen.queryByText('ENGAGED')).toBeNull();
   });
 });
 
