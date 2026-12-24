@@ -26,6 +26,11 @@ Each says what is shipped today and what to decide.
      `ANC_OPS` 5 / 35.
    - Labour phase at exactly 7 cm: ward tile = transition (≥ 7), patient
      QuickStatsBar = "ระยะเร่ง" (≤ 7). Same Thai word, different ranges.
+   - Fetal heart: the hospital page raises a red alarm for anything outside
+     110–160; the patient page shows amber until below 100 or above 180.
+   - Low blood pressure (< 90/60) is flagged on the patient page only.
+   - Cervix below 4 cm is red on the ward board from the first hour, so a
+     woman admitted at 2 cm an hour ago already reads as an alarm.
    — Choose one value for each.
 5. **Kiosk CPD colours** now follow `RISK_LEVELS` (high ≥ 10, medium ≥ 5)
    instead of the kiosk's own ≥ 6 / ≥ 4, so CPD 6–9 is amber, not red, on the

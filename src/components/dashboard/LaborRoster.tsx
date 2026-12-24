@@ -13,7 +13,7 @@ import { RiskLevel } from '@/types/domain';
 import { RISK_LEVELS } from '@/config/risk-levels';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { FlagChip } from '@/components/shared/FlagChip';
-import { RiskChip } from '@/components/shared/RiskChip';
+import { ScoreSquare } from '@/components/shared/ScoreSquare';
 import { MaternalScreenCell } from '@/components/dashboard/MaternalScreenCell';
 import { formatDurationTh } from '@/lib/relative-time';
 import { maskName } from '@/lib/pii-mask';
@@ -46,24 +46,8 @@ const FILTERS: ReadonlyArray<{ key: Filter; label: string; count: keyof LaborRos
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 
-const SQUARE = 'h-16 w-16 shrink-0 flex-col gap-0 rounded-xl p-0 text-center';
-
-function ScoreSquare({ patient }: { patient: HighRiskPatient }) {
-  const level = Object.hasOwn(RISK_LEVELS, patient.riskLevel) ? (patient.riskLevel as RiskLevel) : null;
-  if (!level) {
-    return (
-      <span className={cn('flex items-center justify-center bg-surface-muted text-caption text-ink-muted', SQUARE)}>
-        ยังไม่มีคะแนน
-      </span>
-    );
-  }
-  return (
-    <RiskChip level={level} score={patient.cpdScore} data-risk={level} className={SQUARE}>
-      <span className="text-title leading-tight">{patient.cpdScore}</span>
-      <span className="text-caption font-medium">{RISK_LEVELS[level].shortLabelTh}</span>
-    </RiskChip>
-  );
-}
+const levelOf = (p: HighRiskPatient) =>
+  Object.hasOwn(RISK_LEVELS, p.riskLevel) ? (p.riskLevel as RiskLevel) : null;
 
 function Signals({ patient }: { patient: HighRiskPatient }) {
   const severity = patient.partographSeverity;
@@ -98,7 +82,7 @@ function RosterRow({ patient }: { patient: HighRiskPatient }) {
         href={`/patients/${buildPatientId(patient.hcode, patient.an)}`}
         className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1 px-5 py-3 outline-none transition-colors hover:bg-brand-soft/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand @min-[680px]:grid-cols-[auto_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.1fr)]"
       >
-        <ScoreSquare patient={patient} />
+        <ScoreSquare score={patient.cpdScore} level={levelOf(patient)} />
         <div className="min-w-0">
           <div className="truncate text-body-lg font-semibold text-ink">
             {patient.name ? maskName(patient.name) : 'ไม่ระบุชื่อ'}

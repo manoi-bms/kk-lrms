@@ -74,3 +74,19 @@ export function hospitalsHeadline(total: number, fresh: number): PageHeadline {
     attentionTone: 'calm',
   };
 }
+
+/** One hospital: its name, then the labour ward right now. */
+export function consoleHeadline(
+  name: string,
+  inLabor: number | null,
+  alarms: number,
+): PageHeadline {
+  if (inLabor === null) return { title: name };
+  if (inLabor === 0) {
+    return { title: name, attention: 'ไม่มีผู้คลอดในขณะนี้', attentionTone: 'calm' };
+  }
+  const inWard = `ผู้คลอด ${n(inLabor)} ราย`;
+  return alarms > 0
+    ? { title: name, attention: `${inWard} มีสัญญาณเตือน ${n(alarms)} ราย`, attentionTone: 'urgent' }
+    : { title: name, attention: `${inWard} ไม่มีสัญญาณเตือน`, attentionTone: 'calm' };
+}

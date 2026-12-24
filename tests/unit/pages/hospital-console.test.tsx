@@ -127,13 +127,13 @@ function incoming() {
   };
 }
 
-async function renderConsole(opts: { laborFails?: boolean; journeyDetail?: unknown } = {}) {
+async function renderConsole(opts: { laborFails?: boolean; journeyDetail?: unknown; labor?: unknown; anc?: unknown } = {}) {
   const fetcher = vi.fn(async (url: string) => {
     if (url.includes('/patients?')) {
       if (opts.laborFails) throw new Error('labor feed down');
-      return labor();
+      return opts.labor ?? labor();
     }
-    if (url.includes('/journeys?stage=PREGNANCY')) return anc();
+    if (url.includes('/journeys?stage=PREGNANCY')) return opts.anc ?? anc();
     if (url.includes('/incoming-pregnancies')) return incoming();
     if (url.startsWith('/api/journeys/')) return opts.journeyDetail ?? { journey: null };
     throw new Error(`unexpected fetch ${url}`);
@@ -161,7 +161,7 @@ describe('HospitalConsolePage — characterization', () => {
   it('titles the page with the hospital name', async () => {
     await renderConsole();
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'รพ.ขอนแก่น' }),
+      await screen.findByRole('heading', { level: 1, name: /^รพ.ขอนแก่น/ }),
     ).toBeInTheDocument();
   });
 
@@ -174,35 +174,45 @@ describe('HospitalConsolePage — characterization', () => {
     expect(screen.getAllByText('7').length).toBeGreaterThan(0); // incoming count
   });
 
-  it('a labour row opens the patient page', async () => {
-    nav.push.mockClear();
+  it('a labour row is a link to the patient page', async () => {
     await renderConsole();
-    fireEvent.click((await screen.findAllByRole('button', { name: /นาง มะลิ/ }))[0]);
-    expect(nav.push).toHaveBeenCalledWith('/patients/10670-AN2');
+    expect(await screen.findByRole('link', { name: /นาง มะลิ/ })).toHaveAttribute(
+      'href',
+      '/patients/10670-AN2',
+    );
   });
 
-  it('focusing a row scrolls a stacked preview into view (hover selects without scrolling)', async () => {
-    // jsdom lays everything out at 0,0 — the preview is "not beside" the list, i.e. stacked.
+  it('opens with how many are in labour and how many have an alarm', async () => {
+    await renderConsole();
+    const h1 = await screen.findByRole('heading', { level: 1 });
+    expect(h1).toHaveTextContent('รพ.ขอนแก่น ผู้คลอด 42 ราย มีสัญญาณเตือน 1 ราย');
+    expect(h1.querySelector('[data-tone]')).toHaveAttribute('data-tone', 'urgent');
+  });
+
+  it('hovering or focusing a row previews it without moving the page', async () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
     try {
       await renderConsole();
-      const row = (await screen.findAllByRole('button', { name: /นาง มะลิ/ }))[0];
-      fireEvent.mouseEnter(row);
-      expect(scroll).not.toHaveBeenCalled();
+      const row = await screen.findByRole('link', { name: /นาง มะลิ/ });
+      const preview = screen.getByRole('region', { name: 'ข้อมูลสรุป' });
+      expect(within(preview).getByText(/นาง สายฝน/)).toBeInTheDocument();
       fireEvent.focus(row);
-      expect(scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+      expect(within(preview).getByText(/นาง มะลิ/)).toBeInTheDocument();
+      expect(row).toHaveAttribute('data-selected', 'true');
+      expect(scroll).not.toHaveBeenCalled();
     } finally {
       Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
     }
   });
 
-  it('the ANC tab lists pregnancies and a row opens the journey', async () => {
-    nav.push.mockClear();
+  it('the ANC register lists pregnancies and a row is a link to the journey', async () => {
     await renderConsole();
-    fireEvent.click(await screen.findByRole('button', { name: /ANC REGISTRY|ทะเบียนฝากครรภ์/ }));
-    fireEvent.click((await screen.findAllByRole('button', { name: /นาง ดาว/ }))[0]);
-    expect(nav.push).toHaveBeenCalledWith('/pregnancies/j2');
+    fireEvent.click(await screen.findByRole('button', { name: /^ทะเบียนฝากครรภ์/ }));
+    expect(await screen.findByRole('link', { name: /นาง ดาว/ })).toHaveAttribute(
+      'href',
+      '/pregnancies/j2',
+    );
   });
 
   it('a failing labour feed shows its banner and keeps the ANC registry', async () => {
@@ -224,7 +234,7 @@ describe('HospitalConsolePage — sub-project 4 chrome', () => {
     expect(await v('kpi-labor-alarms')).toBe('1'); // p1 BP 165/100
     expect(await v('kpi-labor-second-stage')).toBe('1'); // p1 cervix 9 cm, active
     expect(await v('kpi-anc-total')).toBe('435');
-    expect(await v('kpi-anc-hr3')).toBe('35');
+    expect(await v('risk-HR3')).toBe('35');
     expect(await v('kpi-anc-overdue')).toBe('1'); // j1 last ANC 20 days ago
     expect(await v('kpi-anc-due-week')).toBe('1'); // j1 EDC in 3 days
     expect(await v('kpi-refer-in')).toBe('7');
@@ -238,16 +248,18 @@ describe('HospitalConsolePage — sub-project 4 chrome', () => {
 
   it('Thai header, back link, tabs and group labels; no English chrome and no zoom', async () => {
     await renderConsole();
-    await screen.findByRole('heading', { level: 1, name: 'รพ.ขอนแก่น' });
+    await screen.findByRole('heading', { level: 1, name: /^รพ.ขอนแก่น/ });
     expect(screen.getByRole('link', { name: /รายชื่อโรงพยาบาล/ })).toHaveAttribute(
       'href',
       '/hospitals',
     );
-    expect(screen.getByRole('button', { name: /ห้องคลอด/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /^ห้องคลอด/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    expect(screen.getByText(/ผู้คลอดทั้งหมด · เรียงตามคะแนน CPD/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'รายชื่อผู้คลอด' })).toHaveTextContent(
+      'สัญญาณเตือนขึ้นก่อน',
+    );
     for (const en of [
       'MISSION CONSOLE',
       'PROVINCIAL REGISTRY',
@@ -263,7 +275,7 @@ describe('HospitalConsolePage — sub-project 4 chrome', () => {
       expect(screen.queryByText(new RegExp(en))).toBeNull();
     }
     expect(document.querySelector('[style*="zoom"]')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /ทะเบียนฝากครรภ์/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^ทะเบียนฝากครรภ์/ }));
     expect(await screen.findByText(/ไตรมาสที่ 3/)).toBeInTheDocument();
   });
 
@@ -296,8 +308,8 @@ describe('HospitalConsolePage — nurse-facing labels are Thai', () => {
 
   async function openFirstLabourPreview() {
     await renderConsole();
-    await screen.findByRole('heading', { level: 1, name: 'รพ.ขอนแก่น' });
-    fireEvent.mouseEnter((await screen.findAllByRole('button', { name: /นาง สายฝน/ }))[0]);
+    await screen.findByRole('heading', { level: 1, name: /^รพ.ขอนแก่น/ });
+    fireEvent.mouseEnter(await screen.findByRole('link', { name: /นาง สายฝน/ }));
   }
 
   it('labour roster, concern chips and preview use Thai labels', async () => {
@@ -305,16 +317,15 @@ describe('HospitalConsolePage — nurse-facing labels are Thai', () => {
     const text = document.body.textContent ?? '';
     for (const en of BANNED) expect(text).not.toMatch(new RegExp(en));
     expect(text).toContain('ปากมดลูก');
-    expect(text).toContain('ระยะ / ความก้าวหน้า');
-    expect(text).toContain('BP'); // clinical abbreviation kept next to Thai
-    expect(text).toContain('FHR');
-    expect(text).toContain('CPD');
+    expect(text).toContain('ความดันสูงมาก 165/100'); // words and the reading, not "BP↑↑"
+    expect(text).toContain('CPD'); // clinical abbreviation nurses use
+    expect(text).not.toMatch(/\d+y|\d+w\b|\d+h\b|↑|↯/);
   });
 
   it('the ANC registry rows use Thai column labels', async () => {
     await renderConsole();
-    fireEvent.click(await screen.findByRole('button', { name: /ทะเบียนฝากครรภ์/ }));
-    await screen.findAllByRole('button', { name: /นาง ดาว/ });
+    fireEvent.click(await screen.findByRole('button', { name: /^ทะเบียนฝากครรภ์/ }));
+    await screen.findByRole('link', { name: /นาง ดาว/ });
     const text = document.body.textContent ?? '';
     for (const en of BANNED) expect(text).not.toMatch(new RegExp(en));
   });
@@ -336,27 +347,27 @@ describe('HospitalConsolePage: ANC preview lab cells', () => {
         ...detail,
       },
     });
-    fireEvent.click(await screen.findByRole('button', { name: /ทะเบียนฝากครรภ์/ }));
-    fireEvent.mouseEnter((await screen.findAllByRole('button', { name: /นาง ดาว/ }))[0]);
+    fireEvent.click(await screen.findByRole('button', { name: /^ทะเบียนฝากครรภ์/ }));
+    fireEvent.mouseEnter(await screen.findByRole('link', { name: /นาง ดาว/ }));
     await screen.findByText('ผลตรวจล่าสุด');
   }
-  const cell = (label: string) => screen.getByText(label).nextElementSibling as HTMLElement;
-  const RED = 'rgb(161, 39, 27)';
+  const cell = (label: string) => screen.getByText(label).closest('[data-fact]') as HTMLElement;
+  const isRed = (label: string) => cell(label).dataset.tone === 'danger';
 
   it.each([['VDRL'], ['HIV']])('marks a withheld %s cell restricted, not blank', async (label) => {
     await previewLabs({ vdrlResult: null, hivResult: null }, { serologyWithheld: true });
-    expect(cell(label).textContent).toBe(ANC_LAB_SEROLOGY_WITHHELD_LABEL);
-    expect(cell(label).style.color).not.toBe(RED);
+    expect(cell(label)).toHaveTextContent(ANC_LAB_SEROLOGY_WITHHELD_LABEL);
+    expect(isRed(label)).toBe(false);
   });
 
   it.each([
-    ['HBSAG', { hbsagResult: 'POS' }],
+    ['HBsAg', { hbsagResult: 'POS' }],
     ['VDRL', { vdrlResult: 'POS' }],
     ['HIV', { hivResult: 'POS' }],
     ['DCIP', { dcipResult: 'POS' }],
   ])('marks a positive %s red, as the journey page does', async (label, journey) => {
     await previewLabs(journey);
-    expect(cell(label).style.color).toBe(RED);
+    expect(isRed(label)).toBe(true);
   });
 
   it.each([
@@ -373,19 +384,58 @@ describe('HospitalConsolePage: ANC preview lab cells', () => {
     ['HIV', { hivResult: '-' }, false],
   ])('reads free text on the %s cell: %j red=%s', async (label, journey, red) => {
     await previewLabs(journey);
-    if (red) expect(cell(label).style.color).toBe(RED);
-    else expect(cell(label).style.color).not.toBe(RED);
+    expect(isRed(label)).toBe(red);
   });
 
   it('marks Rh negative red', async () => {
     await previewLabs({ bloodGroup: 'O', rhFactor: 'NEG' });
-    expect(cell('หมู่เลือด').textContent).toBe('O Rh-');
-    expect(cell('หมู่เลือด').style.color).toBe(RED);
+    expect(cell('หมู่เลือด')).toHaveTextContent('O Rh-');
+    expect(isRed('หมู่เลือด')).toBe(true);
   });
 
   it('leaves a negative result uncoloured', async () => {
     await previewLabs({ hbsagResult: 'NEG', bloodGroup: 'O', rhFactor: 'POS' });
-    expect(cell('HBSAG').style.color).not.toBe(RED);
-    expect(cell('หมู่เลือด').style.color).not.toBe(RED);
+    expect(isRed('HBsAg')).toBe(false);
+    expect(isRed('หมู่เลือด')).toBe(false);
+  });
+});
+
+describe('HospitalConsolePage: partograph charting', () => {
+  const audit = {
+    windowDays: 30,
+    laborRecent: 5,
+    withPartograph: 2,
+    admissions: [
+      { an: 'AN7', name: 'นาง ก ข', admitDate: ago(3 * D), laborStatus: 'ACTIVE', observationCount: 0, lastObservedAt: null },
+    ],
+  };
+
+  it('says how many are charted once, and keeps the names of the rest folded away', async () => {
+    await renderConsole({ labor: { ...labor(), partographAudit: audit } });
+    const panel = await screen.findByRole('region', { name: 'การบันทึกพาร์โทกราฟ 30 วัน' });
+    expect(within(panel).getByRole('img')).toHaveAccessibleName(/บันทึกแล้ว 2 ราย.*ยังไม่บันทึก 3 ราย/);
+    const names = within(panel).getByText('รายชื่อที่ยังไม่มีบันทึก').closest('details')!;
+    expect(names).not.toHaveAttribute('open');
+    expect(within(names).getByText(/AN7/)).toBeInTheDocument();
+  });
+
+  it('is not shown when nobody was admitted in the window', async () => {
+    await renderConsole();
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('region', { name: /การบันทึกพาร์โทกราฟ/ })).toBeNull();
+  });
+});
+
+describe('HospitalConsolePage: a long register', () => {
+  it('shows the first rows and says how many there are', async () => {
+    const many = anc();
+    many.journeys = Array.from({ length: 60 }, (_, i) => ({ ...many.journeys[1], id: `m${i}`, hn: `M${i}` }));
+    await renderConsole({ anc: many });
+    fireEvent.click(await screen.findByRole('button', { name: /^ทะเบียนฝากครรภ์/ }));
+    const list = await screen.findByRole('region', { name: 'รายชื่อหญิงตั้งครรภ์' });
+    expect(within(list).getAllByRole('link')).toHaveLength(40);
+    expect(within(list).getByText(/ไตรมาสที่ 2/).closest('div')).toHaveTextContent('60 ราย');
+    fireEvent.click(within(list).getByRole('button', { name: 'แสดงอีก 20 ราย' }));
+    expect(within(list).getAllByRole('link')).toHaveLength(60);
   });
 });

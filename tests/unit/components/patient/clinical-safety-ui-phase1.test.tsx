@@ -228,8 +228,8 @@ describe('P0-7 UI: HospitalConsolePage CPD score format and CPD↑ chip', () => 
       );
     });
 
-    await screen.findByRole('heading', { level: 1, name: 'รพ.ขอนแก่น' });
+    await screen.findByRole('heading', { level: 1, name: /^รพ.ขอนแก่น/ });
     expect(document.body.textContent).not.toContain('11.5%');
-    expect(screen.getAllByText('CPD↑').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-risk="HIGH"]').length).toBeGreaterThan(0);
   });
 });

@@ -1,12 +1,7 @@
 // The one sentence at the top of each list page. Numbers are server aggregates
 // handed in by the page; an unknown number never becomes a zero.
 import { describe, expect, it } from 'vitest';
-import {
-  hospitalsHeadline,
-  outcomesHeadline,
-  pregnanciesHeadline,
-  referralsHeadline,
-} from '@/config/page-headlines';
+import { consoleHeadline, hospitalsHeadline, outcomesHeadline, pregnanciesHeadline, referralsHeadline } from '@/config/page-headlines';
 import { REFERRAL_SLA } from '@/config/referral-sla';
 
 describe('pregnanciesHeadline', () => {
@@ -74,5 +69,29 @@ describe('hospitalsHeadline', () => {
     });
     expect(hospitalsHeadline(26, 26)).toEqual({ title: 'โรงพยาบาล 26 แห่ง ข้อมูลสดครบทุกแห่ง' });
     expect(hospitalsHeadline(0, 0)).toEqual({ title: 'ยังไม่มีโรงพยาบาลในพื้นที่นี้' });
+  });
+});
+
+describe('consoleHeadline', () => {
+  it('names the hospital, then how many are in labour and how many have an alarm', () => {
+    expect(consoleHeadline('รพ.พล', 6, 2)).toEqual({
+      title: 'รพ.พล',
+      attention: 'ผู้คลอด 6 ราย มีสัญญาณเตือน 2 ราย',
+      attentionTone: 'urgent',
+    });
+    expect(consoleHeadline('รพ.พล', 6, 0)).toEqual({
+      title: 'รพ.พล',
+      attention: 'ผู้คลอด 6 ราย ไม่มีสัญญาณเตือน',
+      attentionTone: 'calm',
+    });
+  });
+
+  it('an empty ward is calm; an unknown one is not described', () => {
+    expect(consoleHeadline('รพ.พล', 0, 0)).toEqual({
+      title: 'รพ.พล',
+      attention: 'ไม่มีผู้คลอดในขณะนี้',
+      attentionTone: 'calm',
+    });
+    expect(consoleHeadline('รพ.พล', null, 0)).toEqual({ title: 'รพ.พล' });
   });
 });

@@ -33,8 +33,15 @@ import { LIST_CARD_CLASS, ResponsiveTable } from '@/components/shared/Responsive
 import { Pagination } from '@/components/shared/Pagination';
 import type { DataTableColumn } from '@/components/shared/DataTable';
 import { HintButton } from '@/components/shared/HintButton';
-import { ScaleTrack } from '@/components/shared/ScaleTrack';
-import { SplitBar, SplitLegend, type SplitPart } from '@/components/shared/SplitBar';
+import {
+  ageFlag,
+  DueCell,
+  GaCell,
+  LastAncCell,
+  PregnancyIdentity,
+} from '@/components/shared/PregnancyCells';
+import { SplitBar, SplitLegend } from '@/components/shared/SplitBar';
+import { ancRiskParts } from '@/components/shared/anc-risk-parts';
 import { bangkokDaysUntil } from '@/lib/bangkok-time';
 import { formatThaiDate } from '@/lib/utils';
 import { maskName } from '@/lib/pii-mask';
@@ -58,112 +65,12 @@ import type { JourneyListItem, JourneyListResponse } from '@/types/api';
 type AncRisk = 'LOW' | 'HR1' | 'HR2' | 'HR3';
 const RISKS: AncRisk[] = ['LOW', 'HR1', 'HR2', 'HR3'];
 
-// Day-count helpers outside components (react-hooks/purity).
-const daysSince = (iso: string) => -bangkokDaysUntil(iso);
-
-/** Ordinary dates get their distance in words; the date itself is right above. */
-const agoTh = (days: number) => (days <= 0 ? 'วันนี้' : `${days} วันก่อน`);
-function ageFlag(age: number): 'teen' | 'ama' | undefined {
-  if (age < ANC_OPS.teenAgeUnder) return 'teen';
-  if (age >= ANC_OPS.advancedMaternalAgeMin) return 'ama';
-  return undefined;
-}
-
-function DueCell({ edc, due }: { edc: string | null; due: EdcDueClass }) {
-  if (!edc) return <span className="text-ink-muted">—</span>;
-  const delta = bangkokDaysUntil(edc);
-  return (
-    <div className="flex flex-col items-start gap-0.5">
-      <span className="text-label tabular-nums text-ink">{formatThaiDate(edc)}</span>
-      {due === 'overdue' ? (
-        <FlagChip tone="danger">เกินกำหนด {Math.abs(delta)} วัน</FlagChip>
-      ) : due === 'dueSoon' ? (
-        <FlagChip tone="warn">{delta === 0 ? 'ครบกำหนดวันนี้' : `ครบกำหนดใน ${delta} วัน`}</FlagChip>
-      ) : (
-        <span className="text-caption text-ink-muted">อีก {delta} วัน</span>
-      )}
-    </div>
-  );
-}
-
-function LastAncCell({
-  lastAncDate,
-  followup,
-}: {
-  lastAncDate: string | null;
-  followup: AncFollowupClass;
-}) {
-  if (!lastAncDate) return <span className="text-ink-muted">—</span>;
-  const since = daysSince(lastAncDate);
-  return (
-    <div className="flex flex-col items-start gap-0.5">
-      <span className="text-label tabular-nums text-ink">{formatThaiDate(lastAncDate)}</span>
-      {followup === 'critical' ? (
-        <FlagChip tone="danger">ใกล้หลุดติดตาม {since} วัน</FlagChip>
-      ) : followup === 'warn' ? (
-        <FlagChip tone="warn">ห่างนัด {since} วัน</FlagChip>
-      ) : (
-        <span className="text-caption text-ink-muted">{agoTh(since)}</span>
-      )}
-    </div>
-  );
-}
-
-function PatientCell({ journey: j, asLink }: { journey: JourneyListItem; asLink: boolean }) {
-  const flag = ageFlag(j.age);
-  const name = maskName(j.name);
-  return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      {asLink ? (
-        <Link
-          href={`/pregnancies/${j.id}`}
-          tabIndex={-1}
-          className="text-body font-semibold text-ink hover:underline"
-        >
-          {name}
-        </Link>
-      ) : (
-        <span className="text-body font-semibold text-ink">{name}</span>
-      )}
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-ink-muted">
-        <span className="tabular-nums">HN {j.hn}</span>
-        <span>อายุ {j.age} ปี</span>
-        {flag === 'teen' && <FlagChip tone="warn">อายุ &lt; {ANC_OPS.teenAgeUnder}</FlagChip>}
-        {flag === 'ama' && (
-          <FlagChip tone="neutral">อายุ {ANC_OPS.advancedMaternalAgeMin}+</FlagChip>
-        )}
-        <span className="tabular-nums">
-          G{j.gravida}
-          {j.para > 0 && <>P{j.para}</>}
-        </span>
-      </span>
-    </div>
-  );
-}
-
-/** Her week, and where it falls on a 40-week pregnancy (gap = near term). */
-function GaCell({ weeks }: { weeks: number | null }) {
-  if (weeks == null) return <span className="text-ink-muted">—</span>;
-  return (
-    <div className="w-24">
-      <span className="tabular-nums">{weeks} สัปดาห์</span>
-      <ScaleTrack
-        value={weeks}
-        max={40}
-        marks={[ANC_OPS.nearTermGaWeeks]}
-        fillClass="bg-brand"
-        className="mt-1 h-1.5"
-      />
-    </div>
-  );
-}
-
 const COLUMNS: DataTableColumn<JourneyListItem>[] = [
   {
     key: 'patient',
     header: 'ผู้ป่วย',
     className: 'min-w-[200px]',
-    cell: (j) => <PatientCell journey={j} asLink />,
+    cell: (j) => <PregnancyIdentity woman={j} href={`/pregnancies/${j.id}`} />,
   },
   { key: 'risk', header: 'ความเสี่ยง', cell: (j) => <AncRiskChip level={j.ancRiskLevel} /> },
   { key: 'ga', header: 'อายุครรภ์', cell: (j) => <GaCell weeks={j.gaWeeks} /> },
@@ -191,7 +98,7 @@ function JourneyCard({ journey: j }: { journey: JourneyListItem }) {
       className={LIST_CARD_CLASS}
     >
       <div className="flex items-start justify-between gap-2">
-        <PatientCell journey={j} asLink={false} />
+        <PregnancyIdentity woman={j} />
         <AncRiskChip level={j.ancRiskLevel} />
       </div>
       <div className="mt-2 flex flex-wrap items-end gap-x-4 gap-y-1 text-label font-normal text-ink-muted">
@@ -220,18 +127,6 @@ const RISK_TIPS: Record<AncRisk, string> = {
   HR2: 'ความเสี่ยงระดับ 2 ควรพบแพทย์ตามแนวทางครรภ์เสี่ยง',
   HR3: 'ความเสี่ยงสูงสุด ควรฝากครรภ์และคลอดในโรงพยาบาลที่มีศักยภาพ',
 };
-
-const RISK_COUNT_KEY = { LOW: 'low', HR1: 'hr1', HR2: 'hr2', HR3: 'hr3' } as const;
-
-function riskParts(counts: JourneyListResponse['counts'] | null): SplitPart<AncRisk>[] {
-  return RISKS.map((k) => ({
-    key: k,
-    label: k === 'LOW' ? ANC_RISK_LABEL_TH[k] : `${k} ${ANC_RISK_LABEL_TH[k]}`,
-    count: counts ? counts[RISK_COUNT_KEY[k]] : null,
-    swatch: ANC_RISK_BAR_CLASS[k],
-    testId: `risk-${k}`,
-  }));
-}
 
 const RISK_HINT = (
   <ul className="flex flex-col gap-1">
@@ -403,7 +298,7 @@ function PregnanciesBoard() {
     perPage: LIST_PAGE.perPage,
     totalPages: 1,
   };
-  const parts = riskParts(counts);
+  const parts = ancRiskParts(counts);
 
   return (
     <ListPageLayout

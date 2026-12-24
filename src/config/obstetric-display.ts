@@ -45,3 +45,11 @@ export const CARE_STAGE_LABEL_TH: Record<string, string> = {
   DELIVERED: 'คลอดแล้ว',
   POSTPARTUM: 'หลังคลอด',
 };
+
+/** Admission status as stored → Thai. */
+export const LABOUR_STATUS_LABEL_TH: Record<string, string> = {
+  ACTIVE: 'รอคลอด',
+  DELIVERED: 'คลอดแล้ว',
+  DISCHARGED: 'จำหน่าย',
+  TRANSFERRED: 'ส่งต่อ',
+};

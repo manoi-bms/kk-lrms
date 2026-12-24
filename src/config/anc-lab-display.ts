@@ -148,3 +148,16 @@ export const ANC_LAB_ACCESS_DENIED = {
 
 export const ANC_LAB_OWN_RESULTS_NOTICE =
   'แสดงเฉพาะผลตรวจของโรงพยาบาลนี้ ผลตรวจจากโรงพยาบาลอื่นจะดูได้เมื่อมีการส่งต่อผู้ป่วยรายนี้มายังโรงพยาบาลนี้ในระบบ';
+
+const LAB_CODE_WORD: Record<string, string> = {
+  POS: 'Positive',
+  NEG: 'Negative',
+  NORMAL: 'ปกติ',
+  ABNORMAL: 'ผิดปกติ',
+  PENDING: 'รอผล',
+};
+
+/** A stored result code in words; anything else is shown as the hospital wrote it. */
+export function labCodeWord(value: string | null | undefined): string | null {
+  return value ? (LAB_CODE_WORD[value] ?? value) : null;
+}

@@ -168,4 +168,15 @@ export const HOSPITAL_CONSOLE = {
   referInMinGaWeeks: 34,
   /** Near second stage: cervix at or above this (cm), still ACTIVE. */
   nearSecondStageCervixCm: 8,
+  /** Blood pressure flags: at or above either value. The patient page also
+   *  flags low pressure; aligning the two is on the owner sign-off list. */
+  bpSevere: { sbp: 160, dbp: 110 },
+  bpHigh: { sbp: 140, dbp: 90 },
+  /** Fetal heart outside this range (beats/min) is an alarm here. */
+  fetalHeartNormal: { min: 110, max: 160 },
+  /** Hours since admission: amber, then red in the summary pane. */
+  longStayHours: 12,
+  veryLongStayHours: 24,
+  /** Rows of the ANC register shown before "แสดงอีก". */
+  registerPageSize: 40,
 } as const;
