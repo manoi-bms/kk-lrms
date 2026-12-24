@@ -22,9 +22,10 @@ import { DataTable, type DataTableColumn } from '@/components/shared/DataTable';
 import { LIST_CARD_CLASS, ResponsiveTable } from '@/components/shared/ResponsiveTable';
 import { CountBars } from '@/components/charts/CountBars';
 import { useListData } from '@/hooks/useListData';
+import { thaiMonthName } from '@/lib/bangkok-time';
 import { formatThaiDate, formatThaiTime } from '@/lib/utils';
 import { maskName } from '@/lib/pii-mask';
-import { NEWBORN_THRESHOLDS } from '@/config/newborn';
+import { NEWBORN_THRESHOLDS, infantSexTh } from '@/config/newborn';
 import { LIST_PAGE } from '@/config/list-page';
 import { outcomesHeadline, type OutcomeRange } from '@/config/page-headlines';
 import { cn } from '@/lib/utils';
@@ -65,6 +66,12 @@ const HOSPITAL_COLUMNS: DataTableColumn<OutcomeHospitalRow>[] = [
     ),
   },
 ];
+
+/** Her place in the birth is said only when there was more than one baby. */
+const babyWords = (b: RecentBirthEntry) =>
+  [b.babiesInBirth > 1 && `แฝดคนที่ ${b.infantNumber}`, infantSexTh(b.sex) ?? 'ไม่ระบุเพศ']
+    .filter(Boolean)
+    .join(' ');
 
 function MotherCell({ birth: b, asLink }: { birth: RecentBirthEntry; asLink: boolean }) {
   const name = maskName(b.motherName);
@@ -107,7 +114,7 @@ const BIRTH_COLUMNS: DataTableColumn<RecentBirthEntry>[] = [
     className: 'min-w-[160px]',
     cell: (b) => <MotherCell birth={b} asLink />,
   },
-  { key: 'infant', header: 'ทารก', cell: (b) => `คนที่ ${b.infantNumber} ${b.sex ?? ''}`.trim() },
+  { key: 'infant', header: 'ทารก', cell: babyWords },
   { key: 'weight', header: 'น้ำหนัก', cell: (b) => <WeightCell birth={b} /> },
   { key: 'apgar', header: 'Apgar 1 / 5 นาที', cell: (b) => <ApgarCell birth={b} /> },
   {
@@ -144,9 +151,7 @@ function BirthCard({ birth: b }: { birth: RecentBirthEntry }) {
         {b.resuscitated && <FlagChip tone="warn">กู้ชีพ</FlagChip>}
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-label text-ink-muted">
-        <span>
-          คนที่ {b.infantNumber} {b.sex ?? ''}
-        </span>
+        <span>{babyWords(b)}</span>
         <WeightCell birth={b} />
         <span>
           Apgar <ApgarCell birth={b} />
@@ -307,10 +312,10 @@ export default function OutcomesPage() {
               testId="kpi-multiples"
               label="ทารกจากครรภ์แฝด"
               count={k.multiples}
-              sub="ทารกคนที่ 2 ขึ้นไป"
+              sub="เกิดพร้อมกันตั้งแต่ 2 คน"
               hint={{
                 title: 'ทารกจากครรภ์แฝด',
-                body: 'ทารกลำดับที่ 2 ขึ้นไปของการคลอดเดียวกัน — ครรภ์แฝดเป็นกลุ่มเสี่ยงที่ต้องวางแผนคลอดล่วงหน้า',
+                body: 'นับทารกทุกคนจากการคลอดที่บันทึกทารกไว้ตั้งแต่ 2 คน — ครรภ์แฝดเป็นกลุ่มเสี่ยงที่ต้องวางแผนคลอดล่วงหน้า',
               }}
             />
             <KpiTile
@@ -339,7 +344,7 @@ export default function OutcomesPage() {
             tall
             items={k.trend.map((t) => ({
               key: t.month,
-              label: `${t.month.slice(5)}/${t.month.slice(2, 4)}`,
+              label: thaiMonthName(t.month),
               count: t.births,
               note: t.lbw > 0 ? `LBW ${t.lbw}` : undefined,
             }))}

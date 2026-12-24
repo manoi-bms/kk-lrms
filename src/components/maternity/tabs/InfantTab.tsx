@@ -23,6 +23,7 @@
 //   - entry_staff = userInfo.loginname (set in service on insert)
 'use client';
 
+import { infantSexTh } from '@/config/newborn';
 import { useState } from 'react';
 import useSWR from 'swr';
 import { useBmsSession } from '@/hooks/useBmsSession';
@@ -652,7 +653,7 @@ export function InfantTab({ an }: { an: string }) {
             };
             return (
               <tr key={k}>
-                <td className="font-semibold text-ink">{row.sex ?? '—'}</td>
+                <td className="font-semibold text-ink">{infantSexTh(row.sex) ?? row.sex ?? '—'}</td>
                 <td className="text-right font-semibold tabular-nums text-ink">
                   {row.birth_weight ?? '—'}
                 </td>

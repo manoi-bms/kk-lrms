@@ -118,6 +118,13 @@ Each says what is shipped today and what to decide.
     - An open vital-signs or partograph form stays, with what was typed, when
       the connection drops during a save.
 
+14. **Newborn page: two figures corrected (added 2026-12-24).**
+    - "ทารกจากครรภ์แฝด" counted every baby numbered 2 or higher (359). Most of
+      those have no sibling on record. It now counts babies recorded with a
+      sibling in the same birth (65 on 2026-12-24). — Confirm the definition.
+    - HOSxP stores the sex as 1 or 2; the pages knew only M and F, so they said
+      "not recorded" or printed the number. They now say ชาย or หญิง.
+
 ## Privacy / PDPA (data protection owner)
 
 7. **About page** previously claimed patient names are never shown. New text

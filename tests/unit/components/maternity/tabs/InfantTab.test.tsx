@@ -64,13 +64,13 @@ describe('InfantTab', () => {
         ipt_newborn_id: 11,
         ipt_labour_infant_id: 22,
         an: 'AN1',
-        sex: 'M',
+        sex: '1',
         birth_weight: 3200,
         infant_hn: 'HN-INF1',
       },
     ]);
     render(<InfantTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText('M')).toBeInTheDocument(), { timeout: 2000 });
+    await waitFor(() => expect(screen.getByText('ชาย')).toBeInTheDocument(), { timeout: 2000 });
     expect(screen.getByText('3200')).toBeInTheDocument();
   });
 
@@ -98,7 +98,7 @@ describe('InfantTab CRUD', () => {
     ipt_newborn_id: 11,
     ipt_labour_infant_id: 22,
     an: 'AN1',
-    sex: 'M',
+    sex: '1',
     birth_weight: 3200,
     infant_hn: 'HN-INF1',
   };
@@ -118,7 +118,7 @@ describe('InfantTab CRUD', () => {
     mockUpNew.mockResolvedValue({});
     mockUpLI.mockResolvedValue({});
     render(<InfantTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText('M')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('ชาย')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /แก้ไข/ }));
     fireEvent.change(screen.getByLabelText('birth_weight'), { target: { value: '3300' } });
     fireEvent.click(screen.getByRole('button', { name: /บันทึก/ }));
@@ -140,7 +140,7 @@ describe('InfantTab CRUD', () => {
     mockUpNew.mockResolvedValue({});
     mockUpLI.mockRejectedValue(new Error('rest failed'));
     render(<InfantTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText('M')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('ชาย')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /แก้ไข/ }));
     fireEvent.click(screen.getByRole('button', { name: /บันทึก/ }));
     await waitFor(() =>
@@ -168,7 +168,7 @@ describe('InfantTab CRUD', () => {
     mockGet.mockResolvedValue([sampleRow]);
     mockDelete.mockResolvedValue(undefined);
     render(<InfantTab an="AN1" />, { wrapper });
-    await waitFor(() => expect(screen.getByText('M')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('ชาย')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /ลบ/ }));
     expect(window.confirm).toHaveBeenCalled();
     await waitFor(() => expect(mockDelete).toHaveBeenCalled());

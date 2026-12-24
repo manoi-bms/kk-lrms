@@ -79,8 +79,9 @@ export function SceneHeader({
         </div>
       )}
       <div className="flex flex-wrap items-end justify-between gap-4">
-        {/* Between phone and desktop the picture starts at 40% of the width. */}
-        <div className="min-w-0 max-w-2xl md:max-w-[55%] xl:max-w-2xl">
+        {/* The picture grows with the page, so the words stop where its people
+            begin: a warning must not run across them. */}
+        <div className={cn('min-w-0 max-w-2xl', art && 'md:max-w-[55%] xl:max-w-[42%]')}>
           <h1 className="text-page text-ink">
             <Phrases text={title} />
             {attention && (

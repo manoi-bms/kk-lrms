@@ -236,6 +236,9 @@ function parseFlags(raw: unknown): Record<string, boolean> {
   return {};
 }
 
+const BABIES_IN_BIRTH =
+  '(SELECT COUNT(*) FROM cached_newborns s WHERE s.journey_id = cn.journey_id)';
+
 /**
  * Full /outcomes payload: KPI roll-up plus multiples/resuscitated counts,
  * a fixed six-Bangkok-month trend, a per-hospital breakdown (facet — ignores
@@ -250,11 +253,12 @@ export async function getOutcomes(
   const kpis = await getNewbornKPIs(db, filters, now);
   const { joins, clause, params } = newbornWhere(filters, now);
 
-  // Multiples + resuscitated over the same scope. The resuscitation column is
+  // Multiples + resuscitated over the same scope. A twin is a baby with a
+  // sibling on record: hospitals also number single babies 2, 3 and up. The resuscitation column is
   // JSON text ({"ppv":true,...}); CAST keeps LIKE valid on Postgres json too.
   const extraRows = await db.query<Record<string, unknown>>(
     `SELECT
-      SUM(CASE WHEN cn.infant_number > 1 THEN 1 ELSE 0 END) as multiples,
+      SUM(CASE WHEN ${BABIES_IN_BIRTH} > 1 THEN 1 ELSE 0 END) as multiples,
       SUM(CASE WHEN CAST(cn.resuscitation AS TEXT) LIKE '%true%' THEN 1 ELSE 0 END) as resus
       FROM cached_newborns cn${joins}${clause}`,
     params,
@@ -289,7 +293,8 @@ export async function getOutcomes(
     const bucket = trendByMonth.get(bangkokMonthKey(r.born_at));
     if (!bucket) continue;
     bucket.births += 1;
-    if (r.birth_weight_g != null && Number(r.birth_weight_g) < NEWBORN_THRESHOLDS.lbwGrams) bucket.lbw += 1;
+    if (r.birth_weight_g != null && Number(r.birth_weight_g) < NEWBORN_THRESHOLDS.lbwGrams)
+      bucket.lbw += 1;
   }
   const trend = monthKeys.map((m) => trendByMonth.get(m)!);
 
@@ -324,6 +329,7 @@ export async function getOutcomes(
   const recentRows = await db.query<Record<string, unknown>>(
     `SELECT cn.id, cn.journey_id, cn.infant_number, cn.sex, cn.birth_weight_g,
         cn.apgar_1min, cn.apgar_5min, cn.resuscitation, cn.born_at,
+        ${BABIES_IN_BIRTH} as babies_in_birth,
         mj.name as mother_name, h.name as hospital_name
       FROM cached_newborns cn${recentJoins}
       JOIN hospitals h ON h.id = mj.current_hospital_id${rw.clause}
@@ -339,6 +345,7 @@ export async function getOutcomes(
       motherName: decryptSafe(r.mother_name as string),
       hospitalName: (r.hospital_name as string) ?? 'ไม่ทราบ',
       infantNumber: Number(r.infant_number) || 1,
+      babiesInBirth: Number(r.babies_in_birth) || 1,
       sex: (r.sex as string | null) ?? null,
       birthWeightG: r.birth_weight_g == null ? null : Number(r.birth_weight_g),
       apgar1min: r.apgar_1min == null ? null : Number(r.apgar_1min),

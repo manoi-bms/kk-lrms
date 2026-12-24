@@ -96,7 +96,7 @@ describe('NewbornOutcomesCard', () => {
         newborns={[
           {
             infantNumber: 1,
-            sex: 'F',
+            sex: '2',
             birthWeightG: 2300,
             apgar1min: 7,
             apgar5min: 6,
@@ -108,5 +108,28 @@ describe('NewbornOutcomesCard', () => {
     expect(screen.getByText('LBW')).toBeInTheDocument();
     expect(screen.getByTestId('newborn-apgar-1')).toHaveAttribute('data-low', 'true');
     expect(screen.getByText('เพศหญิง')).toBeInTheDocument();
+  });
+
+  it('numbers babies only when the birth had more than one', () => {
+    const baby = {
+      sex: '1',
+      birthWeightG: 3000,
+      apgar1min: 9,
+      apgar5min: 9,
+      bornAt: new Date().toISOString(),
+    };
+    const { rerender } = render(<NewbornOutcomesCard newborns={[{ ...baby, infantNumber: 3 }]} />);
+    expect(screen.queryByText(/ทารกคนที่/)).toBeNull();
+    expect(screen.getByText('เพศชาย')).toBeInTheDocument();
+    rerender(
+      <NewbornOutcomesCard
+        newborns={[
+          { ...baby, infantNumber: 1 },
+          { ...baby, infantNumber: 2, sex: null },
+        ]}
+      />,
+    );
+    expect(screen.getByText('ทารกคนที่ 2')).toBeInTheDocument();
+    expect(screen.getByText('ไม่ระบุเพศ')).toBeInTheDocument();
   });
 });

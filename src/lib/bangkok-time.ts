@@ -32,6 +32,11 @@ const THAI_MONTHS_SHORT = [
   'ธ.ค.',
 ];
 
+/** The short Thai name of a YYYY-MM month key. */
+export function thaiMonthName(monthKey: string): string {
+  return THAI_MONTHS_SHORT[Number(monthKey.slice(5, 7)) - 1] ?? monthKey;
+}
+
 /** Human-readable Bangkok wall-clock stamp ("6 ส.ค. 2569 20:31 น.") for
  *  provenance lines — constitution V: every figure states its as-of time.
  *  Server-side only (no UI deps) so services can stamp their own output; the
@@ -65,5 +70,7 @@ export function bangkokStartOfToday(now: Date = new Date()): Date {
  *  0 on the day itself, negative once it has passed. */
 export function bangkokDaysUntil(iso: string | Date, now: Date = new Date()): number {
   const day = 24 * 3600 * 1000;
-  return Math.round((bangkokStartOfToday(new Date(iso)).getTime() - bangkokStartOfToday(now).getTime()) / day);
+  return Math.round(
+    (bangkokStartOfToday(new Date(iso)).getTime() - bangkokStartOfToday(now).getTime()) / day,
+  );
 }

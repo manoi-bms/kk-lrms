@@ -276,8 +276,9 @@ describe('Newborn Service', () => {
       await upsertNewborn(db, {
         ...base,
         journeyId: journeyId2,
-        infantNumber: 1,
-        sex: 'M',
+        // Hospitals also write the mother's third child as number 3.
+        infantNumber: 3,
+        sex: '1',
         birthWeightG: 3400,
         bornAt: '2026-05-20T10:00:00Z',
       });
@@ -285,7 +286,9 @@ describe('Newborn Service', () => {
       const outcomes = await getOutcomes(db, { range: 'all' }, NOW);
 
       expect(outcomes.totalBirths).toBe(3);
-      expect(outcomes.multiples).toBe(1); // one infant_number > 1
+      // Both twins, and not the single baby numbered 3.
+      expect(outcomes.multiples).toBe(2);
+      expect(outcomes.recent.map((r) => r.babiesInBirth)).toEqual([2, 2, 1]);
       expect(outcomes.resuscitated).toBe(1);
 
       // Six Bangkok months, oldest first; May has 1 birth, July has 2.

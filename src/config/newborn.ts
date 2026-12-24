@@ -7,3 +7,16 @@ export const NEWBORN_THRESHOLDS = {
   /** Apgar at 5 minutes below 7 predicts complications (standard cutoff). */
   apgarLowAt5min: 7,
 } as const;
+
+/** HOSxP stores 1 and 2; hospitals sending by webhook may use letters. */
+const INFANT_SEX_TH = new Map([
+  ['1', 'ชาย'],
+  ['M', 'ชาย'],
+  ['2', 'หญิง'],
+  ['F', 'หญิง'],
+]);
+
+/** Null for a blank or unknown code. */
+export function infantSexTh(code: string | number | null | undefined): string | null {
+  return INFANT_SEX_TH.get(String(code ?? '')) ?? null;
+}

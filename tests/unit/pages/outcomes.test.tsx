@@ -48,7 +48,8 @@ function makeFixture(): OutcomesResponse {
         motherName: 'นาง สายฝน อุ่นเรือน',
         hospitalName: 'รพ.ขอนแก่น',
         infantNumber: 2,
-        sex: 'F',
+        babiesInBirth: 2,
+        sex: '2',
         birthWeightG: 2300,
         apgar1min: 7,
         apgar5min: 6,
@@ -82,7 +83,9 @@ describe('OutcomesPage — KPI tiles', () => {
 
     expect(within(screen.getByTestId('kpi-apgar')).getByText('2')).toBeInTheDocument();
     // Same sub-line shape as the LBW tile so card heights match.
-    expect(within(screen.getByTestId('kpi-apgar')).getByText(/9\.9% ของทารกทั้งหมด/)).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('kpi-apgar')).getByText(/9\.9% ของทารกทั้งหมด/),
+    ).toBeInTheDocument();
     expect(within(screen.getByTestId('kpi-multiples')).getByText('3')).toBeInTheDocument();
     expect(within(screen.getByTestId('kpi-resus')).getByText('4')).toBeInTheDocument();
     expect(within(screen.getByTestId('kpi-avg-weight')).getByText('3,050')).toBeInTheDocument();
@@ -120,7 +123,9 @@ describe('OutcomesPage — KPI tiles', () => {
     expect(screen.queryByRole('button', { name: 'ล้างตัวกรอง' })).toBeNull();
     fireEvent.change(await screen.findByTestId('filter-hospital'), { target: { value: 'h-kkh' } });
     fireEvent.click(await screen.findByRole('button', { name: 'ล้างตัวกรอง' }));
-    await waitFor(() => expect((screen.getByTestId('filter-hospital') as HTMLSelectElement).value).toBe(''));
+    await waitFor(() =>
+      expect((screen.getByTestId('filter-hospital') as HTMLSelectElement).value).toBe(''),
+    );
     expect(fetcher.mock.calls.length).toBeGreaterThan(1);
   });
 
@@ -133,6 +138,29 @@ describe('OutcomesPage — KPI tiles', () => {
   it('shows a last-updated stamp', async () => {
     renderPage();
     expect(await screen.findByText(/ข้อมูลหน้านี้ ณ/)).toBeInTheDocument();
+  });
+});
+
+describe('OutcomesPage — babies in words', () => {
+  it('names the sex from the HOSxP code, and the order only for a twin', async () => {
+    const data = makeFixture();
+    data.recent.push(
+      { ...data.recent[0], id: 'nb-2', infantNumber: 3, babiesInBirth: 1, sex: '1' },
+      { ...data.recent[0], id: 'nb-3', infantNumber: 1, babiesInBirth: 1, sex: null },
+    );
+    renderPage(data);
+    const text = async (id: string) => (await screen.findByTestId(`birth-card-${id}`)).textContent;
+    expect(await text('nb-1')).toContain('แฝดคนที่ 2 หญิง');
+    expect(await text('nb-2')).toContain('ชาย');
+    expect(await text('nb-2')).not.toMatch(/คนที่/);
+    expect(await text('nb-3')).toContain('ไม่ระบุเพศ');
+  });
+
+  it('names the months, so "12/26" cannot be read as a day or a Thai year', async () => {
+    renderPage();
+    const chart = await screen.findByRole('img', { name: /จำนวนเกิดรายเดือน/ });
+    expect(chart).toHaveAccessibleName(/ก\.พ\. 30 ราย.*ก\.ค\. 48 ราย/);
+    expect(chart.textContent).not.toMatch(/\d\/\d/);
   });
 });
 
@@ -198,15 +226,28 @@ describe('OutcomesPage — list-page pattern (sub-project 4)', () => {
     );
     expect(screen.getByRole('group', { name: 'ช่วงเวลา' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'การเกิดล่าสุด' })).toBeInTheDocument();
-    for (const en of ['PROVINCIAL REGISTRY', 'TOTAL BIRTHS', 'LOW BIRTH WEIGHT', 'Recent births', 'BIRTHS · LAST 6 MONTHS', 'BY HOSPITAL', 'PERIOD:', 'HOSPITAL:']) {
+    for (const en of [
+      'PROVINCIAL REGISTRY',
+      'TOTAL BIRTHS',
+      'LOW BIRTH WEIGHT',
+      'Recent births',
+      'BIRTHS · LAST 6 MONTHS',
+      'BY HOSPITAL',
+      'PERIOD:',
+      'HOSPITAL:',
+    ]) {
       expect(screen.queryByText(new RegExp(en))).toBeNull();
     }
   });
 
   it('LBW and Apgar labels quote NEWBORN_THRESHOLDS', async () => {
     renderPage();
-    expect(await screen.findByTestId('kpi-lbw')).toHaveTextContent(NEWBORN_THRESHOLDS.lbwGrams.toLocaleString('en-US'));
-    expect(screen.getByTestId('kpi-apgar')).toHaveTextContent(`< ${NEWBORN_THRESHOLDS.apgarLowAt5min}`);
+    expect(await screen.findByTestId('kpi-lbw')).toHaveTextContent(
+      NEWBORN_THRESHOLDS.lbwGrams.toLocaleString('en-US'),
+    );
+    expect(screen.getByTestId('kpi-apgar')).toHaveTextContent(
+      `< ${NEWBORN_THRESHOLDS.apgarLowAt5min}`,
+    );
   });
 
   it('recent-births header states the subset against totalBirths', async () => {

@@ -4,12 +4,11 @@ import { FactGrid, type Fact } from '@/components/shared/FactGrid';
 import { FlagChip } from '@/components/shared/FlagChip';
 import { HintButton } from '@/components/shared/HintButton';
 import { SectionCard } from '@/components/shared/SectionCard';
-import { NEWBORN_THRESHOLDS } from '@/config/newborn';
+import { NEWBORN_THRESHOLDS, infantSexTh } from '@/config/newborn';
 import type { PatientDetailResponse } from '@/types/api';
 import { fmtDateTimeTh } from './format';
 
 type Newborn = NonNullable<PatientDetailResponse['journeyContext']>['newborns'][number];
-const SEX_TH: Record<string, string> = { M: 'ชาย', F: 'หญิง' };
 
 export function NewbornOutcomesCard({ newborns }: { newborns: Newborn[] }) {
   return (
@@ -54,11 +53,14 @@ export function NewbornOutcomesCard({ newborns }: { newborns: Newborn[] }) {
             },
             { label: 'เกิดเมื่อ', value: fmtDateTimeTh(nb.bornAt) },
           ];
+          const sex = infantSexTh(nb.sex);
           return (
             <li key={nb.infantNumber} className="py-3 first:pt-0 last:pb-0">
               <p className="mb-2 flex gap-3 text-body text-ink">
-                <span className="font-medium">ทารกคนที่ {nb.infantNumber}</span>
-                <span className="text-ink-muted">เพศ{SEX_TH[nb.sex ?? ''] ?? 'ไม่ระบุ'}</span>
+                {newborns.length > 1 && (
+                  <span className="font-medium">ทารกคนที่ {nb.infantNumber}</span>
+                )}
+                <span className="text-ink-muted">{sex ? `เพศ${sex}` : 'ไม่ระบุเพศ'}</span>
               </p>
               <FactGrid facts={facts} className="grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]" />
             </li>

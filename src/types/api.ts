@@ -811,6 +811,8 @@ export interface RecentBirthEntry {
   motherName: string;
   hospitalName: string;
   infantNumber: number;
+  /** Babies recorded for the same birth; above 1 is a multiple birth. */
+  babiesInBirth: number;
   sex: string | null;
   birthWeightG: number | null;
   apgar1min: number | null;
@@ -822,7 +824,7 @@ export interface RecentBirthEntry {
 /** Full payload for the /outcomes board — KPI fields stay at the root for
  *  back-compat with the original NewbornKPIsResponse shape. */
 export interface OutcomesResponse extends NewbornKPIsResponse {
-  /** Births with infant_number > 1 (multiple-gestation deliveries). */
+  /** Babies born with at least one sibling in the same birth. */
   multiples: number;
   /** Births with any resuscitation intervention flag set. */
   resuscitated: number;
