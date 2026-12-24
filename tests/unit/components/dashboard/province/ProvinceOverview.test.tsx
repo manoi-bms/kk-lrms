@@ -13,15 +13,13 @@ const hospitals = [makeHospital(), makeHospital({ hcode: '10671', name: 'รพ.
 const base = { hospitals, onlineCount: 1, selected: null, onSelect: vi.fn() };
 
 describe('ProvinceOverviewPanel', () => {
-  it('Thai header, one map, list below, sticky under the shell header', () => {
+  it('Thai header, one map, list below', () => {
     render(<ProvinceOverviewPanel {...base} mode="map" onModeChange={vi.fn()} onExpand={vi.fn()} />);
     const panel = screen.getByRole('region', { name: 'ภาพรวมโรงพยาบาล' });
     expect(panel).toBe(screen.getByTestId('province-overview'));
     expect(screen.getByText(/เชื่อมต่ออยู่/)).toHaveTextContent('เชื่อมต่ออยู่ 1/2 แห่ง');
     expect(screen.getAllByTestId('province-map')).toHaveLength(1);
     expect(screen.getAllByTestId('hospital-row')).toHaveLength(2);
-    expect(panel.className).toContain('@min-[1160px]:sticky');
-    expect(panel.className).toContain('var(--app-header-h,0px)');
     expect(screen.queryByText(/HOSPITAL · SORTED BY SEVERITY|Province overview|EXPAND|MAP|LIST/)).toBeNull();
   });
   it('toggle and expand', () => {

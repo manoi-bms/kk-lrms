@@ -24,7 +24,7 @@ export function MapStatusLegend({ mode }: { mode: 'light' | 'kiosk' }) {
     // cover hospital markers — 2026-10-11 visual review.
     return (
       <div
-        className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border bg-surface-card px-3 py-2 text-caption text-ink"
+        className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border bg-surface-card px-5 py-2.5 text-caption text-ink"
         aria-label={legend.ariaLabel}
       >
         <span className="text-ink-muted">{legend.heading}</span>
@@ -41,8 +41,7 @@ export function MapStatusLegend({ mode }: { mode: 'light' | 'kiosk' }) {
                 boxShadow: '0 0 0 0.5px rgba(0,0,0,0.15)',
               }}
             />
-            <span className="font-semibold">{it.label}</span>
-            <span className="text-ink-muted">·&nbsp;{it.sub}</span>
+            {it.label}
           </span>
         ))}
       </div>

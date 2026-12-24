@@ -5,30 +5,33 @@ import { makeHighRiskPatient } from '../../../helpers/dashboard-fixtures';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
-describe('HospitalDetailDialog patient list (M3)', () => {
-  it('Thai h3 heading above the list, no English SectionLabel, counts from server totals', () => {
-    const p = makeHighRiskPatient({ hcode: '10670' });
-    render(
-      <HospitalDetailDialog
-        hcode="10670"
-        hospital={
-          {
-            hcode: '10670',
-            name: 'รพ.ทดสอบ',
-            level: 'M1',
-            connectionStatus: 'ONLINE',
-            counts: { low: 1, medium: 2, high: 40, total: 99 },
-          } as never
-        }
-        allHighRiskPatients={[p]}
-        open
-        onClose={vi.fn()}
-      />,
-    );
-    expect(screen.getByRole('heading', { level: 3, name: /ผู้คลอดเสี่ยงสูงและในห้องคลอด/ })).toBeInTheDocument();
-    expect(screen.queryByText(/High-risk & Active labor/)).toBeNull();
-    // tab badges use the server totals (99 / 40), not the 1-row fetch
-    expect(screen.getByText('99')).toBeInTheDocument();
-    expect(screen.getByText('40')).toBeInTheDocument();
+const hospital = {
+  hcode: '10670',
+  name: 'รพ.ทดสอบ',
+  level: 'M1',
+  connectionStatus: 'ONLINE',
+  lastSyncAt: null,
+  counts: { low: 57, medium: 2, high: 40, total: 99 },
+} as never;
+
+function open(patients = [makeHighRiskPatient({ hcode: '10670' })]) {
+  render(
+    <HospitalDetailDialog hcode="10670" hospital={hospital} allHighRiskPatients={patients} open onClose={vi.fn()} />,
+  );
+}
+
+describe('HospitalDetailDialog', () => {
+  it('lists the women in labour here, with counts from server totals', () => {
+    open([makeHighRiskPatient({ hcode: '10670' }), makeHighRiskPatient({ an: 'AN-ELSEWHERE', hcode: '11004' })]);
+    expect(screen.getByRole('heading', { level: 3, name: 'ผู้คลอดที่โรงพยาบาลนี้' })).toBeInTheDocument();
+    expect(screen.getAllByTestId('patient-row')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'ทั้งหมด 99' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'เสี่ยงสูง 40' })).toBeInTheDocument();
+  });
+  it('is in Thai throughout and links to the full page', () => {
+    open();
+    const dialog = screen.getByRole('dialog', { name: 'รพ.ทดสอบ' });
+    expect(dialog).not.toHaveTextContent(/ACTIVE LABOR|threshold|Refers to|Last sync|Full page|HIGH|MEDIUM|never|wks/);
+    expect(screen.getByRole('link', { name: 'เปิดหน้าโรงพยาบาล' })).toHaveAttribute('href', '/hospitals/10670');
   });
 });

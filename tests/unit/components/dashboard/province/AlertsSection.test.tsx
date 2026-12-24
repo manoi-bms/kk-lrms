@@ -19,35 +19,30 @@ describe('alert definitions', () => {
 });
 
 describe('AlertsSection', () => {
-  it('Thai tiles keep the board deep links and test ids', () => {
+  it('each overdue task links to its pre-filtered board', () => {
     render(<AlertsSection alerts={hot} />);
-    expect(screen.getByRole('region', { name: 'งานที่ต้องจัดการ' })).toBeInTheDocument();
-    const cases: Array<[string, string, string]> = [
+    expect(screen.getByRole('region', { name: 'งานค้าง' })).toBeInTheDocument();
+    for (const [id, value, href] of [
       ['alert-referrals', '7', '/referrals?overdue=1'],
       ['alert-overdue-anc', '138', '/pregnancies?cohort=anc_stale'],
-      ['alert-due-soon', '172', '/pregnancies?cohort=due_soon'],
-    ];
-    for (const [id, value, href] of cases) {
-      const tile = screen.getByTestId(id);
-      expect(within(tile).getByText(value)).toBeInTheDocument();
-      expect(within(tile).getByRole('link')).toHaveAttribute('href', href);
+    ]) {
+      const row = screen.getByTestId(id);
+      expect(within(row).getByText(value)).toHaveClass('text-danger-text');
+      expect(within(row).getByRole('link')).toHaveAttribute('href', href);
     }
-    expect(screen.getByText(/งานเร่งด่วนรวม 145 รายการ/)).toBeInTheDocument();
   });
 
-  it('alarms go solid red, workload goes amber, and English labels are gone', () => {
+  it('lists overdue work only: due-soon is upcoming and lives in the care strip', () => {
     render(<AlertsSection alerts={hot} />);
-    expect(screen.getByTestId('alert-referrals').className).toContain('bg-danger');
-    expect(screen.getByTestId('alert-due-soon').className).toContain('bg-warn-tint');
-    expect(screen.queryByText(/REFERRAL ACTION|OVERDUE ANC|ALL CLEAR|ACTIVE ALERTS|DUE ≤14/)).toBeNull();
+    expect(screen.queryByTestId('alert-due-soon')).toBeNull();
+    expect(screen.queryByText(/REFERRAL ACTION|OVERDUE ANC|ALL CLEAR|ACTIVE ALERTS/)).toBeNull();
   });
 
-  it('zero alarms read as no urgent work, with the existing zero texts', () => {
+  it('zero is calm and says what was checked', () => {
     render(<AlertsSection alerts={{ referralAlerts: 0, overdueAnc: 0, dueSoon: 5 }} />);
-    expect(screen.getByText(/^ไม่มีงานเร่งด่วน/)).toBeInTheDocument();
     const referral = screen.getByTestId('alert-referrals');
-    expect(referral.className).toContain('bg-ok-tint');
-    expect(within(referral).getByText('ไม่มีส่งต่อค้างเกิน SLA')).toBeInTheDocument();
+    expect(referral).toHaveTextContent('ไม่มีส่งต่อค้างเกิน SLA');
+    expect(referral.querySelector('.text-danger-text')).toBeNull();
   });
 
   it('every tile explains itself through a hint button outside its link', () => {

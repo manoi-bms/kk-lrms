@@ -1,20 +1,26 @@
 // ฝากครรภ์และการส่งต่อ — the same headline numbers the pregnancies and
-// referrals boards show (getAncBoardCounts / getReferralOpsCounts), each a
-// link into its board.
+// referrals boards show (getAncBoardCounts / getReferralOpsCounts), plus this
+// month's births, each a link into its board.
 'use client';
 
-import type { DashboardContinuum } from '@/types/api';
+import type { DashboardContinuum, DashboardStageKPIs } from '@/types/api';
 import { SectionCard } from '@/components/shared/SectionCard';
 import { KpiGrid } from '@/components/shared/KpiGrid';
 import { KpiTile } from '@/components/shared/KpiTile';
 import { ANC_REGISTRY_CRITERIA_TH, ANC_REGISTRY_LABEL_TH } from '@/config/anc-freshness';
 import { ANC_OPS } from '@/config/anc-ops';
 
-export function ContinuumSection({ continuum }: { continuum: DashboardContinuum }) {
+export function ContinuumSection({
+  continuum,
+  delivered,
+}: {
+  continuum: DashboardContinuum;
+  delivered: DashboardStageKPIs['delivered'];
+}) {
   const { anc, referrals } = continuum;
   return (
-    <SectionCard title="ฝากครรภ์และการส่งต่อ" description="ตัวเลขเดียวกับหน้าฝากครรภ์และหน้าส่งต่อ — กดเพื่อเปิดรายการ">
-      <KpiGrid>
+    <SectionCard title="ฝากครรภ์และการส่งต่อ">
+      <KpiGrid flat count={5}>
         <KpiTile
           testId="continuum-anc"
           label={ANC_REGISTRY_LABEL_TH}
@@ -44,6 +50,18 @@ export function ContinuumSection({ continuum }: { continuum: DashboardContinuum 
           count={referrals.last7d}
           sub={`วันนี้ ${referrals.today.toLocaleString('en-US')} ราย`}
           href="/referrals"
+        />
+        <KpiTile
+          testId="continuum-delivered"
+          label="คลอดเดือนนี้"
+          count={delivered.total}
+          sub={
+            <>
+              <span className="block">น้ำหนักน้อย {delivered.lbw.toLocaleString('en-US')}</span>
+              <span className="block">Apgar ต่ำ {delivered.lowApgar.toLocaleString('en-US')}</span>
+            </>
+          }
+          href="/outcomes"
         />
       </KpiGrid>
     </SectionCard>

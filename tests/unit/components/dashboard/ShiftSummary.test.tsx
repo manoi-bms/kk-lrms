@@ -13,6 +13,8 @@ describe('ShiftSummary', () => {
     expect(within(adm).getByText('รับเข้า')).toBeInTheDocument();
     expect(within(adm).getByText('5')).toBeInTheDocument();
     expect(within(adm).getByText('เวรก่อน 3')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /รายชั่วโมง 24 ชั่วโมง/ })).toBeInTheDocument();
+    expect(screen.getByText(/เฉลี่ย 7 วัน/)).toHaveTextContent('วันนี้ 6 ราย เฉลี่ย 7 วัน 4.2 ราย/วัน');
     expect(screen.queryByText(/SHIFT SUMMARY|ADMISSIONS|DELIVERED|REFERRED/)).toBeNull();
   });
 });

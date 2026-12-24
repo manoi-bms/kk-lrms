@@ -1,15 +1,11 @@
-// ภาพรวมโรงพยาบาล — the province map + hospital list. Rendered ONCE (the old
-// page mounted two Leaflet maps: a desktop aside and a hidden mobile copy).
-// When the page container is ≥ 1160px it is the sticky right column, offset
-// by the shell header height (--app-header-h, published by AppHeader); below
-// that it stacks after the sections with a 360px map.
+// ภาพรวมโรงพยาบาล: the province map with the busiest hospitals under it.
+// Rendered once, so only one Leaflet map is ever mounted.
 'use client';
 
 import { Expand } from 'lucide-react';
 import type { DashboardHospital } from '@/types/api';
 import { ProvinceMap } from '@/components/dashboard/ProvinceMap';
-import { HospitalTable } from '@/components/dashboard/HospitalTable';
-import { cn } from '@/lib/utils';
+import { HospitalList } from './HospitalList';
 import { OverviewModeToggle, type OverviewMode } from './OverviewModeToggle';
 
 export interface ProvinceOverviewPanelProps {
@@ -22,8 +18,8 @@ export interface ProvinceOverviewPanelProps {
   onExpand: () => void;
 }
 
-const STICKY =
-  '@min-[1160px]:sticky @min-[1160px]:top-[calc(var(--app-header-h,0px)_+_16px)] @min-[1160px]:h-[calc(100dvh_-_var(--app-header-h,0px)_-_32px)]';
+/** Hospitals listed under the map before the link to all of them. */
+const LISTED_UNDER_MAP = 6;
 
 export function ProvinceOverviewPanel({
   hospitals,
@@ -38,12 +34,12 @@ export function ProvinceOverviewPanel({
     <section
       aria-label="ภาพรวมโรงพยาบาล"
       data-testid="province-overview"
-      className={cn('flex min-w-0 flex-col overflow-hidden rounded-2xl bg-surface-card shadow-soft', STICKY)}
+      className="flex min-w-0 flex-col overflow-hidden rounded-2xl bg-surface-card shadow-soft"
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
         <div className="min-w-0">
-          <h2 className="text-title text-brand">ภาพรวมโรงพยาบาล</h2>
-          <p className="text-caption text-ink-muted">
+          <h2 className="text-title text-ink">ภาพรวมโรงพยาบาล</h2>
+          <p className="text-label font-normal text-ink-muted">
             เชื่อมต่ออยู่{' '}
             <span className="tabular-nums">
               {onlineCount}/{hospitals.length}
@@ -65,22 +61,16 @@ export function ProvinceOverviewPanel({
           </button>
         </div>
       </header>
-      {mode === 'map' ? (
-        <>
-          <div className="h-[360px] min-h-0 @min-[1160px]:h-auto @min-[1160px]:flex-1">
-            <ProvinceMap hospitals={hospitals} selected={selected} onSelect={onSelect} size="full" />
-          </div>
-          {/* Row click → /hospitals/<hcode>; onSelect still fires so the map
-              marker highlights during the route transition. */}
-          <div className="min-h-0 border-t border-border @min-[1160px]:max-h-[36%] @min-[1160px]:shrink-0 @min-[1160px]:overflow-auto">
-            <HospitalTable hospitals={hospitals} selected={selected} onSelect={onSelect} navigateOnClick />
-          </div>
-        </>
-      ) : (
-        <div className="min-h-0 flex-1 overflow-auto">
-          <HospitalTable hospitals={hospitals} selected={selected} onSelect={onSelect} navigateOnClick />
+      {mode === 'map' && (
+        <div className="h-[400px] border-b border-border">
+          <ProvinceMap hospitals={hospitals} selected={selected} onSelect={onSelect} size="full" />
         </div>
       )}
+      <HospitalList
+        hospitals={hospitals}
+        selected={selected}
+        limit={mode === 'map' ? LISTED_UNDER_MAP : undefined}
+      />
     </section>
   );
 }

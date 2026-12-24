@@ -1,9 +1,9 @@
-// Provincial dashboard `/` — province-wide situational awareness for ward
-// nurses and coordinators. UI sub-project 2 (2026-10-11): a thin composition
-// over useProvinceDashboard (SWR + debounced SSE + browser poll) and the
-// section components in src/components/dashboard/province/. The kiosk keeps
-// its own frozen dark layout (KioskDashboard).
-// Spec: docs/superpowers/specs/2026-10-11-ui-dashboard-design.md
+// Provincial dashboard `/`: how many women are in labour, who to look at
+// first, and what is overdue. A thin composition over useProvinceDashboard
+// (SWR + debounced SSE + browser poll) and the sections in
+// src/components/dashboard/province/. The kiosk keeps its own frozen dark
+// layout (KioskDashboard).
+// Spec: docs/superpowers/specs/2026-12-24-ui-redesign-v2-design.md
 'use client';
 
 import { useState } from 'react';
@@ -11,7 +11,7 @@ import { NETWORK_RETRY_REMEDY } from '@/lib/actionable-errors';
 import { useSetBreadcrumbs } from '@/components/layout/BreadcrumbContext';
 import { useKioskMode } from '@/hooks/useKioskMode';
 import { useProvinceDashboard } from '@/hooks/useProvinceDashboard';
-import { PageHeader } from '@/components/shared/PageHeader';
+import { SceneHeader } from '@/components/shared/SceneHeader';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { HospitalDetailDialog } from '@/components/dashboard/HospitalDetailDialog';
@@ -20,10 +20,8 @@ import { KioskDashboard } from '@/components/dashboard/province/KioskDashboard';
 import { DashboardHeaderActions } from '@/components/dashboard/province/DashboardHeaderActions';
 import { OnboardingWebhookAlert } from '@/components/dashboard/province/OnboardingWebhookAlert';
 import { AlertsSection } from '@/components/dashboard/province/AlertsSection';
-import { LaborVitalsSection } from '@/components/dashboard/province/LaborVitalsSection';
 import { ContinuumSection } from '@/components/dashboard/province/ContinuumSection';
 import { HighRiskSection } from '@/components/dashboard/province/HighRiskSection';
-import { CareStageSection } from '@/components/dashboard/province/CareStageSection';
 import { ProvinceOverviewPanel } from '@/components/dashboard/province/ProvinceOverviewPanel';
 import { ProvinceOverviewDialog } from '@/components/dashboard/province/ProvinceOverviewDialog';
 import { HosxpSyncDialog } from '@/components/dashboard/province/HosxpSyncDialog';
@@ -84,6 +82,8 @@ export default function DashboardPage() {
     );
   }
 
+  const { totalActive, totalHigh } = d.summary;
+
   return (
     <div className="@container min-h-full bg-surface-page">
       {/* Fetch failed but SWR still holds the last good payload — keep it on
@@ -97,54 +97,60 @@ export default function DashboardPage() {
           onRetry={d.refreshAll}
         />
       )}
-      <div className="flex flex-col gap-5 px-4 py-5 md:px-6">
-        <PageHeader
-          title="ภาพรวมจังหวัดขอนแก่น"
-          subtitle="ผู้คลอดและหญิงตั้งครรภ์ทุกโรงพยาบาลที่ส่งข้อมูลเข้า KK-LRMS"
-          freshness={{ lastSyncAt: d.updatedAt, label: 'ข้อมูลหน้านี้ ณ' }}
-          actions={
-            <DashboardHeaderActions
-              sseState={d.sseState}
-              hosxpStatus={d.hosxpStatus}
-              hosxpDetail={d.hosxpDetail}
-              onOpenHosxp={() => setHosxpOpen(true)}
-              syncing={d.syncing}
-              onSync={() => void d.triggerSync()}
-              onKiosk={toggleKiosk}
-            />
-          }
-        />
+      <SceneHeader
+        scene="province"
+        title={
+          totalActive > 0
+            ? `ทั้งจังหวัดมีผู้คลอด ${totalActive.toLocaleString('en-US')} ราย`
+            : 'ไม่มีผู้คลอดในห้องคลอดขณะนี้'
+        }
+        attention={
+          totalHigh > 0
+            ? `เสี่ยงสูง ${totalHigh.toLocaleString('en-US')} ราย ต้องดูก่อน`
+            : totalActive > 0
+              ? 'ไม่มีรายที่คะแนน CPD เสี่ยงสูง'
+              : undefined
+        }
+        attentionTone={totalHigh > 0 ? 'urgent' : 'calm'}
+        subtitle="จังหวัดขอนแก่น ทุกโรงพยาบาลที่ส่งข้อมูลเข้า KK-LRMS"
+        freshness={{ lastSyncAt: d.updatedAt, label: 'ข้อมูลหน้านี้ ณ' }}
+        actions={
+          <DashboardHeaderActions
+            sseState={d.sseState}
+            hosxpStatus={d.hosxpStatus}
+            hosxpDetail={d.hosxpDetail}
+            onOpenHosxp={() => setHosxpOpen(true)}
+            syncing={d.syncing}
+            onSync={() => void d.triggerSync()}
+            onKiosk={toggleKiosk}
+          />
+        }
+      />
+      <div className="flex flex-col gap-5 px-4 pb-8 md:px-8">
         {d.onboardingError && !onboardingDismissed && (
           <OnboardingWebhookAlert error={d.onboardingError} onDismiss={() => setOnboardingDismissed(true)} />
         )}
-        {/* Two columns only when the page itself (not the viewport) is wide
-            enough: the shell sidebar takes 232px. */}
-        <div className="grid grid-cols-1 items-start gap-5 @min-[1160px]:grid-cols-[minmax(0,1fr)_400px]">
+        {/* Two columns only when the page itself (not the viewport) is wide enough. */}
+        <div className="grid grid-cols-1 items-start gap-5 @min-[1080px]:grid-cols-[minmax(0,1fr)_400px]">
+          <div className="flex min-w-0 flex-col gap-5">
+            <HighRiskSection patients={d.highRiskPatients} isLoading={d.hrLoading} summary={d.summary} />
+            {d.continuum && <ContinuumSection continuum={d.continuum} delivered={d.stageKPIs.delivered} />}
+          </div>
           <div className="flex min-w-0 flex-col gap-5">
             <AlertsSection alerts={d.alerts} />
-            <LaborVitalsSection summary={d.summary} trends={d.trends} />
-            {d.continuum && <ContinuumSection continuum={d.continuum} />}
-            <HighRiskSection
-              patients={d.highRiskPatients}
-              isLoading={d.hrLoading}
-              totalActive={d.summary.totalActive}
-              totalHigh={d.summary.totalHigh}
-              ancFallback={d.ancFallback}
-            />
-            <CareStageSection stageKPIs={d.stageKPIs} />
             <ShiftSummary trends={d.trends} />
+            <ProvinceOverviewPanel
+              hospitals={d.hospitals}
+              onlineCount={d.onlineCount}
+              selected={selectedHospital}
+              onSelect={openHospitalDetail}
+              // One Leaflet map at a time: while the dialog is open the panel
+              // behind it shows its list view (the map unmounts).
+              mode={overviewOpen ? 'list' : overviewMode}
+              onModeChange={setOverviewMode}
+              onExpand={() => setOverviewOpen(true)}
+            />
           </div>
-          <ProvinceOverviewPanel
-            hospitals={d.hospitals}
-            onlineCount={d.onlineCount}
-            selected={selectedHospital}
-            onSelect={openHospitalDetail}
-            // One Leaflet map at a time: while the dialog is open the panel
-            // behind it shows its list view (the map unmounts).
-            mode={overviewOpen ? 'list' : overviewMode}
-            onModeChange={setOverviewMode}
-            onExpand={() => setOverviewOpen(true)}
-          />
         </div>
       </div>
 

@@ -71,18 +71,23 @@ beforeEach(() => {
 });
 
 describe('Provincial dashboard page', () => {
-  it('composes the Thai sections under one page heading', () => {
+  it('opens with how many women are in labour and who needs a look first', () => {
     render(<DashboardPage />);
-    expect(screen.getByRole('heading', { level: 1, name: 'ภาพรวมจังหวัดขอนแก่น' })).toBeInTheDocument();
-    for (const name of [
-      'งานที่ต้องจัดการ',
-      'ห้องคลอดทั้งจังหวัด',
-      'ฝากครรภ์และการส่งต่อ',
-      'ผู้คลอดเสี่ยงสูงและในห้องคลอด',
-      'ระยะการดูแล',
-      'สรุปเวร',
-      'ภาพรวมโรงพยาบาล',
-    ]) {
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'ทั้งจังหวัดมีผู้คลอด 12 ราย เสี่ยงสูง 3 ราย ต้องดูก่อน',
+    );
+  });
+
+  it('the calm case is said plainly, and not in red', () => {
+    h.dash = baseDash({ summary: makeSummary({ totalHigh: 0 }) });
+    render(<DashboardPage />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('ไม่มีรายที่คะแนน CPD เสี่ยงสูง');
+    expect(screen.getByText('ไม่มีรายที่คะแนน CPD เสี่ยงสูง')).not.toHaveClass('text-danger-text');
+  });
+
+  it('composes the sections, each fact once', () => {
+    render(<DashboardPage />);
+    for (const name of ['ผู้คลอดในห้องคลอด', 'งานค้าง', 'ฝากครรภ์และการส่งต่อ', 'สรุปเวร', 'ภาพรวมโรงพยาบาล']) {
       expect(screen.getByRole('region', { name })).toBeInTheDocument();
     }
     expect(screen.getAllByTestId('province-map')).toHaveLength(1);
@@ -103,7 +108,8 @@ describe('Provincial dashboard page', () => {
   it('KPI counts come from server aggregates, not row lengths', () => {
     h.dash = baseDash({ summary: makeSummary({ totalActive: 1234 }), highRiskPatients: [makeHighRiskPatient()] });
     render(<DashboardPage />);
-    expect(within(screen.getByTestId('vital-active')).getByText('1,234')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1,234 ราย');
+    expect(screen.getByRole('button', { name: 'ทั้งหมด 1,234' })).toBeInTheDocument();
   });
 
   it('kiosk mode renders the frozen kiosk instead', () => {
@@ -148,22 +154,8 @@ describe('Provincial dashboard page', () => {
     expect(within(screen.getByRole('dialog', { name: 'overview-dialog' })).getByTestId('province-map')).toBeInTheDocument();
   });
 
-  it('provides the @container ancestor and no ancestor clips sticky', () => {
+  it('provides the @container ancestor its layout switches on', () => {
     render(<DashboardPage />);
-    const panel = screen.getByTestId('province-overview');
-    let el: HTMLElement | null = panel.parentElement;
-    let hasContainer = false;
-    while (el && el !== document.body) {
-      expect(el.className).not.toMatch(/overflow-(hidden|auto|scroll|x-|y-)/);
-      if (/(^|\s)@container(\s|$)/.test(el.className)) hasContainer = true;
-      el = el.parentElement;
-    }
-    expect(hasContainer).toBe(true);
-  });
-
-  it('wires CareStageSection instead of the legacy stage cards', () => {
-    render(<DashboardPage />);
-    expect(screen.getByRole('region', { name: 'ระยะการดูแล' })).toBeInTheDocument();
-    expect(screen.queryByText(/CARE CONTINUUM/)).toBeNull();
+    expect(screen.getByTestId('province-overview').closest('[class*="@container"]')).not.toBeNull();
   });
 });

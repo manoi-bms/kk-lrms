@@ -7,7 +7,7 @@
 
 import { AlertBar } from '@/components/dashboard/AlertBar';
 import { ProvinceVitalsStrip } from '@/components/dashboard/ProvinceVitalsStrip';
-import { HighRiskPatientList } from '@/components/dashboard/HighRiskPatientList';
+import { KioskLaborTable } from '@/components/dashboard/KioskLaborTable';
 import { ProvinceMap } from '@/components/dashboard/ProvinceMap';
 import { SectionLabel } from '@/components/dashboard/shared';
 import { KioskHeader } from '@/components/dashboard/KioskHeader';
@@ -110,14 +110,12 @@ export function KioskDashboard({
             className="col-span-7 border p-4"
             style={{ borderColor: 'var(--kiosk-rule)', background: 'var(--kiosk-panel)' }}
           >
-            <HighRiskPatientList
+            <KioskLaborTable
               patients={highRiskPatients}
               isLoading={hrLoading}
-              variant="kiosk"
               maxRows={8}
               ancFallback={ancFallback}
               totalActive={summary?.totalActive}
-              totalHigh={summary?.totalHigh}
             />
           </div>
           <div

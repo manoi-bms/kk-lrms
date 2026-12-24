@@ -3,12 +3,13 @@ import { render, screen } from '@testing-library/react';
 import { MapStatusLegend } from '@/components/dashboard/MapStatusLegend';
 
 describe('MapStatusLegend', () => {
-  it('light mode is Thai', () => {
+  it('light mode explains the pin colours in words', () => {
     render(<MapStatusLegend mode="light" />);
-    const legend = screen.getByLabelText('คำอธิบายสีจุดสถานะบนแผนที่');
-    expect(legend).toHaveTextContent('สถานะการเชื่อมต่อ');
-    expect(legend).toHaveTextContent('ออนไลน์');
-    expect(legend).toHaveTextContent('ระงับการซิงค์');
+    const legend = screen.getByLabelText('คำอธิบายสีบนแผนที่');
+    expect(legend).toHaveTextContent('มีผู้คลอดเสี่ยงสูง');
+    expect(legend).toHaveTextContent('ครรภ์ HR3');
+    expect(legend).toHaveTextContent('ยังไม่มีข้อมูล');
+    expect(legend).toHaveTextContent('ตัวเลขคือผู้คลอดในห้องคลอด');
     expect(legend).not.toHaveTextContent('ONLINE');
   });
   it('kiosk mode keeps its English legend', () => {
@@ -20,7 +21,7 @@ describe('MapStatusLegend', () => {
   });
   it('light mode sits in normal flow below the map, never absolutely over the markers', () => {
     render(<MapStatusLegend mode="light" />);
-    const legend = screen.getByLabelText('คำอธิบายสีจุดสถานะบนแผนที่');
+    const legend = screen.getByLabelText('คำอธิบายสีบนแผนที่');
     expect(legend.style.position).not.toBe('absolute');
     expect(legend.className).not.toMatch(/(^|\s)absolute(\s|$)/);
     expect(legend.className).toMatch(/flex-wrap/);

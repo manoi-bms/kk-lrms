@@ -8,11 +8,15 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 describe('HighRiskSection', () => {
   it('titles the list in Thai and quotes the server total, not the row count', () => {
     render(
-      <HighRiskSection patients={[makeHighRiskPatient()]} isLoading={false} totalActive={1234} totalHigh={9} ancFallback={null} />,
+      <HighRiskSection
+        patients={[makeHighRiskPatient()]}
+        isLoading={false}
+        summary={{ totalActive: 1234, totalHigh: 9, totalMedium: 5, totalLow: 1220 }}
+      />,
     );
-    expect(screen.getByRole('region', { name: 'ผู้คลอดเสี่ยงสูงและในห้องคลอด' })).toBeInTheDocument();
-    expect(screen.getByText(/ในห้องคลอดทั้งจังหวัด 1,234 ราย/)).toBeInTheDocument();
-    expect(screen.getByText(/เฉพาะเสี่ยงสูง/)).toHaveTextContent('9');
-    expect(screen.queryByText(/High-risk & Active labor/)).toBeNull();
+    expect(screen.getByRole('region', { name: 'ผู้คลอดในห้องคลอด' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ทั้งหมด 1,234' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'เสี่ยงสูง 9' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'คำอธิบาย: ผู้คลอดในห้องคลอด' })).toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 // Shared presentation tokens for partograph CDSS severity/section labelling.
-// Imported by AlertSummaryPanel, PartogramChart header, and HighRiskPatientList severity dot.
+// Imported by AlertSummaryPanel, PartogramChart header, and KioskLaborTable severity dot.
 import type { CdssSeverity, CdssSection } from '@/types/api';
 
 export const SEVERITY_DOT: Record<CdssSeverity, string> = {

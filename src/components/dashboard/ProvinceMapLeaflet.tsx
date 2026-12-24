@@ -18,6 +18,7 @@ import {
   type HospitalStatusTone,
 } from '@/config/hospital-status';
 import { MapStatusLegend } from './MapStatusLegend';
+import { countPin } from '@/lib/map-pin';
 import { mapBackground, mapPalette, type MapPalette } from '@/config/map-palette';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -82,7 +83,7 @@ const WEIGHTS: Record<'mini' | 'full', WeightPreset> = {
   },
 };
 
-// ─── Hospital pin divIcon ───────────────────────────────────────────────
+// ─── Kiosk hospital pin ─────────────────────────────────────────────────
 // Renders a real "hospital sign" marker: rounded square, colored by risk
 // tier, with a medical cross glyph. Pulse halo + offline cross are driven
 // by CSS classes in globals.css (`.kk-pin--*`).
@@ -106,6 +107,15 @@ const TONE_DOT: Partial<Record<HospitalStatusTone, string>> = {
   danger: COLOR.riskHigh,
 };
 
+/** Pages: a count pin (see lib/map-pin). */
+function buildCountIcon(params: Parameters<typeof countPin>[0]): { icon: DivIcon; sizePx: number } {
+  const { html, sizePx } = countPin(params);
+  return {
+    icon: L.divIcon({ html, className: '', iconSize: [sizePx, sizePx], iconAnchor: [sizePx / 2, sizePx / 2] }),
+    sizePx,
+  };
+}
+
 function buildHospitalIcon(params: {
   color: string;
   sizePx: number;
@@ -114,7 +124,6 @@ function buildHospitalIcon(params: {
   connectionStatus: 'ONLINE' | 'OFFLINE' | 'UNKNOWN';
   syncStatus: 'OK' | 'BLOCKED' | 'NEVER_SYNCED';
   syncBlockedReason: string | null;
-  mode: 'light' | 'kiosk';
 }): DivIcon {
   const {
     color,
@@ -124,7 +133,6 @@ function buildHospitalIcon(params: {
     connectionStatus,
     syncStatus,
     syncBlockedReason,
-    mode,
   } = params;
   const isOffline = connectionStatus === 'OFFLINE';
   const classes = [
@@ -147,10 +155,7 @@ function buildHospitalIcon(params: {
   // visually since it's a similar "no data flowing" message.
   const link = classifyHospitalLink(connectionStatus, syncStatus);
   const statusClass = PIN_STATUS_CLASS[link];
-  const statusTitle =
-    mode === 'kiosk'
-      ? kioskLinkText(connectionStatus, syncStatus, syncBlockedReason).pinTitle
-      : (({ label, detail }) => `${label} — ${detail}`)(hospitalLinkText(link, syncBlockedReason));
+  const statusTitle = kioskLinkText(connectionStatus, syncStatus, syncBlockedReason).pinTitle;
   const html =
     `<div class="${classes}" style="--kk-pin-color:${color};--kk-pin-size:${sizePx}px">` +
     '<div class="kk-pin__halo"></div>' +
@@ -330,7 +335,7 @@ export default function ProvinceMapLeaflet({
         activeCountRadiusBoost(
           combinedWorkload(live?.counts ?? { total: 0 }, live?.ancCounts ?? { total: 0 }),
         );
-      const sizePx = Math.round(Math.min(w.pinMaxPx, Math.max(w.pinMinPx, baseRadius * w.pinMult)));
+      const kioskPx = Math.round(Math.min(w.pinMaxPx, Math.max(w.pinMinPx, baseRadius * w.pinMult)));
       const color = riskColor(live, palette);
       const isSel = selected === hcode;
       // Status is tri-state: ONLINE / OFFLINE / UNKNOWN. Anything not
@@ -347,16 +352,27 @@ export default function ProvinceMapLeaflet({
       const isHigh = !!live && live.counts.high > 0;
       const syncStatus = live?.syncStatus ?? 'NEVER_SYNCED';
       const syncBlockedReason = live?.syncBlockedReason ?? null;
-      const icon = buildHospitalIcon({
-        color,
-        sizePx,
-        isHigh,
-        isSelected: isSel,
-        connectionStatus,
-        syncStatus,
-        syncBlockedReason,
-        mode,
-      });
+      const { icon, sizePx } =
+        mode === 'kiosk'
+          ? {
+              icon: buildHospitalIcon({
+                color,
+                sizePx: kioskPx,
+                isHigh,
+                isSelected: isSel,
+                connectionStatus,
+                syncStatus,
+                syncBlockedReason,
+              }),
+              sizePx: kioskPx,
+            }
+          : buildCountIcon({
+              color,
+              count: live?.counts.total ?? 0,
+              isHigh,
+              isSelected: isSel,
+              isOffline: connectionStatus === 'OFFLINE',
+            });
       return {
         hcode,
         name,
@@ -413,8 +429,8 @@ export default function ProvinceMapLeaflet({
           isolation: 'isolate',
         }}
       >
-        <span className="font-mono text-caption tracking-[0.18em] text-[var(--ink-navy-muted)]">
-          LOADING {activeProvince === KK_PROVINCE_CODE ? 'MAP' : `PROVINCE ${activeProvince}`}…
+        <span className="text-label text-ink-muted">
+          กำลังโหลดแผนที่…
         </span>
       </div>
     );
@@ -440,6 +456,8 @@ export default function ProvinceMapLeaflet({
           zoomControl={false}
           attributionControl
           minZoom={7}
+          // Finer steps let the province fill a small panel; the kiosk keeps whole steps.
+          zoomSnap={mode === 'kiosk' ? 1 : 0.25}
           maxZoom={13}
         >
           <TileLayer

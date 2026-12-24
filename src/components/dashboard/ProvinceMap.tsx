@@ -30,8 +30,8 @@ const ProvinceMapLeaflet = dynamic(() => import('./ProvinceMapLeaflet'), {
       className="grid h-full w-full place-items-center"
       style={{ background: 'var(--surface-cool)' }}
     >
-      <span className="font-mono text-caption tracking-[0.18em] text-[var(--ink-navy-muted)]">
-        LOADING MAP…
+      <span className="text-label text-ink-muted">
+        กำลังโหลดแผนที่…
       </span>
     </div>
   ),
