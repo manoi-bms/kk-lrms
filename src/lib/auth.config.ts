@@ -4,6 +4,7 @@
 // (with Credentials providers and DB access in `authorize`) lives in `./auth`.
 // See https://authjs.dev/guides/edge-compatibility for the pattern.
 import type { NextAuthConfig } from 'next-auth';
+import { safeUserId } from '@/lib/bms-user-id';
 
 export const authConfig: NextAuthConfig = {
   providers: [],
@@ -51,9 +52,9 @@ export const authConfig: NextAuthConfig = {
       }
       return token;
     },
-    session({ session, token }) {
+    async session({ session, token }) {
       if (session.user) {
-        session.user.id = token.sub ?? '';
+        session.user.id = await safeUserId(token.sub ?? '', token.authProvider, token);
         session.user.userCid = token.userCid;
         session.user.role = token.role;
         session.user.hospitalCode = token.hospitalCode;
