@@ -27,9 +27,17 @@ vi.mock('@/lib/ensure-init', () => ({ ensureInit: async () => {} }));
 // route's import-time module resolution (codex flaky-test fix: the inline
 // factory + post-import cast can race under memory pressure).
 const { mockDrain } = vi.hoisted(() => ({
-  mockDrain: vi.fn<(db: DatabaseAdapter, hospitalId: string) => Promise<{
-    sent: number; retryable: number; failed: number; skipped: number;
-  }>>(async () => ({ sent: 0, retryable: 0, failed: 0, skipped: 0 })),
+  mockDrain: vi.fn<
+    (
+      db: DatabaseAdapter,
+      hospitalId: string,
+    ) => Promise<{
+      sent: number;
+      retryable: number;
+      failed: number;
+      skipped: number;
+    }>
+  >(async () => ({ sent: 0, retryable: 0, failed: 0, skipped: 0 })),
 }));
 vi.mock('@/services/moph-alert-drain', () => ({
   drainMophAlerts: mockDrain,
@@ -126,7 +134,9 @@ describe('POST /api/sync/browser-push — MOPH alert wiring (HIGH/HR3)', () => {
       [hid],
     );
     expect(rows[0].c).toBe(0);
-    expect(await db.query('SELECT id FROM moph_alert_event_queue WHERE hospital_id = ?', [hid])).toHaveLength(0);
+    expect(
+      await db.query('SELECT id FROM moph_alert_event_queue WHERE hospital_id = ?', [hid]),
+    ).toHaveLength(0);
     const run = await getLatestSyncRun(hid);
     expect(run!.steps.find((s) => s.name === 'moph_alerts_drain')).toBeDefined();
   });

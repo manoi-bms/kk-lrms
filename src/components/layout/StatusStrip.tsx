@@ -8,8 +8,7 @@ import { describeSyncAge, isSnapshotCurrent } from '@/lib/sync-age';
 import { SYNC_FRESHNESS_POLL } from '@/config/hospital-network';
 import { cn } from '@/lib/utils';
 
-const BAR =
-  'flex min-h-8 flex-wrap items-center gap-x-4 gap-y-0.5 text-label text-ink-muted';
+const BAR = 'flex min-h-8 flex-wrap items-center gap-x-4 gap-y-0.5 text-label text-ink-muted';
 
 // Extra detail, dropped where the strip shares a line with the header (xl) and
 // on phones. Nothing is lost: the pill says how many hospitals are missing.
@@ -81,13 +80,17 @@ export function StatusStrip({ variant }: { variant: 'provincial' | 'hospital' })
   // SWR keeps the last good payload when refreshes fail: never present it as
   // current. Show what happened, since when, and what to do — and no numbers.
   if (!isSnapshotCurrent({ receivedAt: data.receivedAt, hasError: Boolean(error), now })) {
-    const since = describeSyncAge(new Date(data.receivedAt).toISOString(), 'OK', new Date(now)).clock;
+    const since = describeSyncAge(
+      new Date(data.receivedAt).toISOString(),
+      'OK',
+      new Date(now),
+    ).clock;
     return (
       <div className={BAR} aria-live="polite">
         <span className="inline-flex items-center gap-2 text-warn-text">
           <Dot tone="warn" />
-          ตรวจสอบสถานะข้อมูลไม่ได้ตั้งแต่ <b className="tabular-nums">{since ?? '—'}</b> — ตัวเลขอาจไม่เป็นปัจจุบัน
-          ระบบกำลังลองใหม่อัตโนมัติ
+          ตรวจสอบสถานะข้อมูลไม่ได้ตั้งแต่ <b className="tabular-nums">{since ?? '—'}</b> —
+          ตัวเลขอาจไม่เป็นปัจจุบัน ระบบกำลังลองใหม่อัตโนมัติ
         </span>
         <button type="button" onClick={() => void mutate()} className="underline">
           ลองใหม่

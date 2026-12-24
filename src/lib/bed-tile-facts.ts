@@ -92,7 +92,9 @@ export function bedTileFacts(o: BedOccupancyFull): BedTileFacts {
     ...(isBedTileSectionEmpty(o, 'vitals')
       ? ['สัญญาณชีพ']
       : // A gap in the main row is already on screen as a dash.
-        names([...(main.length === 0 ? vitals : []), ...otherVitals]).map((n) => n.replace(' RA', ''))),
+        names([...(main.length === 0 ? vitals : []), ...otherVitals]).map((n) =>
+          n.replace(' RA', ''),
+        )),
     ...(main.length === 0 ? ['การหดรัดตัวและหัวใจทารก'] : []),
     ...names(progress),
     ...(isBedTileSectionEmpty(o, 'fluids') ? ['สารน้ำและยา'] : []),

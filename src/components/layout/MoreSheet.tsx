@@ -69,7 +69,10 @@ export function MoreSheet({ items, isActive, userName, userDetail, onClose }: Mo
               href={href}
               onClick={onClose}
               aria-current={active ? 'page' : undefined}
-              className={cn(ROW, active ? 'bg-brand-soft text-brand' : 'text-ink hover:bg-surface-muted')}
+              className={cn(
+                ROW,
+                active ? 'bg-brand-soft text-brand' : 'text-ink hover:bg-surface-muted',
+              )}
             >
               <Icon className="h-5 w-5 text-brand" />
               {label}
@@ -77,7 +80,11 @@ export function MoreSheet({ items, isActive, userName, userDetail, onClose }: Mo
           );
         })}
         <div className="mt-2 border-t border-border pt-2">
-          <Link href="/profile" onClick={onClose} className={cn(ROW, 'text-ink hover:bg-surface-muted')}>
+          <Link
+            href="/profile"
+            onClick={onClose}
+            className={cn(ROW, 'text-ink hover:bg-surface-muted')}
+          >
             <Bell className="h-5 w-5 text-brand" />
             ตั้งค่าการแจ้งเตือน
           </Link>

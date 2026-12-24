@@ -52,7 +52,9 @@ const levelOf = (p: HighRiskPatient) =>
 function Signals({ patient }: { patient: HighRiskPatient }) {
   const severity = patient.partographSeverity;
   const partograph = severity === 'WARN' || severity === 'ALERT' || severity === 'CRITICAL';
-  const screened = Boolean(patient.maternalScreenLocalTier || patient.maternalScreenEmergencyAcuity);
+  const screened = Boolean(
+    patient.maternalScreenLocalTier || patient.maternalScreenEmergencyAcuity,
+  );
   if (!partograph && !screened) return null;
   const alerts = patient.partographAlertCount ?? 0;
   return (
@@ -111,7 +113,10 @@ function SkeletonRows() {
   return (
     <ul aria-hidden="true" className="-mx-5 border-t border-border">
       {Array.from({ length: 4 }).map((_, i) => (
-        <li key={i} className="flex items-center gap-4 border-b border-border px-5 py-3 last:border-b-0">
+        <li
+          key={i}
+          className="flex items-center gap-4 border-b border-border px-5 py-3 last:border-b-0"
+        >
           <span className="h-16 w-16 shrink-0 animate-pulse rounded-xl bg-surface-muted" />
           <span className="h-5 w-2/5 animate-pulse rounded bg-surface-muted" />
         </li>
@@ -132,13 +137,16 @@ function RosterEmpty({ filter, count }: { filter: Filter; count: number }) {
     );
   }
   const title =
-    filter === 'ALL'
-      ? 'ไม่มีผู้คลอดในห้องคลอดขณะนี้'
-      : `ไม่มีผู้คลอดกลุ่ม${RISK_LEVELS[filter].labelTh}ขณะนี้`;
+    filter === 'ALL' ? 'ไม่มีผู้คลอดในห้องคลอดขณะนี้' : `ไม่มีผู้คลอดกลุ่ม${RISK_LEVELS[filter].labelTh}ขณะนี้`;
   return <EmptyState illustration="calm" title={title} />;
 }
 
-export function LaborRoster({ patients, counts, isLoading = false, initialRows = 10 }: LaborRosterProps) {
+export function LaborRoster({
+  patients,
+  counts,
+  isLoading = false,
+  initialRows = 10,
+}: LaborRosterProps) {
   const [filter, setFilter] = useState<Filter>('ALL');
   const [expanded, setExpanded] = useState(false);
 
@@ -164,7 +172,9 @@ export function LaborRoster({ patients, counts, isLoading = false, initialRows =
               onClick={() => setFilter(f.key)}
               className={cn(
                 'rounded-full px-3.5 py-1.5 text-label transition-colors',
-                filter === f.key ? 'bg-brand text-white' : 'bg-surface-muted text-ink-muted hover:text-ink',
+                filter === f.key
+                  ? 'bg-brand text-white'
+                  : 'bg-surface-muted text-ink-muted hover:text-ink',
               )}
             >
               {f.label} <span className="tabular-nums">{fmt(counts[f.count])}</span>

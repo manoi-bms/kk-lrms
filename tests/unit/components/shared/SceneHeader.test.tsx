@@ -11,9 +11,7 @@ const line = (phrase: string) => screen.getByText(phrase).closest('[data-tone]')
 
 describe('SceneHeader', () => {
   it('has one h1 that reads as the whole sentence, urgent part included', () => {
-    render(
-      <SceneHeader scene="ward" title="มีผู้คลอด 4 ราย" attention="เตียง 06 ต้องประเมินด่วน" />,
-    );
+    render(<SceneHeader scene="ward" title="มีผู้คลอด 4 ราย" attention="เตียง 06 ต้องประเมินด่วน" />);
     const headings = screen.getAllByRole('heading', { level: 1 });
     expect(headings).toHaveLength(1);
     expect(headings[0]).toHaveTextContent('มีผู้คลอด 4 ราย เตียง 06 ต้องประเมินด่วน');

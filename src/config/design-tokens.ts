@@ -28,10 +28,11 @@ export const COLOR = {
 export type ColorToken = keyof typeof COLOR;
 
 /** Data-freshness / status language reuses the risk language. */
-export const STATUS = { ok: 'riskLow', warn: 'riskMedium', danger: 'riskHigh' } as const satisfies Record<
-  string,
-  ColorToken
->;
+export const STATUS = {
+  ok: 'riskLow',
+  warn: 'riskMedium',
+  danger: 'riskHigh',
+} as const satisfies Record<string, ColorToken>;
 
 /** Text/background pairs components actually use; each must meet AA. */
 export const CONTRAST_PAIRS: ReadonlyArray<readonly [ColorToken, ColorToken]> = [

@@ -63,7 +63,10 @@ function HospitalRow({ hospital, selected }: { hospital: DashboardHospital; sele
 }
 
 export function HospitalList({ hospitals, selected = null, limit }: HospitalListProps) {
-  const sorted = useMemo(() => [...hospitals].sort((a, b) => compareByLaborSeverity(b, a)), [hospitals]);
+  const sorted = useMemo(
+    () => [...hospitals].sort((a, b) => compareByLaborSeverity(b, a)),
+    [hospitals],
+  );
   const rows = limit ? sorted.slice(0, limit) : sorted;
   if (sorted.length === 0) {
     return <p className="px-5 py-6 text-center text-label text-ink-muted">ยังไม่มีโรงพยาบาลในระบบ</p>;

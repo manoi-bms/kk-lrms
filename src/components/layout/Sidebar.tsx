@@ -26,7 +26,9 @@ export function Sidebar({ items, isActive, homeHref, className }: SidebarProps) 
         aria-current={active ? 'page' : undefined}
         className={cn(
           'flex flex-col items-center gap-1 rounded-xl py-2.5 text-center text-caption font-medium transition-colors',
-          active ? 'bg-white text-brand-strong' : 'text-brand-soft hover:bg-white/10 hover:text-white',
+          active
+            ? 'bg-white text-brand-strong'
+            : 'text-brand-soft hover:bg-white/10 hover:text-white',
         )}
       >
         <Icon className="h-6 w-6 shrink-0" />

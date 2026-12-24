@@ -12,14 +12,7 @@ export const ILLUSTRATION_SRC: Record<IllustrationName, string> = {
 };
 
 export type SceneName =
-  | 'province'
-  | 'anc'
-  | 'ward'
-  | 'referral'
-  | 'newborn'
-  | 'hospital'
-  | 'desk'
-  | 'team';
+  'province' | 'anc' | 'ward' | 'referral' | 'newborn' | 'hospital' | 'desk' | 'team';
 
 /** Wide page-top scenes. The subject sits in the right half and the left half
  *  is plain, so a heading can go there. `province` is an imagined landscape and
