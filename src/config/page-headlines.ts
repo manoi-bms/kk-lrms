@@ -33,6 +33,23 @@ export function pregnanciesHeadline(
     : { title, attention: 'ไม่มีรายที่เลยกำหนดคลอด', attentionTone: 'calm' };
 }
 
+/** Women on the register by where they live; null = not known yet. */
+export function mapHeadline(
+  women: { total: number; areas: number; outside: number; unknown: number } | null,
+): PageHeadline {
+  if (women === null) return { title: 'แผนที่จังหวัด' };
+  const { total, areas, outside, unknown } = women;
+  if (total === 0) return { title: 'ยังไม่มีหญิงตั้งครรภ์ในทะเบียน' };
+  const title = `หญิงตั้งครรภ์ ${n(total - outside - unknown)} ราย อยู่ใน ${n(areas)} ตำบลของจังหวัด`;
+  const elsewhere = [
+    outside > 0 ? `${n(outside)} รายอยู่นอกจังหวัด` : null,
+    unknown > 0 ? `${n(unknown)} รายไม่มีที่อยู่` : null,
+  ].filter((f): f is string => f !== null);
+  return elsewhere.length > 0
+    ? { title, attention: `อีก ${elsewhere.join(' และ ')}`, attentionTone: 'calm' }
+    : { title };
+}
+
 export function referralsHeadline(waiting: number | null, overdue: number | null): PageHeadline {
   if (waiting === null) return { title: 'การส่งต่อ' };
   if (waiting === 0) return { title: 'ไม่มีการส่งต่อที่รอตอบรับ' };

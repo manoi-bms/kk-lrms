@@ -619,6 +619,8 @@ export interface JourneyListResponse {
   screeningCounts?: JourneyScreeningCounts;
   /** Hospitals in the gated set with counts — feeds the hospital filter. */
   hospitalCounts?: JourneyHospitalFacet[];
+  /** The place the list was narrowed to; null when it was not. */
+  areaName?: string | null;
 }
 
 export interface JourneyDetailResponse {
@@ -998,6 +1000,13 @@ export interface ReferralInsightsResponse {
   daily: Array<{ date: string; count: number }>;
   /** Destination hospitals with counts — feeds the TO filter dropdown. */
   destinations: Array<{ id: string; name: string; count: number }>;
+}
+
+/** Referrals from one hospital to another, by hospital code. */
+export interface ReferralRoute {
+  from: string;
+  to: string;
+  count: number;
 }
 
 /** Women on the ANC register living in one sub-district. */

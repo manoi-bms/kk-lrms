@@ -6,7 +6,13 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createTestDb } from '../../helpers/testDb';
 import type { DatabaseAdapter } from '@/db/adapter';
 import { v4 as uuidv4 } from 'uuid';
-import { listReferrals, getReferralDetail, getReferralInsights } from '@/services/referral-list';
+import {
+  getReferralDetail,
+  getReferralInsights,
+  getReferralOpsCounts,
+  getReferralRoutes,
+  listReferrals,
+} from '@/services/referral-list';
 import { REFERRAL_SLA } from '@/config/referral-sla';
 import {
   initiateReferral,
@@ -696,5 +702,36 @@ describe('getReferralInsights — corridors, daily volume, destinations', () => 
       { id: hosp.hospBId, name: 'รพ.ปลายทาง', count: 2 },
       { id: hosp.hospCId, name: 'รพ.ทางเลือก', count: 1 },
     ]);
+  });
+});
+
+describe('getReferralRoutes: the arcs on the province map', () => {
+  let db: DatabaseAdapter;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+  });
+
+  afterEach(async () => {
+    await db.close();
+  });
+
+  it('counts each pair of hospitals over the same seven days as the dashboard figure', async () => {
+    const hosp = await seedHospitals(db);
+    const journeyId = await seedJourney(db, hosp.hospAId);
+    const refer = (fromHospitalId: string, toHospitalId: string, ageHours: number) =>
+      seedReferral(db, { journeyId, fromHospitalId, toHospitalId, ageHours, now: NOW });
+    await refer(hosp.hospAId, hosp.hospBId, 1);
+    await refer(hosp.hospAId, hosp.hospBId, 100);
+    await refer(hosp.hospBId, hosp.hospAId, 2);
+    await refer(hosp.hospAId, hosp.hospCId, 24 * 8); // too old
+
+    const routes = await getReferralRoutes(db, NOW);
+    expect(routes).toEqual([
+      { from: '10670', to: '11000', count: 2 },
+      { from: '11000', to: '10670', count: 1 },
+    ]);
+    const { last7d } = await getReferralOpsCounts(db, NOW);
+    expect(routes.reduce((sum, r) => sum + r.count, 0)).toBe(last7d);
   });
 });

@@ -8,7 +8,7 @@
 import { AlertBar } from '@/components/dashboard/AlertBar';
 import { ProvinceVitalsStrip } from '@/components/dashboard/ProvinceVitalsStrip';
 import { KioskLaborTable } from '@/components/dashboard/KioskLaborTable';
-import { ProvinceMap } from '@/components/dashboard/ProvinceMap';
+import { KioskMap } from '@/components/dashboard/province/KioskMap';
 import { SectionLabel } from '@/components/dashboard/shared';
 import { KioskHeader } from '@/components/dashboard/KioskHeader';
 import { ErrorState } from '@/components/shared/ErrorState';
@@ -21,6 +21,7 @@ import type {
   DashboardSummary,
   DashboardTrends,
   HighRiskPatient,
+  ReferralRoute,
 } from '@/types/api';
 
 export interface KioskDashboardProps {
@@ -37,10 +38,15 @@ export interface KioskDashboardProps {
   freshCount: number;
   reportingCount: number;
   sseState: SseConnectionState;
+  referralRoutes?: ReferralRoute[];
+  /** Null until known: the flat map is shown meanwhile. */
+  provinceCode?: string | null;
   selectedHospital: string | null;
   onSelectHospital: (hcode: string | null) => void;
   onExit: () => void;
 }
+
+const NO_ROUTES: ReferralRoute[] = [];
 
 export function KioskDashboard({
   hospitals,
@@ -56,6 +62,8 @@ export function KioskDashboard({
   freshCount,
   reportingCount,
   sseState,
+  referralRoutes = NO_ROUTES,
+  provinceCode = null,
   selectedHospital,
   onSelectHospital,
   onExit,
@@ -129,12 +137,12 @@ export function KioskDashboard({
               className="flex-1 border"
               style={{ borderColor: 'var(--kiosk-rule)', minHeight: 360 }}
             >
-              <ProvinceMap
+              <KioskMap
                 hospitals={hospitals}
+                routes={referralRoutes}
+                provinceCode={provinceCode}
                 selected={selectedHospital}
                 onSelect={onSelectHospital}
-                mode="kiosk"
-                size="full"
               />
             </div>
             <div

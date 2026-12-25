@@ -12,6 +12,7 @@ const FULL_BLEED_ROUTES = new Set<string>([
   '/pregnancies',
   '/hospitals',
   '/referrals',
+  '/map',
   '/outcomes',
   '/admin',
 ]);

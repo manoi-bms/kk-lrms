@@ -2,6 +2,7 @@
 // hospital. Hospitals with nobody in labour shrink to a dot so the busy ones
 // stand out. Styles: `.kk-count-pin` in globals.css.
 
+import { mapPalette, type MapMode } from '@/config/map-palette';
 import type { DashboardHospital } from '@/types/api';
 import { hasRecentData } from '@/lib/sync-age';
 
@@ -17,6 +18,17 @@ export function pinRisk(h: DashboardHospital | undefined, now: Date = new Date()
   if (!hasRecentData(h.lastSyncAt, now)) return 'unknown';
   return h.counts.low > 0 || h.ancCounts.total > 0 ? 'low' : 'unknown';
 }
+
+const PIN_COLOR: Record<PinRisk, 'high' | 'med' | 'low' | 'idle'> = {
+  high: 'high',
+  medium: 'med',
+  low: 'low',
+  unknown: 'idle',
+};
+
+/** The same colour for a hospital on every map. */
+export const hospitalColor = (h: DashboardHospital | undefined, mode: MapMode): string =>
+  mapPalette(mode)[PIN_COLOR[pinRisk(h)]];
 
 const COUNT_PX = 28;
 const DOT_PX = 13;

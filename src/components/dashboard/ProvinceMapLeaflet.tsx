@@ -17,8 +17,8 @@ import {
 import { HospitalMapTooltip } from './HospitalMapTooltip';
 import { KioskMapTooltip } from './KioskMapTooltip';
 import { MapStatusLegend } from './MapStatusLegend';
-import { countPin, pinRisk, type PinRisk } from '@/lib/map-pin';
-import { mapBackground, mapPalette, type MapPalette } from '@/config/map-palette';
+import { countPin, hospitalColor } from '@/lib/map-pin';
+import { mapBackground, mapPalette, OSM_TILES } from '@/config/map-palette';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import useSWR from 'swr';
@@ -37,7 +37,7 @@ import type { FeatureCollection } from 'geojson';
 import type { DashboardHospital } from '@/types/api';
 import { combinedWorkload } from '@/config/hospital-network';
 import { ConnectionStatus as ConnectionStatusEnum, HospitalLevel } from '@/types/domain';
-import { HOSPITAL_COORDS } from '@/data/kk-hospital-coords';
+import { resolveHospitalCoord } from '@/lib/hospital-places';
 import { KK_GEOJSON } from '@/data/kk-province-geojson';
 import {
   loadProvinceShapes,
@@ -205,17 +205,6 @@ function activeCountRadiusBoost(workload: number): number {
   return 5;
 }
 
-const PIN_COLOR: Record<PinRisk, keyof MapPalette> = {
-  high: 'high',
-  medium: 'med',
-  low: 'low',
-  unknown: 'idle',
-};
-
-function riskColor(live: DashboardHospital | undefined, palette: MapPalette): string {
-  return palette[PIN_COLOR[pinRisk(live)]];
-}
-
 interface PinEntry {
   hcode: string;
   name: string;
@@ -269,13 +258,6 @@ export default function ProvinceMapLeaflet({
 
   const liveByHcode = useMemo(() => new Map(hospitals.map((h) => [h.hcode, h])), [hospitals]);
 
-  const tileUrl =
-    mode === 'kiosk'
-      ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-      : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-  const tileAttribution =
-    mode === 'kiosk' ? '© OpenStreetMap contributors, © CARTO' : '© OpenStreetMap contributors';
-
   const handleMarkerClick = (hcode: string) => {
     if (onSelect) onSelect(hcode === selected ? null : hcode);
     else router.push(`/hospitals/${hcode}`);
@@ -326,7 +308,7 @@ export default function ProvinceMapLeaflet({
       const kioskPx = Math.round(
         Math.min(w.pinMaxPx, Math.max(w.pinMinPx, baseRadius * w.pinMult)),
       );
-      const color = riskColor(live, palette);
+      const color = hospitalColor(live, mode);
       const isSel = selected === hcode;
       // Status is tri-state: ONLINE / OFFLINE / UNKNOWN. Anything not
       // explicitly set falls back to UNKNOWN so a hospital we've never
@@ -387,28 +369,15 @@ export default function ProvinceMapLeaflet({
     const [sw, ne] = activeMap.bounds as [[number, number], [number, number]];
     const fallback = { lat: (sw[0] + ne[0]) / 2, lon: (sw[1] + ne[1]) / 2 };
 
-    // Resolve coord per-hospital:
-    //   1. operator-entered lat/lon on the hospital row
-    //   2. the pre-mapped HOSPITAL_COORDS table (KK only — 26 known hcodes)
-    //   3. amphoe centroid via districtCode (works for any province whose
-    //      shapes are loaded)
-    //   4. province center (so an unmapped hospital is still reachable)
+    // A hospital with no known position goes to the province centre, so it can
+    // still be opened from the map.
     const pins: PinEntry[] = [];
     for (const h of hospitals) {
-      let coord: { lat: number; lon: number } | null = null;
-      if (typeof h.lat === 'number' && typeof h.lon === 'number') {
-        coord = { lat: h.lat, lon: h.lon };
-      } else if (HOSPITAL_COORDS[h.hcode]) {
-        coord = HOSPITAL_COORDS[h.hcode];
-      } else if (h.districtCode && centroidByDistrict[h.districtCode]) {
-        coord = centroidByDistrict[h.districtCode];
-      } else {
-        coord = fallback;
-      }
+      const coord = resolveHospitalCoord(h, centroidByDistrict) ?? fallback;
       pins.push(buildPin(h.hcode, h.name, h.level, coord));
     }
     return pins;
-  }, [activeMap, hospitals, liveByHcode, centroidByDistrict, selected, palette, w, mode]);
+  }, [activeMap, hospitals, liveByHcode, centroidByDistrict, selected, w, mode]);
 
   if (!activeMap) {
     return (
@@ -448,11 +417,10 @@ export default function ProvinceMapLeaflet({
           zoomSnap={mode === 'kiosk' ? 1 : 0.25}
           maxZoom={13}
         >
-          <TileLayer
-            attribution={tileAttribution}
-            url={tileUrl}
-            opacity={mode === 'kiosk' ? 0.85 : 0.95}
-          />
+          {/* The kiosk shows the district shapes alone: no free dark tiles are left. */}
+          {mode === 'light' && (
+            <TileLayer attribution={OSM_TILES.attribution} url={OSM_TILES.url} opacity={0.95} />
+          )}
 
           {/* Amphoe outlines (subtle, interior hairlines) */}
           <GeoJSON

@@ -66,6 +66,8 @@ export function useProvinceDashboard() {
     continuum,
     watch: dash.watch,
     screening: dash.screening,
+    referralRoutes: dash.referralRoutes,
+    provinceCode: dash.provinceCode,
     updatedAt: dash.updatedAt,
     isLoading: dash.isLoading,
     error: dash.error,

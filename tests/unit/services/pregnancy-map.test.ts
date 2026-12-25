@@ -157,6 +157,12 @@ describe('where pregnant women live', () => {
       expect(await found({ area: '36' })).toBe(1);
     });
 
+    it('names the place it was narrowed to', async () => {
+      expect((await listJourneys(db, { area: '400101' })).areaName).toMatch(/^ต\..+ อ\..+ จ\.ขอนแก่น$/);
+      expect((await listJourneys(db, { area: '40' })).areaName).toBe('จ.ขอนแก่น');
+      expect((await listJourneys(db, {})).areaName).toBeNull();
+    });
+
     it('shows nobody, not everybody, for an area it cannot read', async () => {
       await add();
       expect(await found({ area: "40' OR 1=1" })).toBe(0);

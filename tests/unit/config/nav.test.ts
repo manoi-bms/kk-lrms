@@ -27,4 +27,14 @@ describe('phoneTabs', () => {
     expect(tabs).toEqual(HOSPITAL_NAV_ITEMS);
     expect(rest).toEqual([]);
   });
+
+  it('has the map, without pushing a page out of the phone tabs', () => {
+    expect(NAV_ITEMS.find((i) => i.href === '/map')?.label).toBe('แผนที่');
+    expect(phoneTabs(NAV_ITEMS).tabs.map((i) => i.href)).toEqual([
+      '/',
+      '/pregnancies',
+      '/hospitals',
+      '/referrals',
+    ]);
+  });
 });

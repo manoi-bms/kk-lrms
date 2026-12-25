@@ -11,6 +11,7 @@ import type {
   DashboardAlerts,
   DashboardTrends,
   DashboardContinuum,
+  ReferralRoute,
 } from '@/types/api';
 
 interface DashboardWithExtras extends DashboardResponse {
@@ -20,6 +21,8 @@ interface DashboardWithExtras extends DashboardResponse {
   continuum?: DashboardContinuum;
   watch?: WatchOverview | null;
   screening?: ScreeningOverview | null;
+  referralRoutes?: ReferralRoute[];
+  provinceCode?: string;
 }
 
 const DEFAULT_STAGE_KPIS: DashboardStageKPIs = {
@@ -65,6 +68,8 @@ const DEFAULT_TRENDS: DashboardTrends = {
   },
 };
 
+const NO_ROUTES: ReferralRoute[] = [];
+
 export function useDashboard() {
   const { data, error, isLoading, isValidating, mutate } = useSWR<DashboardWithExtras>(
     '/api/dashboard',
@@ -83,6 +88,8 @@ export function useDashboard() {
     continuum: data?.continuum ?? null,
     watch: data?.watch ?? null,
     screening: data?.screening ?? null,
+    referralRoutes: data?.referralRoutes ?? NO_ROUTES,
+    provinceCode: data?.provinceCode ?? null,
     updatedAt: data?.updatedAt ?? null,
     isLoading,
     isValidating,

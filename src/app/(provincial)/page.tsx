@@ -10,7 +10,9 @@ import { useState } from 'react';
 import { NETWORK_RETRY_REMEDY } from '@/lib/actionable-errors';
 import { useSetBreadcrumbs } from '@/components/layout/BreadcrumbContext';
 import { useKioskMode } from '@/hooks/useKioskMode';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useProvinceDashboard } from '@/hooks/useProvinceDashboard';
+import { useScene3d } from '@/hooks/useScene3d';
 import { SceneHeader } from '@/components/shared/SceneHeader';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { ErrorState } from '@/components/shared/ErrorState';
@@ -25,6 +27,7 @@ import { laborAttention } from '@/config/page-headlines';
 import { MaternalWatchSection } from '@/components/dashboard/province/MaternalWatchSection';
 import { ScreeningSection } from '@/components/dashboard/province/ScreeningSection';
 import { HighRiskSection } from '@/components/dashboard/province/HighRiskSection';
+import { ProvinceHero } from '@/components/dashboard/province3d/ProvinceHero';
 import { ProvinceOverviewPanel } from '@/components/dashboard/province/ProvinceOverviewPanel';
 import { ProvinceOverviewDialog } from '@/components/dashboard/province/ProvinceOverviewDialog';
 import { HosxpSyncDialog } from '@/components/dashboard/province/HosxpSyncDialog';
@@ -34,7 +37,12 @@ export default function DashboardPage() {
   useSetBreadcrumbs([{ label: 'แดชบอร์ด' }]);
   const d = useProvinceDashboard();
   const { isKiosk, toggleKiosk, exitKiosk } = useKioskMode();
-  const [overviewMode, setOverviewMode] = useState<OverviewMode>('map');
+  // The 3D province heads the page where there is room and graphics for it; the
+  // panel then starts on its list instead of a second map.
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const show3d = useScene3d(d.provinceCode) && wide;
+  const [chosenMode, setOverviewMode] = useState<OverviewMode | null>(null);
+  const overviewMode = chosenMode ?? (show3d ? 'list' : 'map');
   const [overviewOpen, setOverviewOpen] = useState(false);
   const [selectedHospital, setSelectedHospital] = useState<string | null>(null);
   const [detailHcode, setDetailHcode] = useState<string | null>(null);
@@ -78,6 +86,8 @@ export default function DashboardPage() {
         freshCount={d.freshCount}
         reportingCount={d.reportingCount}
         sseState={d.sseState}
+        referralRoutes={d.referralRoutes}
+        provinceCode={d.provinceCode}
         selectedHospital={selectedHospital}
         onSelectHospital={openHospitalDetail}
         onExit={exitKiosk}
@@ -125,6 +135,18 @@ export default function DashboardPage() {
             onKiosk={toggleKiosk}
           />
         }
+        visual={
+          show3d &&
+          d.provinceCode && (
+            <ProvinceHero
+              provinceCode={d.provinceCode}
+              hospitals={d.hospitals}
+              routes={d.referralRoutes}
+              selected={selectedHospital}
+              onSelectHospital={openHospitalDetail}
+            />
+          )
+        }
       />
       <div className="flex flex-col gap-5 px-4 pb-8 md:px-8">
         {d.onboardingError && !onboardingDismissed && (
@@ -158,6 +180,7 @@ export default function DashboardPage() {
               // One Leaflet map at a time: while the dialog is open the panel
               // behind it shows its list view (the map unmounts).
               mode={overviewOpen ? 'list' : overviewMode}
+              short={show3d}
               onModeChange={setOverviewMode}
               onExpand={() => setOverviewOpen(true)}
             />

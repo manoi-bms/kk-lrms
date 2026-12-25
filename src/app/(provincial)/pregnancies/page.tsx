@@ -71,6 +71,8 @@ import {
   SCREENING_SOURCE_TH,
 } from '@/config/glucose-screening';
 import { LIST_PAGE } from '@/config/list-page';
+import { NATIONALITY_FILTERS } from '@/config/nationality';
+import { HOME_ADDRESS_NOTE_TH } from '@/config/province-map';
 import { pregnanciesHeadline } from '@/config/page-headlines';
 import { PIH_BP, WATCH_PROVISIONAL_TH } from '@/config/maternal-watch';
 import type {
@@ -405,6 +407,9 @@ function PregnanciesBoard() {
   );
   const [cohortFilter, setCohortFilter] = useState(searchParams.get('cohort') ?? '');
   const [hospitalFilter, setHospitalFilter] = useState('');
+  // Both come from the map: ?area=<2, 4 or 6 digits>, ?nationality=<choice or code>.
+  const [areaFilter, setAreaFilter] = useState(searchParams.get('area') ?? '');
+  const [nationalityFilter, setNationalityFilter] = useState(searchParams.get('nationality') ?? '');
   const [sortBy, setSortBy] = useState('due');
   const resetPage = useCallback(() => setPage(1), [setPage]);
   // Server search: HN prefix, decrypted name or hospital name (journey-list.ts).
@@ -420,9 +425,20 @@ function PregnanciesBoard() {
     if (riskFilter) p.set('risk_level', riskFilter);
     if (cohortFilter) p.set('cohort', cohortFilter);
     if (hospitalFilter) p.set('hospital_id', hospitalFilter);
+    if (areaFilter) p.set('area', areaFilter);
+    if (nationalityFilter) p.set('nationality', nationalityFilter);
     if (search.query) p.set('q', search.query);
     return p.toString();
-  }, [page, sortBy, riskFilter, cohortFilter, hospitalFilter, search.query]);
+  }, [
+    page,
+    sortBy,
+    riskFilter,
+    cohortFilter,
+    hospitalFilter,
+    areaFilter,
+    nationalityFilter,
+    search.query,
+  ]);
 
   const { data, isLoading, error, mutate, lastUpdatedAt } = useListData<JourneyListResponse>(
     `/api/journeys?${queryParams}`,
@@ -445,7 +461,19 @@ function PregnanciesBoard() {
   const watchCounts = data?.watchCounts ?? null;
   const screeningCounts = data?.screeningCounts ?? null;
   const hospitalCounts = data?.hospitalCounts ?? [];
-  const hasActiveFilters = Boolean(riskFilter || cohortFilter || hospitalFilter || search.query);
+  const hasActiveFilters = Boolean(
+    riskFilter ||
+    cohortFilter ||
+    hospitalFilter ||
+    areaFilter ||
+    nationalityFilter ||
+    search.query,
+  );
+  // One country, picked on the map, joins the fixed choices while it is in use.
+  const country = NATIONALITY_FILTERS.some((f) => f.value === nationalityFilter)
+    ? null
+    : nationalityFilter;
+  const countryName = journeys.find((j) => j.nationality?.code === country)?.nationality?.name;
 
   const toggleCohort = (cohort: string) => {
     setCohortFilter((cur) => (cur === cohort ? '' : cohort));
@@ -456,6 +484,8 @@ function PregnanciesBoard() {
     setRiskFilter('');
     setCohortFilter('');
     setHospitalFilter('');
+    setAreaFilter('');
+    setNationalityFilter('');
     search.clear();
     setPage(1);
   };
@@ -581,6 +611,19 @@ function PregnanciesBoard() {
             ]}
           />
           <FilterSelect
+            label="สัญชาติ"
+            value={nationalityFilter}
+            onChange={(v) => {
+              setNationalityFilter(v);
+              setPage(1);
+            }}
+            options={[
+              { value: '', label: 'ทุกสัญชาติ' },
+              ...NATIONALITY_FILTERS,
+              ...(country ? [{ value: country, label: countryName ?? `รหัส ${country}` }] : []),
+            ]}
+          />
+          <FilterSelect
             label="เรียงตาม"
             testId="sort-select"
             value={sortBy}
@@ -592,6 +635,17 @@ function PregnanciesBoard() {
             isFilter={false}
           />
         </FilterBar>
+        {areaFilter && (
+          <p className="mt-3 flex flex-wrap items-center gap-x-3 text-label text-ink">
+            <span>
+              ที่อยู่ {data?.areaName ?? 'ไม่พบพื้นที่นี้'}
+              <span className="font-normal text-ink-muted"> {HOME_ADDRESS_NOTE_TH}</span>
+            </span>
+            <Link href="/map" className="text-brand hover:underline">
+              กลับไปแผนที่
+            </Link>
+          </p>
+        )}
         <div className="mt-4">
           <ResponsiveTable<JourneyListItem>
             caption="รายชื่อหญิงตั้งครรภ์"

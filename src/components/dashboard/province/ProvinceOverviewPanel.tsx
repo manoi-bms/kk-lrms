@@ -16,6 +16,8 @@ export interface ProvinceOverviewPanelProps {
   mode: OverviewMode;
   onModeChange: (mode: OverviewMode) => void;
   onExpand: () => void;
+  /** Only the busiest hospitals, also in the list view. */
+  short?: boolean;
 }
 
 /** Hospitals listed under the map before the link to all of them. */
@@ -29,6 +31,7 @@ export function ProvinceOverviewPanel({
   mode,
   onModeChange,
   onExpand,
+  short = false,
 }: ProvinceOverviewPanelProps) {
   return (
     <section
@@ -69,7 +72,7 @@ export function ProvinceOverviewPanel({
       <HospitalList
         hospitals={hospitals}
         selected={selected}
-        limit={mode === 'map' ? LISTED_UNDER_MAP : undefined}
+        limit={mode === 'map' || short ? LISTED_UNDER_MAP : undefined}
       />
     </section>
   );

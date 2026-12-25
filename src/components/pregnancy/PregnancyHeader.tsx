@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { AncRiskChip } from '@/components/shared/AncRiskChip';
 import { IncompleteAssessmentMarker } from '@/components/shared/IncompleteAssessmentMarker';
 import { SceneHeader } from '@/components/shared/SceneHeader';
+import { UNKNOWN_NATIONALITY_TH } from '@/config/nationality';
 import { CARE_STAGE_LABEL_TH } from '@/config/obstetric-display';
 import { maskName } from '@/lib/pii-mask';
 import type { JourneyAttention } from '@/services/journey-findings';
@@ -38,6 +39,7 @@ export function PregnancyHeader({
     j.age != null && `อายุ ${j.age} ปี`,
     gravidity(j),
     `HN ${j.hn}`,
+    j.nationality ? `สัญชาติ${j.nationality.name}` : UNKNOWN_NATIONALITY_TH,
     j.currentHospitalName || j.hospitalName,
   ].filter((f): f is string => Boolean(f));
   return (

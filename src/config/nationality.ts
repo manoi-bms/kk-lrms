@@ -46,6 +46,10 @@ export function isForeign(code: string | null): boolean {
   return code !== null && code !== THAI_NATIONALITY.code;
 }
 
+/** "สัญชาติลาว" for a woman from abroad; null for Thai or not recorded. */
+export const foreignLabel = (nationality: Nationality | null | undefined): string | null =>
+  nationality && isForeign(nationality.code) ? `สัญชาติ${nationality.name}` : null;
+
 /** Choices of the register's nationality filter; a 3-digit code works too. */
 export const NATIONALITY_FILTERS = [
   { value: 'foreign', label: 'ต่างชาติ' },

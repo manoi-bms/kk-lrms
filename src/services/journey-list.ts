@@ -481,7 +481,28 @@ export async function listJourneys(
     ...(watch ? { watchCounts: watchCounts(watch, filters.hospitalId) } : {}),
     ...(screening ? { screeningCounts: screeningCounts(screening, filters.hospitalId) } : {}),
     ...(hospitalCounts ? { hospitalCounts } : {}),
+    areaName: filters.area ? await getAreaName(db, filters.area) : null,
   };
+}
+
+/** "ต.ในเมือง อ.เมืองขอนแก่น จ.ขอนแก่น", as far down as the code goes. */
+async function getAreaName(db: DatabaseAdapter, code: string): Promise<string | null> {
+  const [place] = await db.query<Record<'tambon' | 'district' | 'province', string | null>>(
+    `SELECT p.province_name AS province, d.district_name AS district, t.tambon_name AS tambon
+       FROM provinces p
+       LEFT JOIN districts d ON d.district_code = ?
+       LEFT JOIN tambons t ON t.tambon_code = ?
+      WHERE p.province_code = ?`,
+    [code.slice(0, 4), code, code.slice(0, 2)],
+  );
+  if (!place) return null;
+  return [
+    place.tambon && `ต.${place.tambon}`,
+    place.district && `อ.${place.district}`,
+    `จ.${place.province}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 /** Counts women at one hospital, or all of them, that match a cohort. */

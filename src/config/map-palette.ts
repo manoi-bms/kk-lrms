@@ -48,6 +48,11 @@ export function mapPalette(mode: MapMode): MapPalette {
   return mode === 'kiosk' ? KIOSK : LIGHT;
 }
 
+export const OSM_TILES = {
+  url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  attribution: '© OpenStreetMap contributors',
+};
+
 export interface MapLegendTheme {
   bg: string;
   ink: string;

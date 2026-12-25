@@ -11,10 +11,10 @@ import { ANC_LAST_VISIT_MAX_AGE_DAYS } from '@/config/anc-freshness';
 import { makeWatch } from '../../helpers/dashboard-fixtures';
 import { ANC_OPS } from '@/config/anc-ops';
 
-const nav = vi.hoisted(() => ({ push: vi.fn() }));
+const nav = vi.hoisted(() => ({ push: vi.fn(), search: '' }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: nav.push, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(nav.search),
   useParams: () => ({}),
   usePathname: () => '/pregnancies',
 }));
@@ -416,5 +416,48 @@ describe('PregnanciesPage — stale data', () => {
       expect(await screen.findByTestId('kpi-pih-danger')).toHaveTextContent('—');
       expect(screen.getByTestId('kpi-glucose-high')).toHaveTextContent('—');
     });
+  });
+});
+
+describe('PregnanciesPage: where she lives and her nationality', () => {
+  afterEach(() => {
+    nav.search = '';
+  });
+  const requested = (fetcher: { mock: { calls: unknown[][] } }) =>
+    fetcher.mock.calls.map((c) => String(c[0]));
+
+  it('opens on the women of one sub-district when the map links here', async () => {
+    nav.search = 'area=400101';
+    const { fetcher } = renderPage({ ...makeFixture(), areaName: 'ต.ในเมือง อ.เมืองขอนแก่น' });
+    expect(await screen.findByText(/ต\.ในเมือง อ\.เมืองขอนแก่น/)).toBeInTheDocument();
+    expect(requested(fetcher)[0]).toContain('area=400101');
+
+    fireEvent.click(screen.getByRole('button', { name: /ล้างตัวกรอง/ }));
+    await waitFor(() => expect(requested(fetcher).at(-1)).not.toContain('area='));
+  });
+
+  it('filters by nationality', async () => {
+    const { fetcher } = renderPage();
+    fireEvent.change(await screen.findByLabelText('สัญชาติ'), { target: { value: 'foreign' } });
+    await waitFor(() => expect(requested(fetcher).at(-1)).toContain('nationality=foreign'));
+  });
+
+  it('opens on one nationality when the map links here', async () => {
+    nav.search = 'nationality=056';
+    const data = makeFixture();
+    data.journeys[0].nationality = { code: '056', name: 'ลาว' };
+    const { fetcher } = renderPage(data);
+    await screen.findByLabelText('สัญชาติ');
+    expect(requested(fetcher)[0]).toContain('nationality=056');
+    expect(screen.getByLabelText('สัญชาติ')).toHaveValue('056');
+  });
+
+  it('marks a woman from abroad, and says nothing about the others', async () => {
+    const data = makeFixture();
+    data.journeys[0].nationality = { code: '056', name: 'ลาว' };
+    data.journeys[1].nationality = { code: '099', name: 'ไทย' };
+    renderPage(data);
+    expect((await screen.findAllByText('สัญชาติลาว')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('สัญชาติไทย')).toBeNull();
   });
 });

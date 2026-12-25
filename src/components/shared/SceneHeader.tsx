@@ -28,7 +28,8 @@ function Phrases({ text, gap = false }: { text: string | readonly string[]; gap?
 }
 
 export interface SceneHeaderProps {
-  scene: SceneName;
+  /** Without a picture the heading stands alone. */
+  scene?: SceneName;
   title: string;
   /** Second line of the heading: who or what needs attention, or the all-clear. */
   attention?: string | readonly string[];
@@ -36,6 +37,8 @@ export interface SceneHeaderProps {
   subtitle?: ReactNode;
   freshness?: { lastSyncAt: string | null; syncStatus?: string; label?: string };
   actions?: ReactNode;
+  /** A live picture, beside the words instead of behind them. */
+  visual?: ReactNode;
   /** Pages about one person: a shorter picture, so her figures start higher. */
   compact?: boolean;
 }
@@ -48,9 +51,46 @@ export function SceneHeader({
   subtitle,
   freshness,
   actions,
+  visual,
   compact = false,
 }: SceneHeaderProps) {
-  const art = illustrationsEnabled();
+  const art = scene !== undefined && illustrationsEnabled();
+  const words = (
+    <>
+      <h1 className="text-page text-ink">
+        <Phrases text={title} />
+        {attention && (
+          <>
+            {' '}
+            <span data-tone={attentionTone} className={cn('block', TONE[attentionTone])}>
+              <Phrases text={attention} gap={typeof attention !== 'string'} />
+            </span>
+          </>
+        )}
+      </h1>
+      {subtitle && <p className="mt-1 text-body text-ink-muted">{subtitle}</p>}
+      {freshness && (
+        <FreshnessBadge
+          className="mt-2"
+          lastSyncAt={freshness.lastSyncAt}
+          syncStatus={freshness.syncStatus}
+          label={freshness.label}
+        />
+      )}
+    </>
+  );
+  const buttons = actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>;
+  if (visual) {
+    return (
+      <div className="grid gap-6 px-4 py-6 md:px-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="flex min-w-0 flex-col justify-center gap-5">
+          <div>{words}</div>
+          {buttons}
+        </div>
+        <div className="min-w-0">{visual}</div>
+      </div>
+    );
+  }
   return (
     <div
       className={cn(
@@ -82,28 +122,9 @@ export function SceneHeader({
         {/* The picture grows with the page, so the words stop where its people
             begin: a warning must not run across them. */}
         <div className={cn('min-w-0 max-w-2xl', art && 'md:max-w-[55%] xl:max-w-[42%]')}>
-          <h1 className="text-page text-ink">
-            <Phrases text={title} />
-            {attention && (
-              <>
-                {' '}
-                <span data-tone={attentionTone} className={cn('block', TONE[attentionTone])}>
-                  <Phrases text={attention} gap={typeof attention !== 'string'} />
-                </span>
-              </>
-            )}
-          </h1>
-          {subtitle && <p className="mt-1 text-body text-ink-muted">{subtitle}</p>}
-          {freshness && (
-            <FreshnessBadge
-              className="mt-2"
-              lastSyncAt={freshness.lastSyncAt}
-              syncStatus={freshness.syncStatus}
-              label={freshness.label}
-            />
-          )}
+          {words}
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {buttons}
       </div>
     </div>
   );

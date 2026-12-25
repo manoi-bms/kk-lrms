@@ -17,6 +17,7 @@ import type {
   ReferralInsightsResponse,
   ReferralListResponse,
   ReferralOpsCounts,
+  ReferralRoute,
   ReferralStatusCounts,
 } from '@/types/api';
 
@@ -184,11 +185,14 @@ async function computeStatusCounts(db: DatabaseAdapter): Promise<ReferralStatusC
   return counts;
 }
 
+/** Start of the "last 7 days" that the KPI and the map's arcs share. */
+const lastSevenDays = (now: Date): string => new Date(now.getTime() - 7 * DAY_MS).toISOString();
+
 // Fixed-window operational KPIs, always over the whole table. SUM(CASE ...)
 // is portable across SQLite and Postgres.
 async function computeOpsCounts(db: DatabaseAdapter, now: Date): Promise<ReferralOpsCounts> {
   const todayStart = bangkokStartOfToday(now).toISOString();
-  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 3600_000).toISOString();
+  const sevenDaysAgo = lastSevenDays(now);
   const { overdueBefore } = referralSlaCutoffs(now);
 
   const rows = await db.query<Record<string, unknown>>(
@@ -229,6 +233,24 @@ const DAY_MS = 24 * 3600_000;
 /** Bangkok calendar date (YYYY-MM-DD) for an instant. */
 function bangkokDateString(ms: number): string {
   return new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
+}
+
+/** Referrals of the last seven days by pair of hospitals, busiest first. */
+export async function getReferralRoutes(
+  db: DatabaseAdapter,
+  now: Date = new Date(),
+): Promise<ReferralRoute[]> {
+  const rows = await db.query<{ from: string; to: string; count: number | string }>(
+    `SELECT fh.hcode AS "from", th.hcode AS "to", COUNT(*) AS count
+       FROM cached_referrals cr
+       JOIN hospitals fh ON fh.id = cr.from_hospital_id
+       JOIN hospitals th ON th.id = cr.to_hospital_id
+      WHERE cr.initiated_at >= ?
+      GROUP BY fh.hcode, th.hcode
+      ORDER BY COUNT(*) DESC, fh.hcode, th.hcode`,
+    [lastSevenDays(now)],
+  );
+  return rows.map((row) => ({ from: row.from, to: row.to, count: Number(row.count) }));
 }
 
 /**

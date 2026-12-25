@@ -15,6 +15,7 @@ import {
 
 const h = vi.hoisted(() => ({
   dash: {} as Record<string, unknown>,
+  can3d: false,
   kiosk: { isKiosk: false, toggleKiosk: () => {}, exitKiosk: () => {} },
 }));
 vi.mock('next/navigation', () => ({
@@ -22,6 +23,11 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/',
 }));
 vi.mock('@/hooks/useProvinceDashboard', () => ({ useProvinceDashboard: () => h.dash }));
+vi.mock('@/hooks/useScene3d', () => ({ useScene3d: () => h.can3d }));
+vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => true }));
+vi.mock('@/components/dashboard/province3d/ProvinceHero', () => ({
+  ProvinceHero: () => <div data-testid="province-3d" />,
+}));
 vi.mock('@/hooks/useKioskMode', () => ({ useKioskMode: () => h.kiosk }));
 vi.mock('@/components/dashboard/ProvinceMap', () => ({
   ProvinceMap: () => <div data-testid="province-map" />,
@@ -51,6 +57,8 @@ function baseDash(over: Partial<ProvinceDashboard> = {}): ProvinceDashboard {
     continuum: makeContinuum(),
     watch: null,
     screening: null,
+    referralRoutes: [],
+    provinceCode: '40',
     updatedAt: new Date().toISOString(),
     isLoading: false,
     error: undefined,
@@ -77,10 +85,26 @@ function baseDash(over: Partial<ProvinceDashboard> = {}): ProvinceDashboard {
 
 beforeEach(() => {
   h.dash = baseDash();
+  h.can3d = false;
   h.kiosk = { isKiosk: false, toggleKiosk: () => {}, exitKiosk: () => {} };
 });
 
 describe('Provincial dashboard page', () => {
+  it('shows the 3D province where the computer can draw it, and the street map only on request', () => {
+    h.can3d = true;
+    render(<DashboardPage />);
+    expect(screen.getByTestId('province-3d')).toBeInTheDocument();
+    expect(screen.queryByTestId('province-map')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'แผนที่' }));
+    expect(screen.getByTestId('province-map')).toBeInTheDocument();
+  });
+
+  it('keeps the picture and the street map where it cannot', () => {
+    render(<DashboardPage />);
+    expect(screen.queryByTestId('province-3d')).toBeNull();
+    expect(screen.getByTestId('province-map')).toBeInTheDocument();
+  });
+
   it('opens with how many women are in labour and who needs a look first', () => {
     render(<DashboardPage />);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(

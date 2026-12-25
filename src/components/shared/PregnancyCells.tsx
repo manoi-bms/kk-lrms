@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { FlagChip } from '@/components/shared/FlagChip';
 import { ScaleTrack } from '@/components/shared/ScaleTrack';
 import { ANC_OPS, type AncFollowupClass, type EdcDueClass } from '@/config/anc-ops';
+import { foreignLabel } from '@/config/nationality';
 import { bangkokDaysUntil } from '@/lib/bangkok-time';
 import { maskName } from '@/lib/pii-mask';
 import { formatThaiDate } from '@/lib/utils';
@@ -62,7 +63,9 @@ export function LastAncCell({
   );
 }
 
-export type PregnantWoman = Pick<JourneyListItem, 'name' | 'hn' | 'age' | 'gravida' | 'para'>;
+export type PregnantWoman = Pick<JourneyListItem, 'name' | 'hn' | 'age' | 'gravida' | 'para'> & {
+  nationality?: JourneyListItem['nationality'];
+};
 
 /** Name, HN, age and G/P. With `href` the name is a link, out of the tab order
  *  because the row it sits in is already one. */
@@ -78,6 +81,7 @@ export function PregnancyIdentity({
 }) {
   const flag = ageFlag(j.age);
   const name = maskName(j.name);
+  const foreign = foreignLabel(j.nationality);
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <span className="flex flex-wrap items-center gap-2">
@@ -101,6 +105,7 @@ export function PregnancyIdentity({
         {flag === 'ama' && (
           <FlagChip tone="neutral">อายุ {ANC_OPS.advancedMaternalAgeMin}+</FlagChip>
         )}
+        {foreign && <span className="text-ink">{foreign}</span>}
         <span className="tabular-nums">
           G{j.gravida}
           {j.para > 0 && <>P{j.para}</>}

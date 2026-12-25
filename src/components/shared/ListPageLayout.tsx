@@ -1,9 +1,8 @@
 // src/components/shared/ListPageLayout.tsx
 // The list-page frame (UI sub-project 4): an @container root (page layouts
 // switch on CONTENT width, not viewport — the sidebar takes 232px), the
-// cached-data banner, and the PageHeader with the page-data freshness label.
+// cached-data banner, and the heading with the page-data freshness label.
 import type { ReactNode } from 'react';
-import { PageHeader } from '@/components/shared/PageHeader';
 import { SceneHeader } from '@/components/shared/SceneHeader';
 import type { SceneName } from '@/config/illustrations';
 import type { AttentionTone } from '@/config/page-headlines';
@@ -61,21 +60,15 @@ export function ListPageLayout({
           onRetry={stale.onRetry}
         />
       )}
-      {scene ? (
-        <SceneHeader
-          scene={scene}
-          title={title}
-          attention={attention}
-          attentionTone={attentionTone}
-          subtitle={subtitle}
-          actions={actions}
-          freshness={freshness}
-        />
-      ) : (
-        <div className="px-4 pt-6 md:px-8">
-          <PageHeader title={title} subtitle={subtitle} actions={actions} freshness={freshness} />
-        </div>
-      )}
+      <SceneHeader
+        scene={scene}
+        title={title}
+        attention={attention}
+        attentionTone={attentionTone}
+        subtitle={subtitle}
+        actions={actions}
+        freshness={freshness}
+      />
       <div className="flex flex-col gap-6 px-4 pb-10 md:px-8">{children}</div>
     </div>
   );

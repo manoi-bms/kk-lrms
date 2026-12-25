@@ -77,4 +77,13 @@ describe('SceneHeader', () => {
     expect(screen.getByRole('status')).toHaveTextContent('ข้อมูลหน้านี้ ณ');
     expect(screen.getByRole('button', { name: 'รีเฟรช' })).toBeInTheDocument();
   });
+
+  it('a live picture takes the place of the painted one', () => {
+    const { container } = render(
+      <SceneHeader scene="province" title="ทั้งจังหวัด" visual={<div data-testid="live" />} />,
+    );
+    expect(screen.getByTestId('live')).toBeInTheDocument();
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('ทั้งจังหวัด');
+  });
 });
