@@ -322,6 +322,15 @@ describe('GET /api/journeys/[journeyId]/labs', () => {
       [{ lab: 'OF (husb.)' }],
       [{ lab: '[HIV] DTX' }],
       [{ lab: 'HbsAg CD4' }],
+      [{ lab: 'Blood test' }],
+      [{ lab: 'Blood rapid test (ELISA)' }],
+      [{ lab: 'Urine rapid test' }],
+      [{ lab: 'Protein A' }],
+      [{ lab: 'Test of B' }],
+      [{ lab: 'Blood B24' }],
+      [{ lab: 'Hct B24' }],
+      [{ lab: 'Hct', anc: 'B 24' }],
+      [{ lab: 'Blood group Z21' }],
       [{}],
     ])('withholds an unrecognised row that is not clearly routine: %j', async (names) => {
       await addNamedLab(null, names, '0.12');
@@ -341,6 +350,12 @@ describe('GET /api/journeys/[journeyId]/labs', () => {
       [{ lab: '[ปิด]FBS' }],
       [{ lab: 'Platelet count' }],
       [{ lab: 'HbA1c' }],
+      [{ lab: 'OGTT 100g 2hrs' }],
+      [{ lab: 'GCT 50 กรัม 1ชม.' }],
+      [{ lab: 'Hct2', anc: 'Hct ครั้งที่2' }],
+      [{ lab: 'Urine : Alblumin' }],
+      [{ lab: 'Blood Grouping (slide method)' }],
+      [{ lab: 'Blood Sugar', anc: 'ตรวจ GST' }],
     ])('shows an unrecognised row whose every name is a routine test: %j', async (names) => {
       await addNamedLab(null, names, '31');
       expect(await rawSeenBy(UNRELATED.hcode)).toEqual(['31']);

@@ -417,22 +417,37 @@ export const RESTRICTED_BESIDE_LAB_RE =
 /**
  * Every word a routine test's name is made of, as hospitals write them. A name
  * holding any other word is not shown to hospitals without full access: it may
- * be an HIV test under an odd name, or the partner's result. Digits at the ends
- * of a word are dropped first (2hr, 50g), so CD4 reads as "cd" and stays out.
+ * be an HIV test under an odd name, or the partner's result. `analytes` name a
+ * test by themselves; `others`, the specimen among them, say nothing alone
+ * ("Blood test"). Numbers count only as ROUTINE_NUMBER_FORMS: B24 is HIV.
  */
 export const ROUTINE_LAB_WORDS: { analytes: ReadonlySet<string>; others: ReadonlySet<string> } = {
   analytes: new Set(
     `hct hematocrit haematocrit hb hgb hemoglobin haemoglobin hba1c a1c cbc rbc mcv mch mchc
-     platelet platelets plt of dcip abo rh blood bloodgroup hbs hbsag ตรวจhbsag hbe hepatitis hep
-     dtx bs fbs sugar glucose gst gct ogtt pg น้ำตาล urine albumin alblumin protein`.split(/\s+/),
+     platelet platelets plt dcip abo rh bloodgroup hbs hbsag ตรวจhbsag hbe hepatitis hep
+     dtx bs fbs sugar glucose gst gct ogtt pg น้ำตาล albumin alblumin`.split(/\s+/),
   ),
   others: new Set(
     `ตรวจ ครั้งที่ ผล ตึก ปิด ภรรยา หญิงมีครรภ์ ก่อนกินน้ำตาล หลังกินน้ำตาล ก่อนทานน้ำตาล กรัม ชม
-     a ag and anc anti automation b c cell centifuge centrifuge clia coi count d eclia elisa fasting g
-     grade group grouping hr hrs indices medthod meia method rapid serum slide strip test thalassemia
-     tube typing`.split(/\s+/),
+     a ag and anc anti automation b blood c cell centifuge centrifuge clia coi count d eclia elisa
+     fasting g grade group grouping hr hrs indices medthod meia method of protein rapid serum slide
+     strip test thalassemia tube typing urine`.split(/\s+/),
   ),
 };
+
+/** Whole names, or parts of one, that are routine only as written. */
+export const ROUTINE_LAB_PHRASES: ReadonlyArray<readonly [pattern: RegExp, word: string]> = [
+  [/\bblood\s+group(?:ing)?\b/gi, 'bloodgroup'],
+  // Osmotic fragility, never the English word. \W would also match Thai letters.
+  [/^[^\p{L}\p{M}]*(?:ตรวจ\s*)?of(?:\s+test)?[^\p{L}\p{M}]*$/iu, 'dcip'],
+];
+
+/** Numbers in a routine name: which sample, how many hours, how much sugar. */
+export const ROUTINE_NUMBER_FORMS: readonly RegExp[] = [
+  /^[1-6]$/,
+  /^(?:50|75|100)(?:g|กรัม)?$/,
+  /^[1-3](?:h|hr|hrs|ชม)$/,
+];
 
 /** Exact (trimmed) text meaning no result was recorded. */
 export const MISSING_RESULT_FORMS: readonly RegExp[] = [/^$/, /^null$/i];

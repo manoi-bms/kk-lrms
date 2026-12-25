@@ -17,7 +17,9 @@ import {
   CONCEALED_RESULT_FORMS,
   MISSING_RESULT_FORMS,
   QUALITATIVE_RESULT_FORMS,
+  ROUTINE_LAB_PHRASES,
   ROUTINE_LAB_WORDS,
+  ROUTINE_NUMBER_FORMS,
   type AncLabInterpretation,
   type AncLabNameRule,
   type AncLabResultShape,
@@ -224,12 +226,20 @@ export function testNamedBy(
 }
 
 /** Whether a lab_order item is one the app wants; its value is judged later. */
-/** Letters and digits together, without the digits at either end. */
+/** The words of a name, with its known phrases as one word each. */
 function wordsOf(name: string): string[] {
-  return (name.toLowerCase().match(/[\p{L}\p{M}\d]+/gu) ?? [])
-    .map((word) => word.replace(/^\d+|\d+$/g, ''))
-    .filter(Boolean);
+  const text = ROUTINE_LAB_PHRASES.reduce((t, [re, word]) => t.replace(re, ` ${word} `), name);
+  return text.toLowerCase().match(/[\p{L}\p{M}\d]+/gu) ?? [];
 }
+
+const namesRoutineTest = (word: string): boolean =>
+  ROUTINE_LAB_WORDS.analytes.has(word.replace(/(?<=\p{L}|\p{M})[1-6]$/u, ''));
+
+const isRoutineWord = (word: string): boolean =>
+  namesRoutineTest(word) ||
+  ROUTINE_LAB_WORDS.others.has(word) ||
+  /^ครั้งที่[1-6]$/.test(word) ||
+  ROUTINE_NUMBER_FORMS.some((form) => form.test(word));
 
 /**
  * Whether only the hospitals caring for her may read this row. Fails closed, on
@@ -242,12 +252,10 @@ export function isRestrictedLab(row: {
   labItemsName: string | null;
 }): boolean {
   if (row.canonicalTest && ANC_LAB_TESTS[row.canonicalTest].sensitive) return true;
-  const { analytes, others } = ROUTINE_LAB_WORDS;
   const words = [row.ancLabName, row.labItemsName].flatMap((name) => wordsOf(name ?? ''));
-  return !(
-    words.some((word) => analytes.has(word)) &&
-    words.every((word) => analytes.has(word) || others.has(word))
-  );
+  // A recognised row is a known test already; it only must not say more.
+  const isKnownTest = row.canonicalTest !== null || words.some(namesRoutineTest);
+  return !(words.length > 0 && isKnownTest && words.every(isRoutineWord));
 }
 
 export function isClassifiableLabOrderName(labItemsName: string): boolean {
