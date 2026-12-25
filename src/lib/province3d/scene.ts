@@ -3,6 +3,7 @@
 // ProvinceScene, which owns the labels, tooltips and fallbacks.
 import {
   BatchedMesh,
+  Box2,
   BufferAttribute,
   BufferGeometry,
   CatmullRomCurve3,
@@ -47,10 +48,12 @@ import {
 } from './geometry';
 import {
   AREA_BASE_HEIGHT,
+  AREA_MAX_HEIGHT,
   PROVINCE_SIZE,
   areaHeights,
   areaShade,
   columnHeight,
+  mixColor,
   routeArcs,
   type ArcShape,
 } from './scene-model';
@@ -100,6 +103,9 @@ const ARC_SECONDS = 4.5;
 const FIELD_OF_VIEW = 28;
 const START_PITCH = (43 * Math.PI) / 180; // from straight above
 const START_TURN = (-14 * Math.PI) / 180;
+/** Share of the frame the province fills; the names need the rest. */
+const VIEW_FILL_X = 0.94;
+const VIEW_FILL_Y = 0.88;
 /** Slower than this while moving, and the scene gives up its extras. */
 const SLOW_FRAME_MS = 50;
 const SLOW_FRAMES = 25;
@@ -155,6 +161,8 @@ export class ProvinceScene {
   private readonly shade: { from: Color; to: Color }[] = [];
   private readonly edges: LineSegments<BufferGeometry, LineBasicMaterial>;
   private readonly edgeArea: number[] = [];
+  /** The outline at both ends of the height range, for fitting the view. */
+  private readonly corners: Vector3[];
 
   private hospitals: (SceneHospital & { ground: GroundPoint; area: number; column: Tween })[] = [];
   private pucks: InstancedMesh | null = null;
@@ -188,6 +196,12 @@ export class ProvinceScene {
     this.still = options.still;
     this.project = createProjection(shapes.amphoe.features, PROVINCE_SIZE);
 
+    this.corners = shapes.amphoe.features.flatMap((feature) =>
+      outerRings(feature)
+        .flat()
+        .map(this.project)
+        .flatMap(({ x, z }) => [new Vector3(x, -2, z), new Vector3(x, AREA_MAX_HEIGHT / 3, z)]),
+    );
     this.renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.shadowMap.enabled = true;
@@ -351,11 +365,10 @@ export class ProvinceScene {
 
     const heights = areaHeights(data.homes);
     const most = Math.max(0, ...data.homes.values());
-    const [none, full] = [new Color(theme.ramp[0]), new Color(theme.ramp[1])];
     for (const [code, area] of this.areaIndex) {
       this.height[area].to = homes ? (heights.get(code) ?? AREA_BASE_HEIGHT) : AREA_BASE_HEIGHT;
       this.shade[area].to = homes
-        ? none.clone().lerpHSL(full, areaShade(data.homes.get(code) ?? 0, most))
+        ? new Color(mixColor(...theme.ramp, areaShade(data.homes.get(code) ?? 0, most)))
         : this.flatColor(code);
     }
     this.placeHospitals(data, homes);
@@ -419,10 +432,11 @@ export class ProvinceScene {
         this.scene.add(mesh);
       }
     }
+    // Where the land carries the figures, unnamed dots would only distract.
+    for (const mesh of [this.pucks, this.columns, this.hits]) if (mesh) mesh.visible = !homes;
     const paint = new Color();
     this.hospitals.forEach((hospital, i) => {
-      // Where the land carries the figures, hospitals are only landmarks.
-      paint.set(homes ? this.options.theme.landmark : hospital.color);
+      paint.set(hospital.color);
       this.pucks!.setColorAt(i, paint);
       this.columns!.setColorAt(i, paint);
     });
@@ -652,14 +666,30 @@ export class ProvinceScene {
 
   /** The whole province in view, seen from the south. */
   resetView(): void {
-    const half = Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180);
-    const across = (PROVINCE_SIZE * 0.6) / (half * this.camera.aspect);
-    const down = (PROVINCE_SIZE * 0.5) / half;
-    const distance = Math.max(across, down) * 1.02;
-    this.controls.target.set(0, 2, 0);
-    this.camera.position
-      .setFromSphericalCoords(distance, START_PITCH, START_TURN)
-      .add(this.controls.target);
+    const target = this.controls.target.set(0, 0, 0);
+    let distance = 300;
+    // Perspective makes the near edge larger, so close in on the fit.
+    for (let step = 0; step < 6; step++) {
+      this.camera.position.setFromSphericalCoords(distance, START_PITCH, START_TURN).add(target);
+      this.camera.lookAt(target);
+      this.camera.updateMatrixWorld();
+      const seen = new Box2();
+      for (const corner of this.corners) {
+        const { x, y } = corner.clone().project(this.camera);
+        seen.expandByPoint(new Vector2(x, y));
+      }
+      const middle = seen.getCenter(new Vector2());
+      const room = seen.getSize(new Vector2()).divide(new Vector2(VIEW_FILL_X * 2, VIEW_FILL_Y * 2));
+      const reach = distance * Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180);
+      const right = new Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+      const ahead = new Vector3().crossVectors(UP, right).normalize();
+      target
+        .addScaledVector(right, middle.x * reach * this.camera.aspect)
+        .addScaledVector(ahead, (middle.y * reach) / Math.cos(START_PITCH));
+      distance *= Math.max(room.x, room.y);
+    }
+    this.camera.position.setFromSphericalCoords(distance, START_PITCH, START_TURN).add(target);
+    this.swayed = 0;
     this.controls.update();
     this.invalidate();
   }
@@ -686,7 +716,7 @@ export class ProvinceScene {
     const { width, height } = this.size;
     const caster = new Raycaster();
     caster.setFromCamera(new Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), this.camera);
-    const [hospital] = this.hits ? caster.intersectObject(this.hits) : [];
+    const [hospital] = this.hits?.visible ? caster.intersectObject(this.hits) : [];
     const [tile] = caster.intersectObject(this.tiles);
     if (this.layer === 'homes') {
       const code = tile?.batchId === undefined ? undefined : this.tileCodes[tile.batchId];

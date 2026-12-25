@@ -5,6 +5,7 @@ import {
   areaHeights,
   areaShade,
   columnHeight,
+  mixColor,
   placeLabels,
   routeArcs,
 } from '@/lib/province3d/scene-model';
@@ -93,5 +94,13 @@ describe('placeLabels', () => {
 
   it('hides one that would be cut off by the edge', () => {
     expect(placeLabels([label('edge', 5, 100, 1)], { width: 500, height: 400 })).toEqual(new Set());
+  });
+});
+
+describe('mixColor', () => {
+  it('goes from one colour to the other the way the legend draws it', () => {
+    expect(mixColor('#000000', '#ffffff', 0)).toBe('#000000');
+    expect(mixColor('#000000', '#ffffff', 1)).toBe('#ffffff');
+    expect(mixColor('#204080', '#608040', 0.5)).toBe('#406060');
   });
 });

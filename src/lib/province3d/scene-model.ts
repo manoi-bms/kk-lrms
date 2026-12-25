@@ -24,6 +24,16 @@ export function areaShade(count: number, most: number): number {
   return LEAST_VISIBLE_SHADE + (1 - LEAST_VISIBLE_SHADE) * Math.sqrt(count / most);
 }
 
+/** Between two #rrggbb colours, as a CSS gradient mixes them. */
+export function mixColor(from: string, to: string, share: number): string {
+  const channel = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  const mixed = [0, 1, 2].map((i) => {
+    const start = channel(from, i);
+    return Math.round(start + (channel(to, i) - start) * share);
+  });
+  return `#${mixed.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
 const COLUMN_MAX_HEIGHT = 22;
 /** Full height is only reached from this many women. */
 const COLUMN_FULL_COUNT = 5;

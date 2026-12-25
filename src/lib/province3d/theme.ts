@@ -15,7 +15,6 @@ export interface SceneTheme {
   arc: string;
   arcOpacity: number;
   traveller: string;
-  landmark: string;
   /** Line around the chosen sub-district. */
   selected: string;
   sky: string;
@@ -35,7 +34,6 @@ const LIGHT: SceneTheme = {
   arc: COLOR.brand,
   arcOpacity: 0.42,
   traveller: COLOR.brandStrong,
-  landmark: COLOR.inkSubtle,
   selected: COLOR.ink,
   sky: '#FFFFFF',
   ground: '#C6D5E8',
@@ -55,7 +53,6 @@ const KIOSK: SceneTheme = {
   arc: kiosk.boundaryStroke,
   arcOpacity: 0.55,
   traveller: '#D6EAFF',
-  landmark: kiosk.idle,
   selected: '#FFFFFF',
   sky: '#CFE3FA',
   ground: '#0B1B2E',

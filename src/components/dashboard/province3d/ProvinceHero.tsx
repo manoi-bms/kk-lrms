@@ -49,7 +49,7 @@ export function ProvinceHero({
           เปิดแผนที่เต็ม
         </Link>
       </div>
-      <div className="h-[27rem]">
+      <div className="h-[21rem]">
         <ProvinceScene
           provinceCode={provinceCode}
           layer={layer}
