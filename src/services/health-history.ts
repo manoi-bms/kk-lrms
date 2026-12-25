@@ -107,7 +107,7 @@ export interface HealthHistory {
   /** Hospitals whose record under her citizen ID was left out, because it is of
    *  someone else or may be. */
   otherPersonAt: string[];
-  /** Her own hospital's record has another first name than this page. */
+  /** Her own hospital has records under another first name than this page. */
   nameDiffers: boolean;
 }
 
@@ -566,6 +566,8 @@ function identityOf(row: Row, source: Source): IdentityRecord {
   };
 }
 
+const isBlank = (r: IdentityRecord) => r.name === null && r.bornYear === null;
+
 /** The records under her citizen ID that are of the woman `subject` is about. */
 function ownRecords(subject: { row: Row; source: Source }, found: Found) {
   // Two people there share her ID and the hospital cannot tell which is she:
@@ -583,7 +585,8 @@ function ownRecords(subject: { row: Row; source: Source }, found: Found) {
     found[source].filter(
       (row) => row.id === subject.row.id || [...hers].some((r) => r.row.id === row.id),
     );
-  const strangers = records.filter((r) => !hers.has(r));
+  // Labour opens a pregnancy without a name or an age: that is nobody else.
+  const strangers = records.filter((r) => !hers.has(r) && !(r.source === 'journeys' && isBlank(r)));
   const isStranger = (hospitalId: string) => {
     const there = strangers.filter((r) => r.hospitalId === hospitalId);
     // What a hospital sent of her visits says more than an old admission.
@@ -623,21 +626,25 @@ export async function getHealthHistory(
     [journeyId],
   );
   if (!found) return null;
-  const cidHash = found.cid_hash as string;
-  const ofWoman = (table: string, order: string) =>
+  // Without a citizen ID nothing else can be hers, least of all what lacks one too.
+  const cidHash = (found.cid_hash as string | null) || null;
+  const ofWoman = (table: string, order: string, ofJourney?: 't.id' | 't.journey_id') =>
     db.query<Row>(
       `SELECT t.*, h.name AS hospital_name FROM ${table} t JOIN hospitals h ON h.id = t.hospital_id
-        WHERE t.cid_hash = ? ORDER BY ${order}`,
-      [cidHash],
+        WHERE t.cid_hash = ? ${ofJourney ? `OR ${ofJourney} = ?` : ''} ORDER BY ${order}`,
+      ofJourney ? [cidHash, journeyId] : [cidHash],
     );
   const [visits, allAdmissions, allProfiles, ancRows, allJourneys] = await Promise.all([
     ofWoman('cached_health_visits', 't.visited_at'),
-    ofWoman('cached_patients', 't.admit_date'),
+    ofWoman('cached_patients', 't.admit_date', 't.journey_id'),
     ofWoman('cached_health_profiles', 't.created_at'),
-    loadAncVisitsOfWoman(db, cidHash),
-    ofWoman('maternal_journeys', 't.registered_at'),
+    loadAncVisitsOfWoman(db, cidHash, journeyId),
+    ofWoman('maternal_journeys', 't.registered_at', 't.id'),
   ]);
-  const admission = allAdmissions.find((row) => row.id === admissionId);
+  const isOpenedByLabour = isBlank(identityOf(found, 'journeys'));
+  const admission = admissionId
+    ? allAdmissions.find((row) => row.id === admissionId)
+    : isOpenedByLabour && allAdmissions.findLast((row) => row.journey_id === journeyId);
   if (admissionId && !admission) return null;
   const own = ownRecords(
     admission ? { row: admission, source: 'admissions' } : { row: found, source: 'journeys' },
@@ -645,6 +652,7 @@ export async function getHealthHistory(
   );
   const { journeys, admissions } = own;
   const ownIds = new Set(journeys.map((j) => j.id));
+  if (isOpenedByLabour) ownIds.add(journeyId);
   // The dates of someone else's pregnancy say nothing about hers.
   const journey: Row = ownIds.has(journeyId)
     ? found
@@ -663,7 +671,8 @@ export async function getHealthHistory(
       (a) =>
         !a.visit.recordedElsewhere &&
         ownIds.has(a.journeyId) &&
-        ((a.journeyId === journeyId && a.hospitalId === journey.hospital_id) ||
+        // What this pregnancy's page shows already, whoever its hospital knows.
+        ((!admissionId && a.journeyId === journeyId && a.hospitalId === journey.hospital_id) ||
           !own.isStranger(a.hospitalId)),
     )
     .sort((a, b) => Number(b.journeyId === journeyId) - Number(a.journeyId === journeyId))

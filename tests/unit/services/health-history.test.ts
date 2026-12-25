@@ -355,6 +355,51 @@ describe('reading one history', () => {
     expect(await getHealthHistory(db, JOURNEY, randomUUID())).toBeNull();
   });
 
+  it('keeps the other woman off the page of an admission whose pregnancy was renamed', async () => {
+    await push([woman()]);
+    await push([woman({ person: SUDA, allergies: [{ agent: 'Penicillin', symptom: null }], visits: [visit({ sbp: 190, dbp: 120 })] })], {}, HUB);
+    await ancVisit({ visit_date: daysAgo(40), bp_systolic: 164, bp_diastolic: 112 });
+    const mali = await admitted({ bp_systolic_admit: 128, bp_diastolic_admit: 82 });
+    const suda = await admitted({ hospital_id: HUB, an: 'AN9', name: SUDAS_NAME, bp_systolic_admit: 130, bp_diastolic_admit: 84 });
+    await db.execute('UPDATE maternal_journeys SET name = ? WHERE id = ?', [SUDAS_NAME, JOURNEY]);
+
+    const hers = await read(mali);
+    expect(hers.allergies.items).toEqual([]);
+    expect(hers.highlights.highestBp).toMatchObject({ sbp: 164 });
+    expect(hers.otherPersonAt).toEqual(['รพ.ศูนย์']);
+
+    const others = await read(suda);
+    expect(others.entries.map((e) => e.sbp).sort()).toEqual([130, 190]);
+    expect(others.otherPersonAt).toEqual(['รพ.ชุมชน']);
+  });
+
+  it('is about the woman admitted when labour opened the pregnancy, without a name or an age', async () => {
+    const nobody = encrypt('', process.env.ENCRYPTION_KEY!);
+    await db.execute('UPDATE maternal_journeys SET name = ?, age = 0 WHERE id = ?', [nobody, JOURNEY]);
+    await push([woman({ allergies: [{ agent: 'Aspirin', symptom: null }], visits: [visit({ sbp: 172, dbp: 114 })] })]);
+    const id = await admitted({ bp_systolic_admit: 128, bp_diastolic_admit: 82 });
+    for (const history of [await read(), await read(id)]) {
+      expect(history.entries.map((e) => e.sbp).sort()).toEqual([128, 172]);
+      expect(history.allergies.items).toHaveLength(1);
+      expect(history).toMatchObject({ otherPersonAt: [], nameDiffers: false });
+    }
+  });
+
+  it('matches nobody else where no citizen ID is on file', async () => {
+    await db.execute("UPDATE maternal_journeys SET cid_hash = '' WHERE id = ?", [JOURNEY]);
+    await ancVisit({ bp_systolic: 118, bp_diastolic: 72 });
+    const id = await admitted({ cid_hash: null, bp_systolic_admit: 128, bp_diastolic_admit: 82 });
+    await db.execute(
+      `INSERT INTO maternal_journeys (id, hospital_id, current_hospital_id, hn, name, cid, cid_hash, age, gravida, para,
+         care_stage, anc_risk_level, anc_visit_count, registered_at, stage_changed_at, synced_at, created_at, updated_at)
+       VALUES (?, ?, ?, 'HN7', ?, 'enc', '', 28, 2, 1, 'PREGNANCY', 'LOW', 1, ?, ?, ?, ?, ?)`,
+      [randomUUID(), HUB, HUB, SUDAS_NAME, ...Array(5).fill(now.toISOString())]);
+    for (const history of [await read(), await read(id)]) {
+      expect(history.entries.map((e) => e.sbp).sort()).toEqual([118, 128]);
+      expect(history.otherPersonAt).toEqual([]);
+    }
+  });
+
   it('forgets what it kept of the woman before, when a hospital corrects whose ID it is', async () => {
     await push([woman({ person: SUDA, allergies: [{ agent: 'Aspirin', symptom: null }] })]);
     await push([woman({ visits: [visit({ visitNo: 'V9' })], allergies: null })],

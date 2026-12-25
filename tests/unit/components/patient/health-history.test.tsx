@@ -121,7 +121,7 @@ describe('conditions and figures', () => {
 
   it('says which records were left out because they may be of someone else', () => {
     expect(card({ otherPersonAt: ['รพ.ศูนย์'] })).toHaveTextContent(
-      'ไม่แสดงเวชระเบียนจาก รพ.ศูนย์ เพราะพบชื่อหรือวันเกิดไม่ตรงกันในเลขบัตรประชาชนนี้ อาจเป็นคนละคน กรุณาตรวจเลขบัตรกับโรงพยาบาล',
+      'ไม่แสดงข้อมูลที่อาจเป็นของคนอื่นจาก รพ.ศูนย์ เพราะพบชื่อหรือวันเกิดไม่ตรงกันในเลขบัตรประชาชนนี้ กรุณาตรวจเลขบัตรกับโรงพยาบาล',
     );
   });
 
@@ -143,7 +143,7 @@ describe('conditions and figures', () => {
 
   it('says nothing of the kind when every record is hers', () => {
     const region = card();
-    expect(region).not.toHaveTextContent('อาจเป็นคนละคน');
+    expect(region).not.toHaveTextContent('อาจเป็นของคนอื่น');
     expect(region).not.toHaveTextContent('ยืนยันตัวผู้ป่วย');
   });
 

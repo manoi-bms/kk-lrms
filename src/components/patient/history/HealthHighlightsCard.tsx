@@ -163,8 +163,8 @@ export function HealthHighlightsCard({ history }: { history: HealthHistory }) {
         <div className="mt-4 flex flex-col gap-1.5 border-t border-border pt-3 text-caption text-ink-muted">
           {otherPersonAt.length > 0 && (
             <p className="text-label text-warn-text">
-              ไม่แสดงเวชระเบียนจาก {otherPersonAt.join(', ')} เพราะพบชื่อหรือวันเกิดไม่ตรงกันในเลขบัตรประชาชนนี้
-              อาจเป็นคนละคน กรุณาตรวจเลขบัตรกับโรงพยาบาล
+              ไม่แสดงข้อมูลที่อาจเป็นของคนอื่นจาก {otherPersonAt.join(', ')} เพราะพบชื่อหรือวันเกิดไม่ตรงกันในเลขบัตรประชาชนนี้
+              กรุณาตรวจเลขบัตรกับโรงพยาบาล
             </p>
           )}
           {nameDiffers && (

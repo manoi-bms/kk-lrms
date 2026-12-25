@@ -26,16 +26,28 @@ export const knownName = (name: string): string | null => (isNameKnown(name) ? n
 
 export interface HerRecords<T> {
   hers: ReadonlySet<T>;
-  /** Her own hospital writes another first name than the page does. */
+  /** Some records in her own hospital were taken for hers by age alone: they
+   *  have another first name, and no birthday that settles it. */
   nameDiffers: boolean;
 }
 
+/** `some` and every record of the same person, from one record to the next. */
+function withLinked<T extends IdentityRecord>(some: Iterable<T>, records: readonly T[]): Set<T> {
+  const found = new Set(some);
+  // A set is walked in the order it grows, so what is added here is visited too.
+  for (const one of found) {
+    for (const r of records) if (isSamePerson(one, r)) found.add(r);
+  }
+  return found;
+}
+
 /**
- * Hers are the records with her first name and age, and those of the same
- * person as one of these. In the hospital the page's record is from ("home"),
- * her age is enough. The name on a pregnancy can come from any hospital that
- * sent one, so when home knows someone else than the hospital that has the
- * page's name does, neither is taken for hers.
+ * Hers are the records with her first name and age, and whatever these lead to.
+ * In the hospital the page's record is from ("home"), her age is enough.
+ *
+ * Any hospital that sends a pregnancy replaces its name, so that name vouches
+ * for no other record; and when home knows someone else than the hospital that
+ * has the page's name does, neither is taken for hers.
  */
 export function recordsOfHer<T extends IdentityRecord>(
   her: IdentityRecord,
@@ -46,23 +58,33 @@ export function recordsOfHer<T extends IdentityRecord>(
       her.bornYear === null || r.bornYear === null || Math.abs(r.bornYear - her.bornYear) <= 1,
   );
   const sameAge = (r: T) => her.bornYear !== null && r.bornYear !== null;
-  const home = fitting.filter((r) => r.hospitalId === her.hospitalId);
-  const named = fitting.filter((r) => sharesName(her, r));
-  const aged = (her.name === null && home.length === 0 ? fitting : home).filter(sameAge);
-  const sure = [...new Set([...named, ...aged])];
+  const patients = fitting.filter((r) => !r.fromRegister);
+  const home = patients.filter((r) => r.hospitalId === her.hospitalId);
+  const named = patients.filter((r) => sharesName(her, r));
+  const aged = (her.name === null && home.length === 0 ? patients : home).filter(sameAge);
 
-  const isNameDoubtful =
-    her.name !== null && home.length > 0 && !home.some((r) => sharesName(her, r));
-  const isOfTwo = isNameDoubtful
-    ? named.some((r) => !home.some((h) => isSamePerson(h, r)))
+  const isRenamed =
+    her.fromRegister === true && home.length > 0 && !home.some((r) => sharesName(her, r));
+  const areTwoWomen = isRenamed
+    ? named.some((r) => !withLinked(home, patients).has(r))
     : her.name === null &&
-      aged.some((a) => aged.some((b) => a.hospitalId !== b.hospitalId && !isSamePerson(a, b)));
-  if (isOfTwo) return { hers: new Set(), nameDiffers: false };
+      aged.some((a) => {
+        const same = withLinked([a], patients);
+        return aged.some((b) => a.hospitalId !== b.hospitalId && !same.has(b));
+      });
+  if (areTwoWomen) return { hers: new Set(), nameDiffers: false };
 
-  const hers = new Set(fitting.filter((r) => sure.some((s) => s === r || isSamePerson(s, r))));
-  const knownAt = new Set([...hers].filter((r) => !r.fromRegister).map((r) => r.hospitalId));
+  const byName = withLinked(named, patients);
+  const hers = withLinked([...named, ...aged], patients);
+  const nameDiffers = her.name !== null && aged.some((r) => !byName.has(r));
+
+  // Pregnancies follow what their hospital knows of its patients.
+  const knownAt = new Set([her.hospitalId, ...[...hers].map((r) => r.hospitalId)]);
+  const hasPatient = new Set(patients.map((r) => r.hospitalId));
   for (const r of fitting) {
-    if (r.fromRegister && sameAge(r) && knownAt.has(r.hospitalId)) hers.add(r);
+    if (!r.fromRegister) continue;
+    const isKnown = knownAt.has(r.hospitalId) && (sameAge(r) || sharesName(her, r));
+    if (isKnown || (!hasPatient.has(r.hospitalId) && sharesName(her, r))) hers.add(r);
   }
-  return { hers, nameDiffers: isNameDoubtful && home.some((r) => hers.has(r)) };
+  return { hers, nameDiffers };
 }

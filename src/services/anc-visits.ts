@@ -93,12 +93,17 @@ export interface WomansAncVisit {
   visit: AncVisitEntry;
 }
 
-/** Every pregnancy of the same woman, at every hospital. */
+/** Every pregnancy of the same woman, at every hospital; without a citizen ID
+ *  only this one. */
 export async function loadAncVisitsOfWoman(
   db: DatabaseAdapter,
-  cidHash: string,
+  cidHash: string | null,
+  journeyId: string,
 ): Promise<WomansAncVisit[]> {
-  const rows = await db.query<Record<string, unknown>>(visitsSql('mj.cid_hash = ?'), [cidHash]);
+  const rows = await db.query<Record<string, unknown>>(
+    visitsSql('(mj.cid_hash = ? OR mj.id = ?)'),
+    [cidHash, journeyId],
+  );
   return rows.map((row) => ({
     journeyId: row.journey_id as string,
     hospitalId: row.recorded_at_hospital_id as string,
