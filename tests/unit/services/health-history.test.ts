@@ -385,6 +385,17 @@ describe('reading one history', () => {
     }
   });
 
+  it('follows the citizen ID of the admission, corrected after it was linked', async () => {
+    await ancVisit({ bp_systolic: 164, bp_diastolic: 112 });
+    await push([woman({ allergies: [{ agent: 'Aspirin', symptom: null }] })]);
+    const id = await admitted({ cid_hash: hashCid(String(10 ** 12 + 121)), bp_systolic_admit: 128, bp_diastolic_admit: 82 });
+    const history = await read(id);
+    expect(history.entries.map((e) => e.sbp)).toEqual([128]);
+    expect(history.allergies.items).toEqual([]);
+    // Nor is that admission on the page of the pregnancy it was linked to.
+    expect((await read()).entries.map((e) => e.sbp)).not.toContain(128);
+  });
+
   it('matches nobody else where no citizen ID is on file', async () => {
     await db.execute("UPDATE maternal_journeys SET cid_hash = '' WHERE id = ?", [JOURNEY]);
     await ancVisit({ bp_systolic: 118, bp_diastolic: 72 });

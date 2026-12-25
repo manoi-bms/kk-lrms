@@ -626,12 +626,22 @@ export async function getHealthHistory(
     [journeyId],
   );
   if (!found) return null;
-  // Without a citizen ID nothing else can be hers, least of all what lacks one too.
-  const cidHash = (found.cid_hash as string | null) || null;
+  // An admission's own citizen ID counts: it may have been corrected since it was linked.
+  const [admitted] = admissionId
+    ? await db.query<{ cid_hash: string | null }>(
+        'SELECT cid_hash FROM cached_patients WHERE id = ? AND (journey_id = ? OR cid_hash = ?)',
+        [admissionId, journeyId, found.cid_hash],
+      )
+    : [];
+  if (admissionId && !admitted) return null;
+  // Without one nothing else can be hers, least of all what lacks one too.
+  const cidHash = admitted?.cid_hash || (found.cid_hash as string | null) || null;
   const ofWoman = (table: string, order: string, ofJourney?: 't.id' | 't.journey_id') =>
     db.query<Row>(
       `SELECT t.*, h.name AS hospital_name FROM ${table} t JOIN hospitals h ON h.id = t.hospital_id
-        WHERE t.cid_hash = ? ${ofJourney ? `OR ${ofJourney} = ?` : ''} ORDER BY ${order}`,
+        WHERE t.cid_hash = ?
+              ${ofJourney ? `OR (${ofJourney} = ? AND COALESCE(t.cid_hash, '') = '')` : ''}
+        ORDER BY ${order}`,
       ofJourney ? [cidHash, journeyId] : [cidHash],
     );
   const [visits, allAdmissions, allProfiles, ancRows, allJourneys] = await Promise.all([
@@ -645,14 +655,13 @@ export async function getHealthHistory(
   const admission = admissionId
     ? allAdmissions.find((row) => row.id === admissionId)
     : isOpenedByLabour && allAdmissions.findLast((row) => row.journey_id === journeyId);
-  if (admissionId && !admission) return null;
   const own = ownRecords(
     admission ? { row: admission, source: 'admissions' } : { row: found, source: 'journeys' },
     { profiles: allProfiles, admissions: allAdmissions, journeys: allJourneys },
   );
   const { journeys, admissions } = own;
   const ownIds = new Set(journeys.map((j) => j.id));
-  if (isOpenedByLabour) ownIds.add(journeyId);
+  if (isOpenedByLabour && allJourneys.some((j) => j.id === journeyId)) ownIds.add(journeyId);
   // The dates of someone else's pregnancy say nothing about hers.
   const journey: Row = ownIds.has(journeyId)
     ? found

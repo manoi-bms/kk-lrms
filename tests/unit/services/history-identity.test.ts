@@ -51,6 +51,13 @@ describe('recordsOfHer', () => {
     expect(kept(at('hub', { name: SUDA }), [suda, renamed, at('home')]).hers).toEqual([true, false, false]);
   });
 
+  it('does not go by age where the birthdays say otherwise', () => {
+    const mali = at('hub', { name: 'มาลี', bornOn: '1998-02-03' });
+    const suda = at('home', { name: 'สุดา', bornOn: '1998-09-09' });
+    expect(kept(her(), [suda, mali])).toEqual({ hers: [false, true], nameDiffers: false });
+    expect(kept(pregnancy(), [at('home'), suda, mali])).toEqual({ hers: [true, false, true], nameDiffers: false });
+  });
+
   it('goes by age in her own hospital, and says that the name differs', () => {
     expect(kept(her(), [at('home', { name: 'มาลัย' })])).toEqual({ hers: [true], nameDiffers: true });
     expect(kept(her(), [at('home', { name: 'มาลัย', bornYear: null })])).toEqual({ hers: [false], nameDiffers: false });

@@ -101,7 +101,7 @@ export async function loadAncVisitsOfWoman(
   journeyId: string,
 ): Promise<WomansAncVisit[]> {
   const rows = await db.query<Record<string, unknown>>(
-    visitsSql('(mj.cid_hash = ? OR mj.id = ?)'),
+    visitsSql("(mj.cid_hash = ? OR (mj.id = ? AND COALESCE(mj.cid_hash, '') = ''))"),
     [cidHash, journeyId],
   );
   return rows.map((row) => ({

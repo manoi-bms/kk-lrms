@@ -43,7 +43,8 @@ function withLinked<T extends IdentityRecord>(some: Iterable<T>, records: readon
 
 /**
  * Hers are the records with her first name and age, and whatever these lead to.
- * In the hospital the page's record is from ("home"), her age is enough.
+ * In the hospital the page's record is from ("home"), her age is enough, unless
+ * the birthdays say otherwise.
  *
  * Any hospital that sends a pregnancy replaces its name, so that name vouches
  * for no other record; and when home knows someone else than the hospital that
@@ -57,11 +58,16 @@ export function recordsOfHer<T extends IdentityRecord>(
     (r) =>
       her.bornYear === null || r.bornYear === null || Math.abs(r.bornYear - her.bornYear) <= 1,
   );
-  const sameAge = (r: T) => her.bornYear !== null && r.bornYear !== null;
+  const isSameAge = (r: T) => her.bornYear !== null && r.bornYear !== null;
   const patients = fitting.filter((r) => !r.fromRegister);
   const home = patients.filter((r) => r.hospitalId === her.hospitalId);
   const named = patients.filter((r) => sharesName(her, r));
-  const aged = (her.name === null && home.length === 0 ? patients : home).filter(sameAge);
+  const birthdays = new Set(named.flatMap((r) => r.bornOn ?? []));
+  const isOtherBirthday = (r: T) =>
+    r.bornOn !== null && birthdays.size > 0 && !birthdays.has(r.bornOn);
+  const aged = (her.name === null && home.length === 0 ? patients : home).filter(
+    (r) => isSameAge(r) && !isOtherBirthday(r),
+  );
 
   const isRenamed =
     her.fromRegister === true && home.length > 0 && !home.some((r) => sharesName(her, r));
@@ -83,7 +89,7 @@ export function recordsOfHer<T extends IdentityRecord>(
   const hasPatient = new Set(patients.map((r) => r.hospitalId));
   for (const r of fitting) {
     if (!r.fromRegister) continue;
-    const isKnown = knownAt.has(r.hospitalId) && (sameAge(r) || sharesName(her, r));
+    const isKnown = knownAt.has(r.hospitalId) && (isSameAge(r) || sharesName(her, r));
     if (isKnown || (!hasPatient.has(r.hospitalId) && sharesName(her, r))) hers.add(r);
   }
   return { hers, nameDiffers };
