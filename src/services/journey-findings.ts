@@ -65,21 +65,30 @@ const DANGER_SIGN_TH: Record<string, string> = {
 
 const hasPlus = (v: string | null) => v !== null && v.includes('+');
 
-function pressureFindings(v: AncVisitEntry): Finding[] {
-  const bp = sevBp(v.bpSystolic, v.bpDiastolic);
-  const protein = sevUrineProtein(v.urineProtein) === 'abnormal';
-  const found: Finding[] = [];
-  if (bp === 'abnormal') {
-    found.push({ label: protein ? 'สงสัยครรภ์เป็นพิษ' : 'ความดันสูง', tone: 'danger' });
-  }
-  if (bp === 'borderline') found.push({ label: 'ความดันค่อนข้างสูง', tone: 'warn' });
-  if (protein) found.push({ label: `โปรตีนในปัสสาวะ ${v.urineProtein}`, tone: 'danger' });
-  return found;
+const hasProtein = (v: AncVisitEntry) => sevUrineProtein(v.urineProtein) === 'abnormal';
+
+/** High blood pressure and urine protein at the same visit; null otherwise. */
+export function preeclampsiaFinding(v: AncVisitEntry): Finding | null {
+  return sevBp(v.bpSystolic, v.bpDiastolic) === 'abnormal' && hasProtein(v)
+    ? { label: 'สงสัยครรภ์เป็นพิษ', tone: 'danger' }
+    : null;
 }
 
-function otherFindings(v: AncVisitEntry): Finding[] {
+function pressureFindings(v: AncVisitEntry): Finding[] {
+  const bp = sevBp(v.bpSystolic, v.bpDiastolic);
+  if (bp === 'abnormal') {
+    return [preeclampsiaFinding(v) ?? { label: 'ความดันสูง', tone: 'danger' }];
+  }
+  return bp === 'borderline' ? [{ label: 'ความดันค่อนข้างสูง', tone: 'warn' }] : [];
+}
+
+/** What was off at one visit apart from her blood pressure. */
+export function otherFindings(v: AncVisitEntry): Finding[] {
   const hb = sevHb(v.hbGDl);
   const found: Finding[] = [];
+  if (hasProtein(v)) {
+    found.push({ label: `โปรตีนในปัสสาวะ ${v.urineProtein}`, tone: 'danger' });
+  }
   if (sevFhr(v.fetalHr) === 'abnormal') {
     found.push({ label: `หัวใจทารก ${v.fetalHr}`, tone: 'danger' });
   }

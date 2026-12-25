@@ -20,6 +20,7 @@ import { getDatabase } from '@/db/connection';
 import { ensureInit } from '@/lib/ensure-init';
 import { requireAdmin } from '@/lib/admin-guard';
 import { logger } from '@/lib/logger';
+import { removeHistoryOfHospital, removeUnfollowedHistory } from '@/services/sync/health-history';
 import { stopOnboardingHosxpSync } from '@/services/sync/onboarding-session';
 
 interface DeleteBody {
@@ -59,6 +60,16 @@ const COUNT_QUERIES: Array<{ key: string; sql: string; placeholders: 1 | 2 | 3 }
         WHERE hospital_id = ?
            OR journey_id IN (SELECT id FROM maternal_journeys
                               WHERE hospital_id = ? OR current_hospital_id = ?)`,
+  },
+  {
+    key: 'cached_health_visits',
+    placeholders: 1,
+    sql: 'SELECT COUNT(*) AS cnt FROM cached_health_visits WHERE hospital_id = ?',
+  },
+  {
+    key: 'cached_health_profiles',
+    placeholders: 1,
+    sql: 'SELECT COUNT(*) AS cnt FROM cached_health_profiles WHERE hospital_id = ?',
   },
   {
     key: 'cached_anc_risks',
@@ -244,6 +255,8 @@ export async function DELETE(
       'DELETE FROM maternal_journeys WHERE hospital_id = ? OR current_hospital_id = ?',
       [hospitalId, hospitalId],
     );
+    await removeHistoryOfHospital(db, hospitalId);
+    await removeUnfollowedHistory(db);
 
     // Reset header so the dashboard shows "not yet synced" instead of stale
     // last-sync timestamps that no longer correspond to any cached rows.

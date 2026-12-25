@@ -2,10 +2,16 @@
 // them: the inpatient nurse note, and the labour record's reading taken after
 // the placenta (with blood loss). Runs in the hospital's browser.
 import { intOrNull, numOrNull, strOrNull } from '@/lib/hosxp-row';
-import { normalizeHosxpDate, withThaiOffset } from '@/lib/hosxp-date';
+import {
+  inList,
+  isAbort,
+  isPlainId,
+  orNull,
+  thaiTime,
+  type HosxpRow as Row,
+  type HosxpRunner,
+} from '@/lib/hosxp-query';
 import { plausibleVital, type VitalName } from '@/config/vital-plausibility';
-
-type Row = Record<string, unknown>;
 
 export type VitalSource = 'nurse_note' | 'delivery';
 
@@ -33,10 +39,6 @@ export interface LaborVitalsSection {
 /** Far above a full ward: about 10 notes a day for each admitted woman. */
 export const LABOR_VITALS_ROW_LIMIT = 2000;
 
-/** Admission numbers go into the SQL text, so only plain ones do. */
-const PLAIN_AN = /^[0-9A-Za-z-]{1,20}$/;
-const inList = (ans: string[]) => ans.map((an) => `'${an}'`).join(', ');
-
 /** `extended`: SpO2 and measured blood loss, which old HOSxP builds lack. */
 export const nurseNoteVitalsSql = (ans: string[], extended: boolean): string => `
   SELECT t.an, t.note_date, t.note_time, t.bp_systolic, t.bp_diastolic,
@@ -58,12 +60,6 @@ export const deliveryVitalsSql = (ans: string[]): string => `
    LIMIT ${LABOR_VITALS_ROW_LIMIT}`;
 
 const real = (name: VitalName, value: unknown) => plausibleVital(name, numOrNull(value));
-
-function thaiTime(date: unknown, clock: string): string | null {
-  const day = normalizeHosxpDate(strOrNull(date))?.slice(0, 10);
-  const at = day ? withThaiOffset(`${day}T${clock}`) : null;
-  return at !== null && Number.isFinite(Date.parse(at)) ? at : null;
-}
 
 const hasValue = (r: LaborVitalReading) =>
   [r.pulse, r.sbp, r.dbp, r.respiratoryRate, r.temperature, r.spo2, r.bloodLossMl].some(
@@ -111,18 +107,12 @@ function fromDelivery(row: Row): LaborVitalReading | null {
   };
 }
 
-const isAbort = (err: unknown) => err instanceof DOMException && err.name === 'AbortError';
-const orNull = (err: unknown): null => {
-  if (isAbort(err)) throw err;
-  return null;
-};
-
 /** Null when there is nobody to ask about or neither source answered. */
 export async function pullLaborVitals(
-  run: (sql: string) => Promise<Row[]>,
+  run: HosxpRunner,
   admissions: string[],
 ): Promise<LaborVitalsSection | null> {
-  const ans = admissions.filter((an) => PLAIN_AN.test(an));
+  const ans = admissions.filter(isPlainId);
   if (ans.length === 0) return null;
   // The fallback reads fewer columns, whether the build is old or the first try
   // merely failed. Its blanks prove nothing, so it never counts as complete.

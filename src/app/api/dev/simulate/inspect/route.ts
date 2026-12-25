@@ -141,6 +141,8 @@ async function handle() {
     'maternal_journeys',
     'cached_anc_visits',
     'cached_anc_lab_results',
+    'cached_health_visits',
+    'cached_health_profiles',
     'cached_anc_risks',
     'cached_patients',
     'cached_vital_signs',

@@ -14,6 +14,8 @@ import { maternalJourneysTable } from './maternal-journeys';
 import { cachedAncVisitsTable } from './cached-anc-visits';
 import { cachedAncRisksTable } from './cached-anc-risks';
 import { cachedAncLabResultsTable } from './cached-anc-lab-results';
+import { cachedHealthProfilesTable } from './cached-health-profiles';
+import { cachedHealthVisitsTable } from './cached-health-visits';
 import { cachedReferralsTable } from './cached-referrals';
 import { cachedNewbornsTable } from './cached-newborns';
 import { provincesTable } from './provinces';
@@ -45,6 +47,8 @@ export {
   cachedAncVisitsTable,
   cachedAncRisksTable,
   cachedAncLabResultsTable,
+  cachedHealthVisitsTable,
+  cachedHealthProfilesTable,
   cachedReferralsTable,
   cachedNewbornsTable,
   provincesTable,
@@ -95,6 +99,8 @@ export const ALL_TABLES: TableDefinition[] = [
   cachedAncVisitsTable,
   cachedAncRisksTable,
   cachedAncLabResultsTable,
+  cachedHealthVisitsTable,
+  cachedHealthProfilesTable,
   cachedReferralsTable,
   cachedNewbornsTable,
   videoCallsTable,

@@ -17,10 +17,10 @@
 // sessions are rejected.
 import { NextResponse, type NextRequest } from 'next/server';
 import type { DatabaseAdapter } from '@/db/adapter';
-import { getDatabase } from '@/db/connection';
 import { ensureInit } from '@/lib/ensure-init';
-import { auth } from '@/lib/auth';
 import { logger } from '@/lib/logger';
+import { requirePushingHospital } from '@/lib/sync-push-guard';
+import { removeUnfollowedHistory } from '@/services/sync/health-history';
 import { recordAuthenticityVerdict, type AuthenticityVerdict } from '@/services/sync/polling';
 
 // Wipe rows synced from this hospital within the last `windowMs` so a
@@ -125,6 +125,7 @@ async function purgeRecentSyncsInTx(
     await tx.execute(`DELETE FROM cpd_scores WHERE patient_id IN (${placeholders})`, laborIds);
     await tx.execute(`DELETE FROM cached_patients WHERE id IN (${placeholders})`, laborIds);
   }
+  await removeUnfollowedHistory(tx);
 
   return {
     journeys: journeyIds.length,
@@ -156,17 +157,9 @@ export async function POST(request: NextRequest) {
   try {
     await ensureInit();
 
-    const session = await auth();
-    if (!session?.user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    if (session.user.accessMode === 'readonly') {
-      return NextResponse.json({ error: 'readonly_session_cannot_push' }, { status: 403 });
-    }
-    const hcode = session.user.hospitalCode ?? null;
-    if (!hcode) {
-      return NextResponse.json({ error: 'no_hospital_code_in_session' }, { status: 400 });
-    }
+    const pushing = await requirePushingHospital();
+    if (pushing instanceof NextResponse) return pushing;
+    const { db, hospitalId, hcode } = pushing;
 
     const body = (await request.json().catch(() => null)) as VerdictBody | null;
     if (!body || typeof body !== 'object') {
@@ -180,19 +173,6 @@ export async function POST(request: NextRequest) {
     }
     const reason =
       typeof body.reason === 'string' && body.reason.length > 0 ? body.reason.slice(0, 500) : null;
-
-    const db = await getDatabase();
-    const rows = await db.query<{ id: string; is_active: boolean | number }>(
-      'SELECT id, is_active FROM hospitals WHERE hcode = ?',
-      [hcode],
-    );
-    if (rows.length === 0) {
-      return NextResponse.json({ error: 'hospital_not_registered', hcode }, { status: 403 });
-    }
-    if (rows[0].is_active !== true && rows[0].is_active !== 1) {
-      return NextResponse.json({ error: 'hospital_inactive', hcode }, { status: 403 });
-    }
-    const hospitalId = rows[0].id;
 
     // Auto-purge atomically on transition INTO name_unstable. The conditional
     // UPDATE ... WHERE last_authenticity_status IS DISTINCT FROM 'name_unstable'

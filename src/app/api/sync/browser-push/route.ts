@@ -18,6 +18,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getDatabase } from '@/db/connection';
 import { ensureInit } from '@/lib/ensure-init';
 import { auth } from '@/lib/auth';
+import { requirePushingHospital } from '@/lib/sync-push-guard';
 import { logger } from '@/lib/logger';
 import { SseManager } from '@/lib/sse';
 import {
@@ -119,30 +120,10 @@ export async function POST(request: NextRequest) {
   try {
     await ensureInit();
 
-    const session = await auth();
-    if (!session?.user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    if (session.user.accessMode === 'readonly') {
-      return NextResponse.json({ error: 'readonly_session_cannot_push' }, { status: 403 });
-    }
-    hcode = session.user.hospitalCode ?? null;
-    if (!hcode) {
-      return NextResponse.json({ error: 'no_hospital_code_in_session' }, { status: 400 });
-    }
-
-    const db = await getDatabase();
-    const rows = await db.query<{ id: string; is_active: boolean | number }>(
-      'SELECT id, is_active FROM hospitals WHERE hcode = ?',
-      [hcode],
-    );
-    if (rows.length === 0) {
-      return NextResponse.json({ error: 'hospital_not_registered', hcode }, { status: 403 });
-    }
-    if (rows[0].is_active !== true && rows[0].is_active !== 1) {
-      return NextResponse.json({ error: 'hospital_inactive', hcode }, { status: 403 });
-    }
-    hospitalId = rows[0].id;
+    const pushing = await requirePushingHospital();
+    if (pushing instanceof NextResponse) return pushing;
+    const { db } = pushing;
+    ({ hospitalId, hcode } = pushing);
 
     const body = (await request.json().catch(() => null)) as BrowserPushBody | null;
     if (!body || typeof body !== 'object') {

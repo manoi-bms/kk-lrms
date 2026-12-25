@@ -1,0 +1,26 @@
+import type { TableDefinition } from '../table-definition';
+
+/**
+ * Drug allergies one hospital holds for a woman. The row is there once the
+ * hospital has been asked, so "none recorded" (an empty list) can be told from
+ * "never asked" (no row) and "could not be read" (null).
+ *
+ * PDPA: `allergies` and `allergy_note` are always AES-256-GCM ciphertext.
+ */
+export const cachedHealthProfilesTable: TableDefinition = {
+  name: 'cached_health_profiles',
+  fields: [
+    { name: 'id', type: 'uuid', primaryKey: true },
+    { name: 'hospital_id', type: 'uuid', references: { table: 'hospitals', column: 'id' } },
+    { name: 'cid_hash', type: 'string', maxLength: 64 },
+    { name: 'allergies', type: 'text', nullable: true }, // encrypted JSON
+    { name: 'allergy_note', type: 'text', nullable: true }, // encrypted
+    /** When the hospital was last asked, whether or not anything changed. */
+    { name: 'synced_at', type: 'datetime' },
+    { name: 'created_at', type: 'datetime' },
+  ],
+  indexes: [
+    { name: 'uq_chp_hospital_cid', columns: ['hospital_id', 'cid_hash'], unique: true },
+    { name: 'idx_chp_cid', columns: ['cid_hash'] },
+  ],
+};

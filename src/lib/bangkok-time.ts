@@ -17,6 +17,11 @@ export function bangkokMonthKey(iso: string | Date): string {
   return new Date(t + 7 * 3600 * 1000).toISOString().slice(0, 7);
 }
 
+/** Bangkok calendar day (YYYY-MM-DD) of an instant. */
+export function bangkokDayKey(iso: string | Date): string {
+  return new Date(new Date(iso).getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
 const THAI_MONTHS_SHORT = [
   'ม.ค.',
   'ก.พ.',

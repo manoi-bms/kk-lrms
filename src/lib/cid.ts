@@ -16,6 +16,8 @@
 // `isValidThaiCidChecksum` adds the official ก.พ. checksum so the strictest
 // path can reject 13-digit-but-fake values like "1234567890123".
 
+import { createHash } from 'node:crypto';
+
 const DIGITS_13 = /^\d{13}$/;
 
 export function isValidCid13(value: unknown): value is string {
@@ -93,4 +95,10 @@ export function describeCidFailure(failure: CidValidationFailure): string {
     case 'checksum_mismatch':
       return `CID "${failure.cid}" failed the Thai national-ID checksum — value looks fabricated`;
   }
+}
+
+/** The key a woman is matched by across hospitals; the ID itself is only ever
+ *  stored encrypted. Same value as maternal_journeys.cid_hash. */
+export function hashCid(cid: string): string {
+  return createHash('sha256').update(cid).digest('hex');
 }

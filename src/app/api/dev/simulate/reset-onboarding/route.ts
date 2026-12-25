@@ -38,6 +38,8 @@ const FK_DEPENDENT_TABLES = [
   'cached_anc_risks',
   'cached_anc_visits',
   'cached_anc_lab_results',
+  'cached_health_visits',
+  'cached_health_profiles',
   'cached_newborns',
   'cached_referrals',
   'cached_patients',

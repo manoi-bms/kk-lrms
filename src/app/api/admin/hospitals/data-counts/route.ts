@@ -35,6 +35,14 @@ const PER_HOSPITAL_TABLES = [
     key: 'cached_anc_lab_results',
     sql: 'SELECT hospital_id, COUNT(*) AS cnt FROM cached_anc_lab_results GROUP BY hospital_id',
   },
+  {
+    key: 'cached_health_visits',
+    sql: 'SELECT hospital_id, COUNT(*) AS cnt FROM cached_health_visits GROUP BY hospital_id',
+  },
+  {
+    key: 'cached_health_profiles',
+    sql: 'SELECT hospital_id, COUNT(*) AS cnt FROM cached_health_profiles GROUP BY hospital_id',
+  },
 ];
 
 const JOURNEY_HOSPITAL_TABLES = [

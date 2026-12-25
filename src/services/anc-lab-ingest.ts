@@ -5,7 +5,6 @@
  * result needs obstetric sign-off. Only upserts happen here, so a partial pull
  * can never remove data. Logs carry counts and ids, never names or results.
  */
-import { createHmac } from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
 import type { DatabaseAdapter } from '@/db/adapter';
 import {
@@ -16,7 +15,7 @@ import {
   type AncLabTest,
 } from '@/config/anc-lab-canon';
 import { ReferralStatus } from '@/types/domain';
-import { encrypt } from '@/lib/encryption';
+import { encrypt, keyedContentHash } from '@/lib/encryption';
 import { toIsoDate } from '@/lib/dates';
 import { parseHosxpEventDate } from '@/lib/hosxp-date';
 import {
@@ -99,12 +98,8 @@ function parseGaWeeks(value: unknown): number | null {
 }
 
 /** Keyed so tiny result domains (neg/pos) cannot be recovered by guessing. */
-function contentHash(encryptionKey: string, parts: readonly unknown[]): string {
-  const hashKey = createHmac('sha256', Buffer.from(encryptionKey, 'hex'))
-    .update('anc-lab-content-hash-v1')
-    .digest();
-  return createHmac('sha256', hashKey).update(JSON.stringify(parts)).digest('hex');
-}
+const contentHash = (encryptionKey: string, parts: readonly unknown[]): string =>
+  keyedContentHash(encryptionKey, 'anc-lab-content-hash-v1', parts);
 
 /** Sensitive tests keep their outcome only inside the encrypted raw result. */
 function plaintextOutcome(classification: AncLabClassification) {

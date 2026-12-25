@@ -1,6 +1,6 @@
 // T036: PDPA field encryption — AES-256-GCM with random IV per encryption
 
-import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'crypto';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12; // GCM recommended
@@ -70,4 +70,15 @@ export function decryptSafe(value: string | null | undefined): string {
   } catch {
     return value;
   }
+}
+
+/** A keyed fingerprint of `parts`, to tell whether a row changed without
+ *  storing anything its plain values could be guessed from. */
+export function keyedContentHash(
+  encryptionKey: string,
+  purpose: string,
+  parts: readonly unknown[],
+): string {
+  const hashKey = createHmac('sha256', Buffer.from(encryptionKey, 'hex')).update(purpose).digest();
+  return createHmac('sha256', hashKey).update(JSON.stringify(parts)).digest('hex');
 }
