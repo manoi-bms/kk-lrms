@@ -398,13 +398,20 @@ export const ANC_LAB_STICKY_POSITIVE_TESTS: readonly AncLabTest[] = [
   'SYPHILIS_UNSPECIFIED',
 ];
 
+/** Words that name HIV or syphilis, in either language. */
+export const HIV_SYPHILIS_WORDS =
+  String.raw`hiv|\bh\W{0,2}i\W{0,2}v\b|เอชไอวี|\baids\b|เอดส์|\bcd4\b|syphilis|ซิฟิลิส|treponem`;
+
 /**
  * Words that name, or give away, a result only the hospitals caring for her may
  * read. Tested on risk rules and on free text beside a routine result; test
  * names use ROUTINE_LAB_WORDS, which does not depend on listing every synonym.
  */
-export const RESTRICTED_RESULT_TEXT_RE =
-  /hiv|\bh\W{0,2}i\W{0,2}v\b|เอชไอวี|\baids\b|เอดส์|\bcd4\b|syphilis|ซิฟิลิส|treponem|\b(vdrl|rpr|tpha|tppa|tp|nip[ts]?|t(13|18|21))\b|cf\s*-?\s*dna|\bquad|trisomy|\bdown\b|ดาวน์/i;
+export const RESTRICTED_RESULT_TEXT_RE = new RegExp(
+  HIV_SYPHILIS_WORDS +
+    String.raw`|\b(vdrl|rpr|tpha|tppa|tp|nip[ts]?|t(13|18|21))\b|cf\s*-?\s*dna|\bquad|trisomy|\bdown\b|ดาวน์`,
+  'i',
+);
 
 /**
  * Also restricted in text beside a lab result: the partner, a third party who

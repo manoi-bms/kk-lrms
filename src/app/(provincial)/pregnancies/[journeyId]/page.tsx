@@ -14,6 +14,9 @@ import { JourneyLabPanel } from '@/components/patient/JourneyLabPanel';
 import { MaternalWatchCard } from '@/components/patient/detail/MaternalWatchCard';
 import { NewbornOutcomesCard } from '@/components/patient/detail/NewbornOutcomesCard';
 import { ReferralHistoryCard } from '@/components/patient/detail/ReferralHistoryCard';
+import { HealthHighlightsCard } from '@/components/patient/history/HealthHighlightsCard';
+import { HistoryTable } from '@/components/patient/history/HistoryTable';
+import { HistoryTrends } from '@/components/patient/history/HistoryTrends';
 import { CareCard } from '@/components/pregnancy/CareCard';
 import { CareScheduleCard } from '@/components/pregnancy/CareScheduleCard';
 import { DownScreeningCard } from '@/components/pregnancy/DownScreeningCard';
@@ -24,7 +27,6 @@ import { PregnancyHeader } from '@/components/pregnancy/PregnancyHeader';
 import { PregnancyRiskCard } from '@/components/pregnancy/PregnancyRiskCard';
 import { VaccineScanCard } from '@/components/pregnancy/VaccineScanCard';
 import { VisitHistory } from '@/components/pregnancy/VisitHistory';
-import { VisitTrends } from '@/components/pregnancy/VisitTrends';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { KeyLabFacts } from '@/components/shared/KeyLabFacts';
@@ -32,6 +34,7 @@ import { LoadingState } from '@/components/shared/LoadingState';
 import { SectionCard } from '@/components/shared/SectionCard';
 import { Button } from '@/components/ui/button';
 import { ANC_LAB_SEROLOGY_WITHHELD_NOTE } from '@/config/anc-lab-display';
+import { useHealthHistory } from '@/hooks/useHealthHistory';
 import { useSSE } from '@/hooks/useSSE';
 import { describeJourneyLoadError } from '@/lib/actionable-errors';
 import { debounceLeadingTrailing, SSE_REFRESH_DEBOUNCE_MS } from '@/lib/debounce';
@@ -53,6 +56,7 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
     [mutate],
   );
   useSSE({ onPatientUpdate: refresh, onSyncComplete: refresh });
+  const earlier = useHealthHistory(journeyId);
   const visits = useMemo(() => readVisits(data?.ancVisits ?? []), [data?.ancVisits]);
 
   useSetBreadcrumbs([
@@ -83,6 +87,8 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
   const { journey, referrals, newborns, laborAdmission, serologyWithheld, screening } = data;
   const pregnant = journey.careStage === 'PREGNANCY';
   const delivered = !pregnant && journey.careStage !== 'LABOR';
+  // Antenatal visits have their own table, with what only they record.
+  const otherVisits = (earlier.history?.entries ?? []).filter((e) => e.kind !== 'anc');
 
   return (
     <div className="@container min-h-full bg-surface-page">
@@ -113,6 +119,15 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
       <div className="flex flex-col gap-5 px-4 pb-8 md:px-8">
         {laborAdmission && <LaborAdmissionNotice admission={laborAdmission} />}
         <PregnancyFactsStrip journey={journey} visits={visits} />
+        {earlier.history && <HealthHighlightsCard history={earlier.history} />}
+        {earlier.error && (
+          <ErrorState
+            variant="banner"
+            message="โหลดประวัติการรักษาไม่สำเร็จ แสดงเฉพาะข้อมูลฝากครรภ์"
+            remedy="กด ลองใหม่ เพื่อโหลดประวัติอีกครั้ง"
+            onRetry={() => void earlier.mutate()}
+          />
+        )}
 
         <div className="grid grid-cols-1 items-start gap-5 @min-[1160px]:grid-cols-[minmax(0,1fr)_22rem]">
           {/* First in the page, so a phone shows the risk before the history. */}
@@ -137,8 +152,15 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
 
           <div className="flex min-w-0 flex-col gap-5">
             {newborns.length > 0 && <NewbornOutcomesCard newborns={newborns} />}
-            <VisitTrends visits={visits} />
+            <HistoryTrends
+              title="แนวโน้มสัญญาณชีพและน้ำหนัก"
+              history={earlier.history}
+              visits={visits}
+            />
             <VisitHistory visits={visits} />
+            {otherVisits.length > 0 && (
+              <HistoryTable title="การมาโรงพยาบาลครั้งอื่น" entries={otherVisits} />
+            )}
             <SectionCard title="ผลตรวจสำคัญ">
               {serologyWithheld && (
                 <InlineNotice tone="info" className="mb-4">

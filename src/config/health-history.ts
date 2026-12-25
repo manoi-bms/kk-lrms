@@ -1,6 +1,7 @@
 // What a hospital shares about a woman's earlier visits, and how the
 // conditions behind them are named. Display only: nothing here may feed the
 // ANC risk level, CPD or LINE alerts.
+import { HIV_SYPHILIS_WORDS } from '@/config/anc-lab-canon';
 import { isRestrictedDiagnosisCode } from '@/config/anc-risk-rules';
 
 /** Long enough to hold her blood pressure from before this pregnancy, which
@@ -8,19 +9,53 @@ import { isRestrictedDiagnosisCode } from '@/config/anc-risk-rules';
 export const HISTORY_DAYS = 730;
 
 /**
- * Diagnoses that never leave the hospital, on top of the HIV, syphilis and
- * chromosome codes no viewer without full access may see. Dots removed.
- * Sexually transmitted infections; thalassemia (genetic); mental health and
- * substance use, also in pregnancy; self-harm; violence and abuse; induced
- * abortion; rape examination and personal circumstances.
+ * The diagnoses a hospital may share, by ICD-10 without the dot. A list of what
+ * is allowed, so a code nobody thought of stays in the hospital: codes for an
+ * organ can also name syphilis or chlamydia (N74, I98, M73, K67), and some
+ * infections and tumours point to HIV (B59, C46).
  */
-const PRIVATE_ICD10 =
-  /^(A5[4-9]|A6[0-4]|O98[23]|D5[6-8]|F|O993|X[67]|X8[0-4]|Y87|Z915|T74|T76|X8[5-9]|X9|Y0|Z61|Z63|O0[4-7]|Z04[45]|Z113|Z114|Z202|Z6[0245]|Z70|Z72|Z864|Z865)/;
+const SHARED_ICD10 = new RegExp(
+  `^(${[
+    'A[0-4]|A7[5-9]|A[89]|B0|B1[5-9]|B2[5-9]|B3[0-7]|B5[0-8]|B6[5-9]|B[78]|U07', // infections
+    'C|D[0-4]', // tumours
+    'D5[0-359]|D[67]|E', // blood, hormones, metabolism
+    'G[3-9]|H53|I[0-8]|I9[5-7]|J|K[0-59]|K6[0-6]|K[78]|L|M|N|O|R', // body systems, pregnancy
+    'S|T[0-2]|T3[0-5]|T78|T8', // injuries, allergic reactions
+    'Z225|Z3[2-9]|Z86[0237]|Z87|Z88|Z9[0458]', // carrier, pregnancy care, past illness
+  ].join('|')})`,
+);
+
+/**
+ * Not shared although the list above would allow them, on top of the HIV,
+ * syphilis and chromosome codes: sexually transmitted infections, also in
+ * pregnancy or by organ; tumours that point to HIV; mental disorder in
+ * pregnancy, suicidal thoughts and drug findings; induced abortion.
+ */
+const PRIVATE_ICD10 = /^(O98[23]|N(16|29|33|51|74)|M(01|03|73)|C46|O993|R4[56]|R78|O0[4-7])/;
+
+/** Medicines for HIV, by name or usual abbreviation. */
+const HIV_MEDICINES =
+  'antiretrovir|ต้านไวรัส|tenofovir|lamivudine|emtricitabine|efavirenz|nevirapine|zidovudine|' +
+  'stavudine|didanosine|abacavir|dolutegravir|raltegravir|bictegravir|lopinavir|ritonavir|' +
+  'atazanavir|darunavir|rilpivirine|etravirine|gpo-?\\s*vir|' +
+  '\\b(arv|haart|azt|zdv|3tc|d4t|tdf|taf|ftc|efv|nvp|dtg|lpv|rpv|tld)\\b';
+
+const PRIVATE_TEXT = new RegExp(
+  `${HIV_SYPHILIS_WORDS}|${HIV_MEDICINES}|` +
+    'gonor|gonoc|หนองใน|chlamyd|venereal|sexually transmitted|กามโรค|ทางเพศสัมพันธ์|' +
+    'thalass|h(a)?emoglobin [eh]\\b|ธาลัส|ทาลัส',
+  'i',
+);
+
+/** Free text, and drug and diagnosis names, that would give away what the codes
+ *  above hold back. */
+export const isPrivateText = (text: string): boolean => PRIVATE_TEXT.test(text);
 
 const undotted = (code: string) => code.trim().toUpperCase().replace('.', '');
 
 export function isShareableDiagnosis(code: string | null | undefined): boolean {
-  return Boolean(code) && !isRestrictedDiagnosisCode(code!) && !PRIVATE_ICD10.test(undotted(code!));
+  if (!code || isRestrictedDiagnosisCode(code)) return false;
+  return SHARED_ICD10.test(undotted(code)) && !PRIVATE_ICD10.test(undotted(code));
 }
 
 export interface LongTermCondition {
@@ -42,6 +77,8 @@ const CONDITIONS: ReadonlyArray<LongTermCondition & { icd10: RegExp }> = [
   { key: 'epilepsy', label: 'โรคลมชัก', icd10: /^G4[01]/ },
   { key: 'asthma', label: 'หอบหืด', icd10: /^J4[56]/ },
   { key: 'hepatitis_b', label: 'ไวรัสตับอักเสบบี', icd10: /^(B16|B180|B181|Z225)/ },
+  // Decides which medicines are safe for her and the baby.
+  { key: 'g6pd', label: 'ภาวะพร่องเอนไซม์ G6PD', icd10: /^D550/ },
   { key: 'anaemia', label: 'โลหิตจาง', icd10: /^(D5[0-3]|D6[0-4]|O990)/ },
   { key: 'uterine_scar', label: 'มีแผลผ่าตัดที่มดลูก', icd10: /^O342/ },
 ];

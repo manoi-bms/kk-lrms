@@ -158,7 +158,7 @@ describe('reading past visits', () => {
 describe('sending the history', () => {
   const many = Array.from({ length: 450 }, (_, i) => ({
     hn: String(i + 1),
-    cid: String(1000000000000 + i),
+    cid: String(10 ** 12 + i),
   }));
 
   it('sends a large register in several small requests, each on its own', async () => {
@@ -222,10 +222,11 @@ describe('reading diagnoses', () => {
   });
 
   it('never lets a sensitive one leave, and does not mark that it was there', async () => {
-    const { run } = hospital({ visits: [visit()], dx: [dx({ icd10: 'B24', name: 'HIV disease' }), dx({ icd10: '9904', name: 'Transfusion' })] });
+    const { run } = hospital({ visits: [visit()], dx: [dx({ icd10: 'J18.9', name: 'Pneumonia in HIV disease' }), dx({ icd10: 'B24', name: 'HIV disease' }), dx({ icd10: '9904', name: 'Transfusion' })] });
     const section = await pullHealthHistory(run, [mali]);
     expect(section!.women[0].visits[0].diagnoses).toEqual([]);
-    expect(JSON.stringify(section)).not.toMatch(/HIV|B24|held|withheld/i);
+    expect(JSON.stringify(section!.women[0].visits)).not.toMatch(/HIV|B24|J18|held/i);
+    expect(section!.women[0].allergyWithheld).toBe(false);
   });
 
   it('keeps a visit with no readings when its diagnoses could not be read', async () => {
@@ -264,6 +265,23 @@ describe('reading drug allergies', () => {
     expect((await pullHealthHistory(none.run, [mali]))!.women[0].allergies).toEqual([]);
     const failed = hospital({ visits: [visit()], allergy: new Error('no table') });
     expect((await pullHealthHistory(failed.run, [mali]))!.women[0].allergies).toBeNull();
+  });
+
+  it('does not name a drug that would reveal HIV, but says that something is held back', async () => {
+    const { run } = hospital({
+      allergy: [
+        { hn: '000012', agent: 'Nevirapine', symptom: 'ผื่น' },
+        { hn: '000012', agent: 'Penicillin', symptom: null },
+      ],
+      note: [{ hn: '000012', drugallergy: 'แพ้ efavirenz' }],
+    });
+    const section = (await pullHealthHistory(run, [mali]))!;
+    expect(section.women[0]).toMatchObject({
+      allergies: [{ agent: 'Penicillin', symptom: null }],
+      allergyNote: null,
+      allergyWithheld: true,
+    });
+    expect(JSON.stringify(section)).not.toMatch(/nevirapine|efavirenz/i);
   });
 
   it('carries the note on the patient card word for word', async () => {

@@ -12,6 +12,8 @@ export interface Fact {
   unit?: string;
   tone?: FactTone;
   note?: ReactNode;
+  /** For a note about something else than the value; otherwise it follows `tone`. */
+  noteTone?: FactTone;
 }
 
 const TONE: Record<FactTone, string> = {
@@ -41,9 +43,10 @@ export function FactGrid({
         className,
       )}
     >
-      {facts.map(({ label, value, unit, tone, note }) => {
+      {facts.map(({ label, value, unit, tone, note, noteTone }) => {
         const missing = value === null || value === undefined || value === '';
         const shown = missing ? undefined : tone;
+        const noted = noteTone ?? shown;
         return (
           <div key={label} data-fact data-tone={shown ?? 'none'} className="min-w-0">
             <dt className="text-caption text-ink-muted">{label}</dt>
@@ -61,7 +64,7 @@ export function FactGrid({
               )}
             </dd>
             {note && (
-              <dd className={cn('text-caption', shown ? TONE[shown] : 'text-ink-muted')}>{note}</dd>
+              <dd className={cn('text-caption', noted ? TONE[noted] : 'text-ink-muted')}>{note}</dd>
             )}
           </div>
         );

@@ -1,12 +1,13 @@
 // Pregnancy detail page: what it says, and what it must never say. The rules
 // behind it have their own tests (journey-findings, anc-clinical, key-labs).
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { ANC_LAB_SEROLOGY_WITHHELD_NOTE } from '@/config/anc-lab-display';
-import { cleanup, render, screen, within, act } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within, act } from '@testing-library/react';
 import { Suspense } from 'react';
 import { SWRConfig } from 'swr';
 import JourneyDetailPage from '@/app/(provincial)/pregnancies/[journeyId]/page';
 import { ANC_RISK_RULES } from '@/config/anc-risk-rules';
+import { healthHistory, historyEntry } from '../../helpers/health-history-fixtures';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
@@ -14,6 +15,19 @@ vi.mock('next/navigation', () => ({
   useParams: () => ({}),
 }));
 vi.mock('@/hooks/useSSE', () => ({ useSSE: vi.fn() }));
+
+const { mockUseHealthHistory } = vi.hoisted(() => ({ mockUseHealthHistory: vi.fn() }));
+vi.mock('@/hooks/useHealthHistory', () => ({ useHealthHistory: mockUseHealthHistory }));
+const historyOf = (over: object = {}) => ({
+  history: null,
+  error: undefined,
+  isLoading: false,
+  mutate: vi.fn(),
+  ...over,
+});
+beforeEach(() => {
+  mockUseHealthHistory.mockReturnValue(historyOf());
+});
 
 const HOURS = 3600_000;
 
@@ -637,13 +651,13 @@ describe('JourneyDetailPage — layout', () => {
   it('leaves the trends out until something was measured twice', async () => {
     await renderPageWithVisits();
     expect(await screen.findByRole('region', { name: 'ประวัติการฝากครรภ์' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'แนวโน้มจากการฝากครรภ์' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'แนวโน้มสัญญาณชีพและน้ำหนัก' })).toBeNull();
   });
 
   it('is written in Thai, without shorthand or numbered panels', async () => {
     await renderJourneyWith([contactVisit(26, 1), contactVisit(30, 2)]);
     for (const name of [
-      'แนวโน้มจากการฝากครรภ์',
+      'แนวโน้มสัญญาณชีพและน้ำหนัก',
       'ประวัติการฝากครรภ์',
       'ผลตรวจสำคัญ',
       'วัคซีนและอัลตราซาวด์',
@@ -706,5 +720,46 @@ describe('JourneyDetailPage — serology', () => {
     expect(await labTone('HBsAg')).toBe('danger');
     expect(await labTone('VDRL')).toBe('none');
     expect(await labTone('HIV')).toBe('none');
+  });
+});
+
+describe('JourneyDetailPage — visits outside antenatal care', () => {
+  const others = () => screen.queryByRole('table', { name: 'การมาโรงพยาบาลครั้งอื่น' });
+
+  it('shows what to know about her, and visits to other clinics', async () => {
+    mockUseHealthHistory.mockReturnValue(historyOf({ history: healthHistory() }));
+    await renderPage();
+    expect(await screen.findByRole('region', { name: 'ประวัติสุขภาพที่ควรรู้' })).toBeInTheDocument();
+    expect(within(others()!).getByText('ฉุกเฉิน')).toBeInTheDocument();
+    // Her antenatal visits have their own table, with what only they record.
+    expect(within(others()!).queryByText('ฝากครรภ์')).toBeNull();
+  });
+
+  it('leaves that table out when there were no such visits', async () => {
+    const entries = [historyEntry({ kind: 'anc' })];
+    mockUseHealthHistory.mockReturnValue(historyOf({ history: healthHistory({ entries }) }));
+    await renderPage();
+    await screen.findByRole('region', { name: 'ประวัติสุขภาพที่ควรรู้' });
+    expect(others()).toBeNull();
+  });
+
+  it('draws one pressure chart, from every visit once they are known', async () => {
+    mockUseHealthHistory.mockReturnValue(historyOf({ history: healthHistory() }));
+    await renderJourneyWith([contactVisit(26, 1), contactVisit(30, 2)]);
+    const trends = await screen.findByRole('region', { name: 'แนวโน้มสัญญาณชีพและน้ำหนัก' });
+    expect(within(trends).getAllByText('ความดันโลหิต')).toHaveLength(1);
+    expect(within(trends).getByText('ชีพจร')).toBeInTheDocument();
+  });
+
+  it('keeps the page and says what is missing when the history fails', async () => {
+    const mutate = vi.fn();
+    mockUseHealthHistory.mockReturnValue(historyOf({ error: new Error('x'), mutate }));
+    await renderPage();
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+    const alert = screen
+      .getAllByRole('alert')
+      .find((a) => a.textContent?.includes('โหลดประวัติการรักษาไม่สำเร็จ'))!;
+    fireEvent.click(within(alert).getByRole('button', { name: /ลองใหม่/ }));
+    expect(mutate).toHaveBeenCalledTimes(1);
   });
 });

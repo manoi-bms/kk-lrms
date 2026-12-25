@@ -1,7 +1,7 @@
 // Which diagnoses of a past visit may leave the hospital, and which of them
 // are long-standing conditions a consulting doctor should see first.
 import { describe, expect, it } from 'vitest';
-import { conditionsOf, isShareableDiagnosis } from '@/config/health-history';
+import { conditionsOf, isPrivateText, isShareableDiagnosis } from '@/config/health-history';
 
 describe('diagnoses that stay in the hospital', () => {
   it.each([
@@ -22,6 +22,18 @@ describe('diagnoses that stay in the hospital', () => {
     ['examination after alleged rape', 'Z04.4'],
     ['HIV in pregnancy', 'O98.7'],
     ['mental disorder in pregnancy', 'O99.3'],
+    ['syphilis, coded by the organ', 'N74.2'],
+    ['syphilis of the heart', 'I98.0'],
+    ['syphilis of the joints', 'M73.1'],
+    ['chlamydia, coded by the organ', 'K67.0'],
+    ['an infection that points to HIV', 'B59'],
+    ['a tumour that points to HIV', 'C46.9'],
+    ['immune deficiency', 'D84.9'],
+    ['poisoning', 'T43.2'],
+    ['suicidal thoughts', 'R45.8'],
+    ['contact with HIV', 'Z20.6'],
+    ['history of an infectious disease', 'Z86.1'],
+    ['a code nobody listed', 'Y95'],
   ])('%s (%s)', (_, code) => {
     expect(isShareableDiagnosis(code)).toBe(false);
   });
@@ -32,10 +44,35 @@ describe('diagnoses that stay in the hospital', () => {
     }
   });
 
-  it.each(['J00', 'O14.1', 'O149', 'I10', 'E11.9', 'N390', 'Z34.9', 'O03.9', 'J45.9'])(
+  it.each(['J00', 'O14.1', 'O149', 'I10', 'E11.9', 'N390', 'Z34.9', 'O03.9', 'J45.9', 'D55.0', 'B18.1', 'R10.1', 'M32.9', 'G40.9'])(
     'shares %s',
     (code) => {
       expect(isShareableDiagnosis(code)).toBe(true);
+    },
+  );
+});
+
+describe('words that give away what may not be shared', () => {
+  it.each([
+    'HIV infection',
+    'ติดเชื้อเอชไอวี',
+    'Efavirenz',
+    'NEVIRAPINE 200 mg',
+    'GPO-VIR S30',
+    'ผื่นจากยาต้านไวรัส',
+    'แพ้ AZT',
+    'Gonococcal infection',
+    'โรคซิฟิลิส',
+    'Thalassaemia trait',
+    'ธาลัสซีเมีย',
+  ])('holds back "%s"', (text) => {
+    expect(isPrivateText(text)).toBe(true);
+  });
+
+  it.each(['Penicillin', 'Acyclovir', 'Pain in the right upper quadrant', 'ผื่นลมพิษ', 'Ibuprofen', 'Hypertension'])(
+    'shares "%s"',
+    (text) => {
+      expect(isPrivateText(text)).toBe(false);
     },
   );
 });

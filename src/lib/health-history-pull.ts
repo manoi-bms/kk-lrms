@@ -5,7 +5,7 @@
 // What never leaves the hospital: visits HOSxP marks as protected, sensitive
 // diagnoses (see src/config/health-history.ts), free text, and which clinic a
 // visit was to. Nothing says that something was left out of a visit.
-import { HISTORY_DAYS, isShareableDiagnosis } from '@/config/health-history';
+import { HISTORY_DAYS, isPrivateText, isShareableDiagnosis } from '@/config/health-history';
 import { plausibleBp, plausibleVital, type VitalName } from '@/config/vital-plausibility';
 import { normalizeHosxpDate } from '@/lib/hosxp-date';
 import {
@@ -63,6 +63,9 @@ export interface HistoryWoman {
   allergies: HistoryAllergy[] | null;
   /** Free text on the patient card, word for word. */
   allergyNote: string | null;
+  /** An entry was left out because its words would reveal a sensitive diagnosis.
+   *  Said without its name: a doctor about to prescribe must know to ask. */
+  allergyWithheld: boolean;
 }
 
 export interface HealthHistorySection {
@@ -184,8 +187,9 @@ function byVisit(rows: HosxpRow[]): Map<string, HistoryDiagnosis[]> {
     const code = strOrNull(row.icd10)?.toUpperCase();
     if (!vn || !code || !isShareableDiagnosis(code)) continue;
     const list = found.get(vn) ?? [];
-    if (list.some((d) => d.code === code)) continue;
-    found.set(vn, [...list, { code, name: strOrNull(row.name) ?? code }]);
+    const name = strOrNull(row.name) ?? code;
+    if (isPrivateText(name) || list.some((d) => d.code === code)) continue;
+    found.set(vn, [...list, { code, name }]);
   }
   return found;
 }
@@ -217,6 +221,22 @@ function groupHns(patients: readonly HistoryPatient[]): Map<string, string[]> {
     if (hn !== null && isPlainId(hn) && !own.includes(hn)) byCid.set(cid, [...own, hn]);
   }
   return byCid;
+}
+
+type AllergyRecord = Pick<HistoryWoman, 'allergies' | 'allergyNote' | 'allergyWithheld'>;
+
+/** Leaves out the entries whose words would reveal a sensitive diagnosis. */
+export function shareableAllergies({
+  allergies,
+  allergyNote,
+}: Omit<AllergyRecord, 'allergyWithheld'>): AllergyRecord {
+  const shared = allergies?.filter((a) => !isPrivateText(`${a.agent ?? ''} ${a.symptom ?? ''}`));
+  const noteHeld = allergyNote !== null && isPrivateText(allergyNote);
+  return {
+    allergies: shared ?? null,
+    allergyNote: noteHeld ? null : allergyNote,
+    allergyWithheld: noteHeld || (shared?.length ?? 0) < (allergies?.length ?? 0),
+  };
 }
 
 /** One batch, at most HISTORY_WOMEN_PER_REQUEST women. Null when there is nobody
@@ -259,8 +279,10 @@ export async function pullHealthHistory(
     women: [...hnsByCid].map(([cid, own]) => ({
       cid,
       visits: own.flatMap((hn) => visitsByHn.get(hn) ?? []),
-      allergies: allergies ? own.flatMap((hn) => allergiesByHn.get(hn) ?? []) : null,
-      allergyNote: own.flatMap((hn) => notesByHn.get(hn) ?? []).join(', ') || null,
+      ...shareableAllergies({
+        allergies: allergies ? own.flatMap((hn) => allergiesByHn.get(hn) ?? []) : null,
+        allergyNote: own.flatMap((hn) => notesByHn.get(hn) ?? []).join(', ') || null,
+      }),
     })),
     complete: visits.rows.length < HISTORY_VISIT_ROW_LIMIT,
     read: { diagnoses: diagnosesRead, allergies: allergies !== null, spo2: visits.index === 0 },

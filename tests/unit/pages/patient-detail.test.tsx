@@ -7,6 +7,7 @@ import { Suspense } from 'react';
 import PatientDetailPage from '@/app/(provincial)/patients/[an]/page';
 import type { MaternalScreenAssessmentDto } from '@/types/api';
 import { makeWatch } from '../../helpers/dashboard-fixtures';
+import { healthHistory } from '../../helpers/health-history-fixtures';
 import type { MaternalScreenInput } from '@/types/maternal-screening';
 
 vi.mock('next/navigation', () => ({
@@ -116,6 +117,16 @@ const { mockUsePatient, mockUsePartogram } = vi.hoisted(() => ({
 vi.mock('@/hooks/usePatient', () => ({ usePatient: mockUsePatient }));
 vi.mock('@/hooks/usePartogram', () => ({ usePartogram: mockUsePartogram }));
 
+const { mockUseHealthHistory } = vi.hoisted(() => ({ mockUseHealthHistory: vi.fn() }));
+vi.mock('@/hooks/useHealthHistory', () => ({ useHealthHistory: mockUseHealthHistory }));
+const historyOf = (over: object = {}) => ({
+  history: null,
+  error: undefined,
+  isLoading: false,
+  mutate: vi.fn(),
+  ...over,
+});
+
 const patientOk = () => ({
   patient,
   cpdScore: null,
@@ -137,6 +148,7 @@ const patientOk = () => ({
 // identically to before this feature existed without touching their
 // assertions.
 beforeEach(() => {
+  mockUseHealthHistory.mockReturnValue(historyOf());
   mockUsePatient.mockImplementation(patientOk);
   mockUsePartogram.mockReturnValue({ partogram: null, error: undefined, mutate: vi.fn() });
   mockUseMaternalScreenings.mockReturnValue({
@@ -481,5 +493,54 @@ describe('PatientDetailPage — sub-project 3 layout', () => {
     await renderPage();
     fireEvent.click(screen.getByRole('button', { name: /^พาร์โทกราฟ/ }));
     expect(screen.getByText('ยังไม่มีข้อมูลพาร์โทกราฟสำหรับผู้คลอดรายนี้')).toBeInTheDocument();
+  });
+});
+
+describe('PatientDetailPage — her earlier visits', () => {
+  const openHistory = () => fireEvent.click(screen.getByRole('button', { name: 'ประวัติ' }));
+
+  it('asks for the history of the linked pregnancy', async () => {
+    await renderPage();
+    expect(mockUseHealthHistory).toHaveBeenLastCalledWith('j-1');
+  });
+
+  it('shows allergies and earlier pressures without opening a tab', async () => {
+    mockUseHealthHistory.mockReturnValue(historyOf({ history: healthHistory() }));
+    await renderPage();
+    const card = await screen.findByRole('region', { name: 'ประวัติสุขภาพที่ควรรู้' });
+    expect(card).toHaveTextContent('148/94');
+  });
+
+  it('has a tab with vital signs from every visit, not only this admission', async () => {
+    mockUseHealthHistory.mockReturnValue(historyOf({ history: healthHistory() }));
+    await renderPage();
+    openHistory();
+    expect(screen.getByRole('region', { name: 'แนวโน้มสัญญาณชีพและน้ำหนัก' })).toBeInTheDocument();
+    const table = screen.getByRole('table', { name: 'ทุกครั้งที่มาโรงพยาบาล' });
+    expect(within(table).getByText('148/94')).toBeInTheDocument();
+  });
+
+  it('says that it is still loading', async () => {
+    mockUseHealthHistory.mockReturnValue(historyOf({ isLoading: true }));
+    await renderPage();
+    openHistory();
+    expect(screen.getByText('กำลังโหลดประวัติการรักษา...')).toBeInTheDocument();
+  });
+
+  it('names the history when it fails, and retries only that', async () => {
+    const mutate = vi.fn();
+    mockUseHealthHistory.mockReturnValue(historyOf({ error: new Error('x'), mutate }));
+    await renderPage();
+    expect(screen.getByRole('alert')).toHaveTextContent('ประวัติการรักษา');
+    fireEvent.click(screen.getByRole('button', { name: /ลองใหม่/ }));
+    expect(mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why there is none when no pregnancy is linked', async () => {
+    mockUsePatient.mockImplementation(() => ({ ...patientOk(), journeyContext: null }));
+    await renderPage();
+    expect(mockUseHealthHistory).toHaveBeenLastCalledWith(null);
+    openHistory();
+    expect(screen.getByText(/ยังไม่มีทะเบียนฝากครรภ์ที่ตรงกับผู้คลอดรายนี้/)).toBeInTheDocument();
   });
 });

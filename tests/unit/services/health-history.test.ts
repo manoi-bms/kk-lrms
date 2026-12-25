@@ -24,7 +24,7 @@ const visit = (over: object = {}) => ({
   sbp: 118, dbp: 74, pulse: 82, respiratoryRate: 18, temperature: 36.8, spo2: 98, weightKg: 58,
   diagnoses: [{ code: 'J00', name: 'Common cold' }], ...over,
 });
-const woman = (over: object = {}) => ({ cid: CID, visits: [visit()], allergies: [], allergyNote: null, ...over });
+const woman = (over: object = {}) => ({ cid: CID, visits: [visit()], allergies: [], allergyNote: null, allergyWithheld: false, ...over });
 const section = (women: unknown[], over: object = {}) => ({
   women, complete: true, read: { diagnoses: true, allergies: true, spo2: true }, ...over,
 });
@@ -102,7 +102,7 @@ describe('storing a push', () => {
   });
 
   it('stores nothing about a woman this system does not follow', async () => {
-    expect(await push([woman({ cid: '1234567890121' })])).toMatchObject({ written: 0, unknown: 1 });
+    expect(await push([woman({ cid: String(10 ** 12 + 121) })])).toMatchObject({ written: 0, unknown: 1 });
     expect(await stored()).toEqual([]);
   });
 
@@ -121,6 +121,12 @@ describe('checking a push at the door', () => {
   it('drops sensitive diagnoses even if a hospital sends them', () => {
     const parsed = parseHealthHistory(section([woman({ visits: [visit({ diagnoses: [{ code: 'B24', name: 'HIV' }, { code: 'I10', name: 'HT' }] })] })]));
     expect(parsed!.women[0].visits[0].diagnoses).toEqual([{ code: 'I10', name: 'HT' }]);
+  });
+
+  it('drops an allergy that would reveal HIV, and says that one is held back', async () => {
+    await push([woman({ allergies: [{ agent: 'Efavirenz', symptom: 'ผื่น' }], allergyNote: 'HIV' })]);
+    const { allergies } = await read();
+    expect(allergies).toEqual({ items: [], notes: [], unread: [], withheld: ['รพ.ชุมชน'] });
   });
 
   it('drops impossible readings, dates and identifiers', () => {
@@ -160,7 +166,7 @@ describe('reading one history', () => {
     const history = await read();
     expect(history.entries).toEqual([expect.objectContaining({ kind: 'anc', sbp: 120, pulse: null })]);
     expect(history.sources).toEqual([]);
-    expect(history.allergies).toEqual({ items: [], notes: [], unread: [] });
+    expect(history.allergies).toEqual({ items: [], notes: [], unread: [], withheld: [] });
   });
 
   it('includes an earlier admission for birth, not twice', async () => {
@@ -270,6 +276,7 @@ describe('what a consulting doctor should see first', () => {
       items: [{ agent: 'Penicillin', symptom: 'ผื่น', hospitalName: 'รพ.ชุมชน' }],
       notes: [{ text: 'NSAIDs', hospitalName: 'รพ.ศูนย์' }],
       unread: ['รพ.ศูนย์'],
+      withheld: [],
     });
     expect(sources.map((s) => s.hospitalName)).toEqual(['รพ.ชุมชน', 'รพ.ศูนย์']);
   });

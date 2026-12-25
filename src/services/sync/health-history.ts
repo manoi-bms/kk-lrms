@@ -2,12 +2,13 @@
 // cached_health_visits and cached_health_profiles.
 import { randomUUID } from 'crypto';
 import type { DatabaseAdapter } from '@/db/adapter';
-import { isShareableDiagnosis } from '@/config/health-history';
+import { isPrivateText, isShareableDiagnosis } from '@/config/health-history';
 import { plausibleBp, plausibleVital, type VitalName } from '@/config/vital-plausibility';
 import { hashCid, isValidCid13 } from '@/lib/cid';
 import { decrypt, encrypt, getEncryptionKey, keyedContentHash } from '@/lib/encryption';
 import {
   HISTORY_WOMEN_PER_REQUEST,
+  shareableAllergies,
   type HealthHistorySection,
   type HistoryAllergy,
   type HistoryDiagnosis,
@@ -32,8 +33,9 @@ function parseDiagnosis(raw: unknown): HistoryDiagnosis[] {
   if (!isRecord(raw)) return [];
   const code = text(raw.code, 10);
   // Checked again here: an old or altered browser may not have held it back.
-  if (!code || !isShareableDiagnosis(code)) return [];
-  return [{ code, name: text(raw.name) ?? code }];
+  const name = text(raw.name) ?? code;
+  if (!code || !name || !isShareableDiagnosis(code) || isPrivateText(name)) return [];
+  return [{ code, name }];
 }
 
 function parseVisit(raw: unknown): HistoryVisit[] {
@@ -76,14 +78,18 @@ function parseAllergy(raw: unknown): HistoryAllergy[] {
 
 function parseWoman(raw: unknown): HistoryWoman[] {
   if (!isRecord(raw) || !isValidCid13(raw.cid)) return [];
+  const allergies = shareableAllergies({
+    allergies: Array.isArray(raw.allergies)
+      ? raw.allergies.slice(0, MAX_PER_VISIT).flatMap(parseAllergy)
+      : null,
+    allergyNote: text(raw.allergyNote),
+  });
   return [
     {
       cid: raw.cid,
       visits: list(raw.visits, MAX_VISITS_PER_WOMAN).flatMap(parseVisit),
-      allergies: Array.isArray(raw.allergies)
-        ? raw.allergies.slice(0, MAX_PER_VISIT).flatMap(parseAllergy)
-        : null,
-      allergyNote: text(raw.allergyNote),
+      ...allergies,
+      allergyWithheld: allergies.allergyWithheld || raw.allergyWithheld === true,
     },
   ];
 }
@@ -260,17 +266,20 @@ async function persistProfiles(
     cidHash,
     secret(w.allergies),
     secret(w.allergyNote),
+    w.allergyWithheld,
     now,
   ]);
   // Null allergies mean "could not be read", so what was known stays.
   await tx.execute(
     `INSERT INTO cached_health_profiles
-       (id, created_at, hospital_id, cid_hash, allergies, allergy_note, synced_at)
+       (id, created_at, hospital_id, cid_hash, allergies, allergy_note, allergy_withheld, synced_at)
      VALUES ${rows.map((row) => `(${marks(row)})`).join(', ')}
      ON CONFLICT (hospital_id, cid_hash) DO UPDATE SET
        allergies = COALESCE(EXCLUDED.allergies, cached_health_profiles.allergies),
        allergy_note = COALESCE(EXCLUDED.allergy_note,
          CASE WHEN EXCLUDED.allergies IS NULL THEN cached_health_profiles.allergy_note END),
+       allergy_withheld = EXCLUDED.allergy_withheld
+         OR (EXCLUDED.allergies IS NULL AND cached_health_profiles.allergy_withheld),
        synced_at = EXCLUDED.synced_at`,
     rows.flat(),
   );

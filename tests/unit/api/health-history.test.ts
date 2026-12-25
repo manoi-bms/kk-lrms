@@ -95,6 +95,18 @@ describe('POST /api/sync/health-history', () => {
     expect(await visits()).toHaveLength(0);
   });
 
+  it('refuses a hospital whose data an admin has erased, until it is set up again', async () => {
+    signIn(HOME.hcode);
+    const now = new Date().toISOString();
+    await db.execute(
+      `INSERT INTO hospital_bms_config (id, hospital_id, tunnel_url, data_purged_at, created_at, updated_at)
+       VALUES (?, ?, 'https://example.test', ?, ?, ?)`,
+      [uuidv4(), HOME.id, now, now, now],
+    );
+    expect((await send(section())).status).toBe(403);
+    expect(await visits()).toHaveLength(0);
+  });
+
   it('refuses what is not a history', async () => {
     signIn(HOME.hcode);
     expect((await send({ nothing: true })).status).toBe(400);

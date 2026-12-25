@@ -5,6 +5,7 @@ import { ensureInit } from '@/lib/ensure-init';
 import { requireAdmin } from '@/lib/admin-guard';
 import { logger } from '@/lib/logger';
 import { cacheDelPattern } from '@/lib/cache';
+import { removeUnfollowedHistory } from '@/services/sync/health-history';
 
 export async function POST() {
   try {
@@ -28,6 +29,8 @@ export async function POST() {
       'SELECT COUNT(*) as cnt FROM cached_patients',
     );
     await db.execute('DELETE FROM cached_patients');
+
+    await removeUnfollowedHistory(db);
 
     // Reset hospital connection statuses to UNKNOWN
     await db.execute("UPDATE hospitals SET connection_status = 'UNKNOWN', last_sync_at = NULL");

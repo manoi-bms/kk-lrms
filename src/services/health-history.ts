@@ -77,6 +77,8 @@ export interface HealthHistory {
     notes: Array<{ text: string; hospitalName: string }>;
     /** Hospitals that could not read their allergy record. */
     unread: string[];
+    /** Hospitals that hold an entry they do not share; the doctor must ask. */
+    withheld: string[];
   };
   /** Hospitals that have sent their full visit record, and when. */
   sources: Array<{ hospitalName: string; syncedAt: string }>;
@@ -361,6 +363,7 @@ function readAllergies(rows: Row[], encryptionKey: string): HealthHistory['aller
   const items: HealthHistory['allergies']['items'] = [];
   const notes: HealthHistory['allergies']['notes'] = [];
   const unread: string[] = [];
+  const withheld: string[] = [];
   for (const row of rows) {
     const hospitalName = row.hospital_name as string;
     const listed = open<HistoryAllergy[]>(row.allergies);
@@ -368,8 +371,9 @@ function readAllergies(rows: Row[], encryptionKey: string): HealthHistory['aller
     else unread.push(hospitalName);
     const note = open<string>(row.allergy_note);
     if (note) notes.push({ text: note, hospitalName });
+    if (row.allergy_withheld === true) withheld.push(hospitalName);
   }
-  return { items, notes, unread };
+  return { items, notes, unread, withheld };
 }
 
 /** Null when there is no such pregnancy. */

@@ -58,6 +58,7 @@ import {
 } from '@/services/maternal-screening-store';
 import { enqueueEmergencyAlert, enqueuePartographCriticalAlert } from '@/services/risk-alert';
 import { resolveAlertOrigin, decryptPatientName } from '@/services/alert-context';
+import { removeUnfollowedHistory } from '@/services/sync/health-history';
 import { EMERGENCY_ACUITY_LABEL_TH } from '@/config/maternal-screen-display';
 import {
   shouldEmitMaternalScreenTransition,
@@ -1281,6 +1282,7 @@ export async function processWebhookPayload(
     });
     deletedCount++;
   }
+  if (deletedCount > 0) await removeUnfollowedHistory(db);
 
   // Transform remaining patients (upsert) to SyncPatientData. A `for` loop
   // rather than `.map` so the per-patient AES work (name + cid encryption,
@@ -2537,6 +2539,7 @@ export async function processAncWebhook(
   // Clients treat any patient-update as "revalidate", so a single bulk
   // event with counts carries the same refresh signal at 1/300th the rate.
   // All per-patient transactions above have committed by this point.
+  if (deleted > 0) await removeUnfollowedHistory(db);
   if (created + updated + deleted > 0) {
     sseManager.broadcast('patient-update', {
       type: 'journey_update',

@@ -7,8 +7,9 @@
 import { use, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, HeartPulse, LineChart, Printer, Waves } from 'lucide-react';
+import { ArrowLeft, HeartPulse, History, LineChart, Printer, Waves } from 'lucide-react';
 import { debounceLeadingTrailing, SSE_REFRESH_DEBOUNCE_MS } from '@/lib/debounce';
+import { useHealthHistory } from '@/hooks/useHealthHistory';
 import { usePatient } from '@/hooks/usePatient';
 import { usePartogram } from '@/hooks/usePartogram';
 import { useMaternalScreenings } from '@/hooks/useMaternalScreenings';
@@ -21,6 +22,10 @@ import { LaborProgressCard } from '@/components/patient/LaborProgressCard';
 import { MaternalScreeningCard } from '@/components/patient/MaternalScreeningCard';
 import { ContractionTable } from '@/components/patient/ContractionTable';
 import { PrintForm } from '@/components/patient/PrintForm';
+import { HealthHighlightsCard } from '@/components/patient/history/HealthHighlightsCard';
+import { HistoryTable } from '@/components/patient/history/HistoryTable';
+import { HistoryTrends } from '@/components/patient/history/HistoryTrends';
+import { JourneyLabPanel } from '@/components/patient/JourneyLabPanel';
 import { AdmissionCard } from '@/components/patient/detail/AdmissionCard';
 import { AncSummaryCard } from '@/components/patient/detail/AncSummaryCard';
 import { CpdFactorsCard } from '@/components/patient/detail/CpdFactorsCard';
@@ -32,6 +37,7 @@ import { MaternalWatchCard } from '@/components/patient/detail/MaternalWatchCard
 import { VitalsCard } from '@/components/patient/detail/VitalsCard';
 import { HighRiskAlert } from '@/components/shared/HighRiskAlert';
 import { LoadingState } from '@/components/shared/LoadingState';
+import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
@@ -43,12 +49,13 @@ import { RISK_LEVELS, isHighRisk } from '@/config/risk-levels';
 import { STATUS_TONE, type StatusTone } from '@/config/status-tone';
 import { patientAttention, vitalReadings } from '@/services/patient-findings';
 
-type WorkspaceTab = 'summary' | 'partograph' | 'contractions';
+type WorkspaceTab = 'summary' | 'partograph' | 'contractions' | 'history';
 
 const TABS: Array<{ k: WorkspaceTab; label: string; icon: typeof HeartPulse }> = [
   { k: 'summary', label: 'สรุป', icon: HeartPulse },
   { k: 'partograph', label: 'พาร์โทกราฟ', icon: LineChart },
   { k: 'contractions', label: 'การหดรัดตัว', icon: Waves },
+  { k: 'history', label: 'ประวัติ', icon: History },
 ];
 
 function badgeClass(tone: StatusTone): string {
@@ -83,6 +90,9 @@ export default function PatientDetailPage({ params }: { params: Promise<{ an: st
   // plan Task U3) — this provisional, flag-gated feed must never block first
   // paint of the rest of the page.
   const screenings = useMaternalScreenings(patientId);
+  // Her earlier visits, kept by pregnancy; also apart from the first paint.
+  const journeyId = journeyContext?.journeyId ?? null;
+  const earlier = useHealthHistory(journeyId);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('summary');
 
   useSetBreadcrumbs([{ label: 'แดชบอร์ด', href: '/' }, { label: `AN ${patientId}` }]);
@@ -139,6 +149,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ an: st
     { failed: Boolean(contractionsError), label: 'การหดรัดตัว', retry: mutateContractions },
     { failed: Boolean(partogramError), label: 'พาร์โทกราฟ', retry: mutatePartogram },
     { failed: screeningsFailed, label: 'การคัดกรองความเสี่ยงมารดา', retry: screenings.mutate },
+    { failed: Boolean(earlier.error), label: 'ประวัติการรักษา', retry: earlier.mutate },
   ]
     .filter((f) => f.failed)
     .map(({ label, retry }) => ({ label, retry: () => void retry() }));
@@ -260,6 +271,8 @@ export default function PatientDetailPage({ params }: { params: Promise<{ an: st
           />
         )}
 
+        {earlier.history && <HealthHighlightsCard history={earlier.history} />}
+
         <div
           role="group"
           aria-label="มุมมองข้อมูลผู้คลอด"
@@ -329,6 +342,32 @@ export default function PatientDetailPage({ params }: { params: Promise<{ an: st
         )}
 
         {activeTab === 'contractions' && <ContractionTable contractions={contractions} />}
+
+        {activeTab === 'history' && (
+          <>
+            {!journeyId && (
+              <EmptyState
+                title="ยังไม่มีประวัติย้อนหลัง"
+                description="ยังไม่มีทะเบียนฝากครรภ์ที่ตรงกับผู้คลอดรายนี้ จึงยังเชื่อมกับการมาโรงพยาบาลครั้งก่อนไม่ได้"
+              />
+            )}
+            {earlier.isLoading && <LoadingState message="กำลังโหลดประวัติการรักษา..." />}
+            {earlier.history && (
+              <>
+                <HistoryTrends
+                  title="แนวโน้มสัญญาณชีพและน้ำหนัก"
+                  history={earlier.history}
+                  visits={[]}
+                />
+                <HistoryTable
+                  title="ทุกครั้งที่มาโรงพยาบาล"
+                  entries={earlier.history.entries}
+                />
+              </>
+            )}
+            {journeyId && <JourneyLabPanel journeyId={journeyId} />}
+          </>
+        )}
 
         {/* Below the tabs, so these stay in reach whichever one is open. */}
         {journeyContext && <AncSummaryCard journey={journeyContext} now={now} />}

@@ -15,6 +15,8 @@ export const cachedHealthProfilesTable: TableDefinition = {
     { name: 'cid_hash', type: 'string', maxLength: 64 },
     { name: 'allergies', type: 'text', nullable: true }, // encrypted JSON
     { name: 'allergy_note', type: 'text', nullable: true }, // encrypted
+    // An entry is held back at the hospital; which one is not known here.
+    { name: 'allergy_withheld', type: 'boolean', defaultValue: false },
     /** When the hospital was last asked, whether or not anything changed. */
     { name: 'synced_at', type: 'datetime' },
     { name: 'created_at', type: 'datetime' },
