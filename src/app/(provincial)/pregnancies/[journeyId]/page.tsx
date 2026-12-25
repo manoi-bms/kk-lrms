@@ -141,7 +141,7 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
             className="flex min-w-0 flex-col gap-5 @min-[1160px]:order-last"
           >
             <PregnancyRiskCard data={data} />
-            {pregnant && <MaternalWatchCard watch={data.watch ?? null} />}
+            {pregnant && <MaternalWatchCard watch={data.watch ?? null} readFrom="การฝากครรภ์" />}
             {/* She still needs a sugar test after the birth, if she had diabetes. */}
             {(!delivered || screening?.glucose.status === 'diabetes') && (
               <GlucoseScreeningCard glucose={screening?.glucose ?? null} />

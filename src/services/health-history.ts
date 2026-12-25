@@ -567,7 +567,7 @@ function ownRecords(journey: Row, found: { journeys: Row[]; admissions: Row[]; p
   const fitting = people.filter((p) => fits(p.bornOn ? Number(p.bornOn.slice(0, 4)) : null));
   const named = fitting.filter(
     (p) =>
-      !isNameKnown(name) ||
+      (!isNameKnown(name) && born !== null) ||
       (p.firstName !== null && hasFirstName(name, p.firstName)) ||
       (p.row.hospital_id === journey.hospital_id && born !== null && p.bornOn !== null),
   );
@@ -593,8 +593,11 @@ function ownRecords(journey: Row, found: { journeys: Row[]; admissions: Row[]; p
     journeys,
     admissions,
     profiles: found.profiles.filter((row) => hers.has(row)),
-    /** Two people there share her ID, and the hospital cannot tell which is she. */
-    unclear: found.profiles.filter((row) => !row.person),
+    /** Two people there share her ID, and the hospital cannot tell which is she:
+     *  there is only the hospital's name to show. */
+    unclear: found.profiles
+      .filter((row) => !row.person)
+      .map((row) => ({ ...row, allergies: null, allergy_note: null }) as Row),
     isOther: (hospitalId: string) => knowsOther.has(hospitalId),
     otherPersonAt: [...new Set(leftOut.map((row) => row.hospital_name as string))],
   };

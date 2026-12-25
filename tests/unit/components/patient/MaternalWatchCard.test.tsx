@@ -51,6 +51,13 @@ describe('MaternalWatchCard', () => {
     expect(container.innerHTML).not.toMatch(/ok-text|bg-ok/);
   });
 
+  // The page also lists other visits, where the same thing may well be recorded.
+  it('says which records it looked in, before she is admitted', () => {
+    const { pih } = evaluateWatch({ readings: [], deliveredAt: null, factors: [], factorsKnown: false });
+    render(<MaternalWatchCard watch={{ pih }} readFrom="การฝากครรภ์" />);
+    expect(row('pih')).toHaveTextContent('ยังไม่มีข้อมูลจากการฝากครรภ์: ความดันโลหิต');
+  });
+
   it('says it could not be worked out, and that the rules are provisional', () => {
     render(<MaternalWatchCard watch={null} />);
     const card = screen.getByRole('region', { name: 'เฝ้าระวังมารดา' });

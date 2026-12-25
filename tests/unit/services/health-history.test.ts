@@ -327,6 +327,21 @@ describe('reading one history', () => {
     expect(history.otherPersonAt).toEqual(['รพ.ชุมชน']);
   });
 
+  it('takes no record for hers when neither a name nor an age is on file', async () => {
+    const nameless = encrypt('ไม่ระบุชื่อ', process.env.ENCRYPTION_KEY!);
+    await db.execute('UPDATE maternal_journeys SET name = ?, age = 0 WHERE id = ?', [nameless, JOURNEY]);
+    await push([woman()], {}, HUB);
+    expect(await read()).toMatchObject({ entries: [], otherPersonAt: ['รพ.ศูนย์'] });
+  });
+
+  it('keeps nothing of a record that may be of two people, whatever was sent', async () => {
+    await push([woman({ person: null, allergies: [{ agent: 'Aspirin', symptom: null }], allergyNote: 'แพ้กุ้ง' })]);
+    expect(await db.query('SELECT id FROM cached_health_visits')).toEqual([]);
+    expect(await db.query('SELECT allergies, allergy_note FROM cached_health_profiles')).toEqual([
+      { allergies: null, allergy_note: null },
+    ]);
+  });
+
   it('goes by age alone when the pregnancy was saved without a name', async () => {
     const nameless = encrypt('ไม่ระบุชื่อ (บันทึกย้อนหลัง)', process.env.ENCRYPTION_KEY!);
     await db.execute('UPDATE maternal_journeys SET name = ? WHERE id = ?', [nameless, JOURNEY]);

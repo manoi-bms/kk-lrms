@@ -26,7 +26,21 @@ const TEXT: Record<WatchLevel, string> = {
 
 const ORDER: readonly WatchKey[] = ['shock', 'pih', 'pph', 'meows'];
 
-function Row({ name, watch }: { name: WatchKey; watch: Partial<MaternalWatch> }) {
+interface MaternalWatchCardProps {
+  watch: Partial<MaternalWatch> | null;
+  /** The records it rests on, where the page shows others too. */
+  readFrom?: string;
+}
+
+function Row({
+  name,
+  watch,
+  readFrom,
+}: {
+  name: WatchKey;
+  watch: Partial<MaternalWatch>;
+  readFrom?: string;
+}) {
   const w = watch[name];
   if (!w) return null;
   const value = name === 'shock' ? (watch.shock?.value ?? null) : null;
@@ -52,7 +66,9 @@ function Row({ name, watch }: { name: WatchKey; watch: Partial<MaternalWatch> })
           </ul>
         )}
         {w.missing.length > 0 && (
-          <div className="text-caption text-ink-muted">ยังไม่มีข้อมูล: {w.missing.join(', ')}</div>
+          <div className="text-caption text-ink-muted">
+            {`ยังไม่มีข้อมูล${readFrom ? `จาก${readFrom}` : ''}: ${w.missing.join(', ')}`}
+          </div>
         )}
         {w.at && (
           <div className="text-caption text-ink-muted">วัดเมื่อ {formatRelativeTime(w.at)}</div>
@@ -70,7 +86,7 @@ function Row({ name, watch }: { name: WatchKey; watch: Partial<MaternalWatch> })
   );
 }
 
-export function MaternalWatchCard({ watch }: { watch: Partial<MaternalWatch> | null }) {
+export function MaternalWatchCard({ watch, readFrom }: MaternalWatchCardProps) {
   return (
     <SectionCard title="เฝ้าระวังมารดา" description={WATCH_PROVISIONAL_TH}>
       {watch === null ? (
@@ -80,7 +96,7 @@ export function MaternalWatchCard({ watch }: { watch: Partial<MaternalWatch> | n
       ) : (
         <ul className="-my-3 divide-y divide-border">
           {ORDER.map((name) => (
-            <Row key={name} name={name} watch={watch} />
+            <Row key={name} name={name} watch={watch} readFrom={readFrom} />
           ))}
         </ul>
       )}

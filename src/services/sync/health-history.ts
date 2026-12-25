@@ -91,19 +91,20 @@ function parsePerson(raw: unknown): HistoryPerson | null {
 
 function parseWoman(raw: unknown): HistoryWoman[] {
   if (!isRecord(raw) || !isValidCid13(raw.cid)) return [];
+  const person = parsePerson(raw.person);
+  // It may be of someone else: nothing in it is kept, whatever was sent.
+  const { allergies: sent, allergyNote, visits } = person ? raw : {};
   const allergies = shareableAllergies({
-    allergies: Array.isArray(raw.allergies)
-      ? raw.allergies.slice(0, MAX_PER_VISIT).flatMap(parseAllergy)
-      : null,
-    allergyNote: text(raw.allergyNote, MAX_NOTE),
+    allergies: Array.isArray(sent) ? sent.slice(0, MAX_PER_VISIT).flatMap(parseAllergy) : null,
+    allergyNote: text(allergyNote, MAX_NOTE),
   });
   return [
     {
       cid: raw.cid,
-      visits: list(raw.visits, MAX_VISITS_PER_WOMAN).flatMap(parseVisit),
+      visits: list(visits, MAX_VISITS_PER_WOMAN).flatMap(parseVisit),
       ...allergies,
       allergyWithheld: allergies.allergyWithheld || raw.allergyWithheld === true,
-      person: parsePerson(raw.person),
+      person,
     },
   ];
 }
