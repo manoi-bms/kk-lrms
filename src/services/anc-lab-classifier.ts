@@ -225,7 +225,6 @@ export function testNamedBy(
   return matchNameRule(input)?.test ?? null;
 }
 
-/** Whether a lab_order item is one the app wants; its value is judged later. */
 /** The words of a name, with its known phrases as one word each. */
 function wordsOf(name: string): string[] {
   const text = ROUTINE_LAB_PHRASES.reduce((t, [re, word]) => t.replace(re, ` ${word} `), name);
@@ -241,10 +240,17 @@ const isRoutineWord = (word: string): boolean =>
   /^ครั้งที่[1-6]$/.test(word) ||
   ROUTINE_NUMBER_FORMS.some((form) => form.test(word));
 
+/** The name says which routine test it is, and nothing else. */
+function isRoutineName(name: string): boolean {
+  const words = wordsOf(name);
+  return words.some(namesRoutineTest) && words.every(isRoutineWord);
+}
+
 /**
  * Whether only the hospitals caring for her may read this row. Fails closed, on
  * recognised rows too: the rules read the start of a name, so "DCIP (สามี)" is
- * DCIP to them. Uses the name as written, before any cleaning.
+ * DCIP to them. Each name must be routine by itself, so a clear one cannot
+ * vouch for a vague one. Uses the names as written, before any cleaning.
  */
 export function isRestrictedLab(row: {
   canonicalTest: AncLabTest | null;
@@ -252,12 +258,11 @@ export function isRestrictedLab(row: {
   labItemsName: string | null;
 }): boolean {
   if (row.canonicalTest && ANC_LAB_TESTS[row.canonicalTest].sensitive) return true;
-  const words = [row.ancLabName, row.labItemsName].flatMap((name) => wordsOf(name ?? ''));
-  // A recognised row is a known test already; it only must not say more.
-  const isKnownTest = row.canonicalTest !== null || words.some(namesRoutineTest);
-  return !(words.length > 0 && isKnownTest && words.every(isRoutineWord));
+  const names = [row.ancLabName, row.labItemsName].filter((name) => name?.trim()) as string[];
+  return names.length === 0 || !names.every(isRoutineName);
 }
 
+/** Whether a lab_order item is one the app wants; its value is judged later. */
 export function isClassifiableLabOrderName(labItemsName: string): boolean {
   return matchNameRule({ source: 'lab_order', ancLabName: null, labItemsName })?.test != null;
 }

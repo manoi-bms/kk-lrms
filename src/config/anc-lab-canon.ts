@@ -438,13 +438,13 @@ export const ROUTINE_LAB_WORDS: { analytes: ReadonlySet<string>; others: Readonl
 /** Whole names, or parts of one, that are routine only as written. */
 export const ROUTINE_LAB_PHRASES: ReadonlyArray<readonly [pattern: RegExp, word: string]> = [
   [/\bblood\s+group(?:ing)?\b/gi, 'bloodgroup'],
-  // Osmotic fragility, never the English word. \W would also match Thai letters.
-  [/^[^\p{L}\p{M}]*(?:ตรวจ\s*)?of(?:\s+test)?[^\p{L}\p{M}]*$/iu, 'dcip'],
+  // Osmotic fragility, never the English word: "Thalassemia: OF (ภรรยา)", "OF Test".
+  [/^[^\p{L}]*(?:(?:thalassemia|ตรวจ|ปิด)[^\p{L}]*)?of\b(?!\s+(?!test\b)[a-z])/iu, 'dcip'],
 ];
 
-/** Numbers in a routine name: which sample, how many hours, how much sugar. */
+/** Numbers in a routine name: which item or sample, how many hours, how much sugar. */
 export const ROUTINE_NUMBER_FORMS: readonly RegExp[] = [
-  /^[1-6]$/,
+  /^0?[1-6]$/,
   /^(?:50|75|100)(?:g|กรัม)?$/,
   /^[1-3](?:h|hr|hrs|ชม)$/,
 ];
