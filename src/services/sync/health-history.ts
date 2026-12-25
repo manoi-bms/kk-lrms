@@ -17,6 +17,7 @@ import {
 } from '@/lib/health-history-pull';
 import { isPlausibleEventDate } from '@/lib/hosxp-date';
 import { isPlainId } from '@/lib/hosxp-query';
+import { isDataBlocked, lockForPush } from '@/services/sync/data-block';
 
 const MAX_VISITS_PER_WOMAN = 1000;
 const MAX_PER_VISIT = 50;
@@ -296,17 +297,6 @@ async function persistProfiles(
   );
 }
 
-/** Holds the row, so a purge (which writes to it first) runs wholly before or
- *  wholly after this write, and never leaves history behind. */
-async function isRefused(tx: DatabaseAdapter, hospitalId: string): Promise<boolean> {
-  const rows = await tx.query<{ status: string | null; purged: string | Date | null }>(
-    `SELECT last_authenticity_status AS status, data_purged_at AS purged
-       FROM hospital_bms_config WHERE hospital_id = ? FOR SHARE`,
-    [hospitalId],
-  );
-  return rows.some((row) => row.status === 'name_unstable' || row.purged !== null);
-}
-
 /**
  * After a complete pull, a visit the hospital no longer returns is deleted here
  * too: it was removed, or marked as protected, there. Null when the hospital's
@@ -325,7 +315,8 @@ export async function persistHealthHistory(
   if (women.size === 0) return { written: 0, removed: 0, unknown };
   const now = new Date().toISOString();
   const visits = await db.transaction(async (tx) => {
-    if (await isRefused(tx, hospitalId)) return null;
+    await lockForPush(tx, hospitalId);
+    if (await isDataBlocked(tx, hospitalId)) return null;
     const done = await persistVisits(tx, hospitalId, section, women, now);
     await persistProfiles(tx, hospitalId, women, section.read, now);
     // A visit falls out of the two years also when nobody asks about her any more.

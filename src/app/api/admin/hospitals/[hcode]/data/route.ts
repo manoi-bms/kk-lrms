@@ -20,6 +20,7 @@ import { getDatabase } from '@/db/connection';
 import { ensureInit } from '@/lib/ensure-init';
 import { requireAdmin } from '@/lib/admin-guard';
 import { logger } from '@/lib/logger';
+import { lockForErase, markErased } from '@/services/sync/data-block';
 import { removeHistoryOfHospital, removeUnfollowedHistory } from '@/services/sync/health-history';
 import { stopOnboardingHosxpSync } from '@/services/sync/onboarding-session';
 
@@ -272,23 +273,13 @@ export async function DELETE(
     // re-onboards the hospital. Without this, the user's open admin tab
     // (running useOnboardHosxpSync) reposts to /api/onboarding/hosxp-sync
     // every 30s and the data we just deleted reappears within seconds.
-    // Also blank session_jwt so any cached server session is forced to
-    // re-validate via a fresh onboarding flow, not a heartbeat tick.
-    await db.execute(
-      `UPDATE hospital_bms_config
-          SET data_purged_at = ?, session_jwt = NULL,
-              session_expires_at = NULL,
-              last_authenticity_status = 'purged_pending_reonboard',
-              last_authenticity_reason = 'admin purged hospital data — sync suspended until re-onboarding',
-              last_authenticity_check_at = ?,
-              updated_at = ?
-        WHERE hospital_id = ?`,
-      [purgedAt, purgedAt, purgedAt, hospitalId],
-    );
-    // After the block: a history push that was under way has ended by now, and
-    // the next one is refused.
-    await removeHistoryOfHospital(db, hospitalId);
-    await removeUnfollowedHistory(db);
+    // The history goes with the mark: a push of it can be under way.
+    await db.transaction(async (tx) => {
+      await lockForErase(tx, hospitalId);
+      await markErased(tx, hospitalId);
+      await removeHistoryOfHospital(tx, hospitalId);
+      await removeUnfollowedHistory(tx);
+    });
 
     const totalRowsDeleted = Object.values(counts).reduce((a, b) => a + b, 0);
 

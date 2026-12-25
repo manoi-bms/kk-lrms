@@ -20,6 +20,7 @@ vi.mock('@/lib/auth', () => ({ auth: async () => (user ? { user } : null) }));
 vi.mock('@/lib/ensure-init', () => ({ ensureInit: async () => {} }));
 
 import { GET } from '@/app/api/journeys/[journeyId]/history/route';
+import { POST as postVerdict } from '@/app/api/sync/browser-authenticity/route';
 import { POST } from '@/app/api/sync/health-history/route';
 
 const CID = '1100500090006';
@@ -123,9 +124,9 @@ describe('POST /api/sync/health-history', () => {
     expect(await visits()).toHaveLength(1);
   });
 
-  // A history run can outlast the sync that started it. The check must hold the
-  // row, or data could be written just after a purge removed it.
-  it('locks the hospital against a purge while it writes', async () => {
+  // A history run can outlast the sync that started it, so a purge can fall
+  // between its check and its write. Both take the same lock first.
+  it('takes the lock that a purge takes, before it checks anything', async () => {
     const seen: string[] = [];
     const transaction = db.transaction.bind(db);
     vi.spyOn(db, 'transaction').mockImplementation((work) =>
@@ -140,7 +141,15 @@ describe('POST /api/sync/health-history', () => {
     );
     signIn(HOME.hcode);
     await send(section());
-    expect(seen[0]).toMatch(/hospital_bms_config[^]*FOR SHARE/);
+    await postVerdict(
+      new NextRequest('http://localhost/api/sync/browser-authenticity', {
+        method: 'POST',
+        body: JSON.stringify({ status: 'name_unstable' }),
+      }),
+    );
+    const locks = seen.filter((sql) => /advisory/.test(sql));
+    expect(seen[0]).toMatch(/pg_advisory_xact_lock_shared/);
+    expect(locks[1]).toMatch(/pg_advisory_xact_lock\(/);
     vi.restoreAllMocks();
   });
 

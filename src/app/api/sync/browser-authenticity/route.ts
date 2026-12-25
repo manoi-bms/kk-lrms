@@ -20,6 +20,7 @@ import type { DatabaseAdapter } from '@/db/adapter';
 import { ensureInit } from '@/lib/ensure-init';
 import { logger } from '@/lib/logger';
 import { requirePushingHospital } from '@/lib/sync-push-guard';
+import { lockForErase, markUnreliable } from '@/services/sync/data-block';
 import { removeHistoryOfHospital, removeUnfollowedHistory } from '@/services/sync/health-history';
 import { recordAuthenticityVerdict, type AuthenticityVerdict } from '@/services/sync/polling';
 
@@ -175,9 +176,8 @@ export async function POST(request: NextRequest) {
     const reason =
       typeof body.reason === 'string' && body.reason.length > 0 ? body.reason.slice(0, 500) : null;
 
-    // Auto-purge atomically on transition INTO name_unstable. The conditional
-    // UPDATE ... WHERE last_authenticity_status IS DISTINCT FROM 'name_unstable'
-    // + purge run in ONE transaction, eliminating the TOCTOU race between
+    // Auto-purge atomically on transition INTO name_unstable. The mark (which
+    // only the first tab sets) + purge run in ONE transaction, eliminating the TOCTOU race between
     // concurrent hospital tabs and preventing partial/orphaned deletes on error.
     let purged: {
       journeys: number;
@@ -188,18 +188,9 @@ export async function POST(request: NextRequest) {
       laborPatients: number;
     } | null = null;
     if (body.status === 'name_unstable') {
-      const now = new Date().toISOString();
       purged = await db.transaction(async (tx) => {
-        const transitioned = await tx.query<{ hospital_id: string }>(
-          `UPDATE hospital_bms_config
-              SET last_authenticity_check_at = ?, last_authenticity_status = 'name_unstable',
-                  last_authenticity_reason = ?, updated_at = ?
-            WHERE hospital_id = ?
-              AND last_authenticity_status IS DISTINCT FROM 'name_unstable'
-            RETURNING hospital_id`,
-          [now, reason, now, hospitalId],
-        );
-        if (transitioned.length > 0) {
+        await lockForErase(tx, hospitalId);
+        if (await markUnreliable(tx, hospitalId, reason)) {
           return purgeRecentSyncsInTx(tx, hospitalId, 24 * 60 * 60 * 1000);
         }
         // Already in name_unstable — refresh timestamp/reason without re-purging.
