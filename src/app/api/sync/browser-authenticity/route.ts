@@ -20,7 +20,7 @@ import type { DatabaseAdapter } from '@/db/adapter';
 import { ensureInit } from '@/lib/ensure-init';
 import { logger } from '@/lib/logger';
 import { requirePushingHospital } from '@/lib/sync-push-guard';
-import { removeUnfollowedHistory } from '@/services/sync/health-history';
+import { removeHistoryOfHospital, removeUnfollowedHistory } from '@/services/sync/health-history';
 import { recordAuthenticityVerdict, type AuthenticityVerdict } from '@/services/sync/polling';
 
 // Wipe rows synced from this hospital within the last `windowMs` so a
@@ -125,6 +125,7 @@ async function purgeRecentSyncsInTx(
     await tx.execute(`DELETE FROM cpd_scores WHERE patient_id IN (${placeholders})`, laborIds);
     await tx.execute(`DELETE FROM cached_patients WHERE id IN (${placeholders})`, laborIds);
   }
+  await removeHistoryOfHospital(tx, hospitalId);
   await removeUnfollowedHistory(tx);
 
   return {

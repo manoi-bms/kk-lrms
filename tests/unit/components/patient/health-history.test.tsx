@@ -88,7 +88,7 @@ describe('conditions and figures', () => {
   it('warns of an earlier high reading without colouring a normal one', () => {
     const early = healthHistory().highlights.earlyBp!;
     const region = highlights({
-      earlyBp: { ...early, raisedBefore: { ...early, sbp: 152, dbp: 96, at: '2025-11-20T02:00:00.000Z' } },
+      raisedBefore: { ...early, sbp: 152, dbp: 96, at: '2025-11-20T02:00:00.000Z', earlierPregnancy: false },
     });
     const shown = fact(region, 'ความดันก่อน 20 สัปดาห์');
     const note = within(shown).getByText('เคยสูง 152/96 เมื่อ 20 พ.ย. 2568');
@@ -98,8 +98,46 @@ describe('conditions and figures', () => {
 
   it('colours the early pressure when that reading itself was high', () => {
     const early = { ...healthHistory().highlights.earlyBp!, sbp: 146, dbp: 92 };
-    const region = highlights({ earlyBp: { ...early, raisedBefore: early } });
+    const region = highlights({ earlyBp: early, raisedBefore: { ...early, earlierPregnancy: false } });
     expect(fact(region, 'ความดันก่อน 20 สัปดาห์')).toHaveAttribute('data-tone', 'danger');
+  });
+
+  it('says when the high pressure was in an earlier pregnancy, also without a reading of this one', () => {
+    const early = healthHistory().highlights.earlyBp!;
+    const region = highlights({
+      earlyBp: null,
+      raisedBefore: { ...early, sbp: 168, dbp: 110, at: '2025-11-20T02:00:00.000Z', earlierPregnancy: true },
+    });
+    const shown = fact(region, 'ความดันก่อน 20 สัปดาห์');
+    expect(shown).toHaveTextContent('—');
+    expect(shown).toHaveTextContent('ครรภ์ก่อนเคยสูง 168/110 เมื่อ 20 พ.ย. 2568');
+  });
+
+  it('does not say "none found" for a hospital whose diagnoses could not be read', () => {
+    const region = highlights({ diagnosesUnread: ['รพ.ศูนย์'] });
+    expect(region).toHaveTextContent('อ่านการวินิจฉัยไม่ได้จาก รพ.ศูนย์');
+    expect(region).not.toHaveTextContent('ไม่พบ');
+  });
+
+  it('says which records were left out because they may be of someone else', () => {
+    expect(card({ otherPersonAt: ['รพ.ศูนย์'] })).toHaveTextContent(
+      'ไม่ได้แสดงข้อมูลบางส่วนจาก รพ.ศูนย์ เพราะเลขบัตรประชาชนตรงกันแต่อายุไม่ตรง อาจเป็นคนละคน กรุณาตรวจเลขบัตรกับโรงพยาบาล',
+    );
+  });
+
+  it('says nothing of the kind when every record is hers', () => {
+    expect(card()).not.toHaveTextContent('อาจเป็นคนละคน');
+  });
+
+  it('gives each hospital its own date', () => {
+    const region = card({
+      sources: [
+        { hospitalName: 'รพ.ชุมชน', syncedAt: '2026-12-25T00:20:00.000Z' },
+        { hospitalName: 'รพ.ศูนย์', syncedAt: '2026-09-03T03:00:00.000Z' },
+      ],
+    });
+    expect(region).toHaveTextContent('รพ.ชุมชน ณ 25 ธ.ค. 2569 07:20');
+    expect(region).toHaveTextContent('รพ.ศูนย์ ณ 3 ก.ย. 2569 10:00');
   });
 
   it('shows her weight gain with where it started', () => {

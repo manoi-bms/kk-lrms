@@ -142,6 +142,16 @@ const byPhase = (e: HistoryEntry) => {
   };
 };
 
+/** Whether the list says more than the table of this pregnancy's antenatal visits. */
+export const goesBeyondAntenatal = (entries: readonly HistoryEntry[]): boolean =>
+  entries.some(
+    (e) =>
+      e.kind !== 'anc' ||
+      e.phase !== 'during' ||
+      e.diagnoses.length > 0 ||
+      [e.pulse, e.respiratoryRate, e.temperature, e.spo2].some((value) => value !== null),
+  );
+
 export function HistoryTable({
   title,
   entries,

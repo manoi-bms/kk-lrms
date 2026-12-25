@@ -398,9 +398,9 @@ export const ANC_LAB_STICKY_POSITIVE_TESTS: readonly AncLabTest[] = [
   'SYPHILIS_UNSPECIFIED',
 ];
 
-/** Words that name HIV or syphilis, in either language. */
+/** Words that name HIV or syphilis, in either language; not hives, shivering or archive. */
 export const HIV_SYPHILIS_WORDS =
-  String.raw`hiv|\bh\W{0,2}i\W{0,2}v\b|เอชไอวี|\baids\b|เอดส์|\bcd4\b|syphilis|ซิฟิลิส|treponem`;
+  String.raw`hiv(?!e([sd]|r\w*)?\b)|\bh\W{0,2}i\W{0,2}v\b|เอชไอวี|\baids\b|เอดส์|\bcd4\b|syphilis|ซิฟิลิส|treponem`;
 
 /**
  * Words that name, or give away, a result only the hospitals caring for her may

@@ -35,8 +35,15 @@ describe('Sarabun is the default font', () => {
 
   it('only src/config/fonts.ts loads fonts: Sarabun, and JetBrains Mono for code', () => {
     expect(filesMatching(/next\/font/)).toEqual(['src/config/fonts.ts']);
-    const names = read('src/config/fonts.ts').match(/import \{([^}]*)\} from 'next\/font\/google'/)?.[1] ?? '';
-    expect(names.split(',').map((n) => n.trim()).filter(Boolean).sort()).toEqual(['JetBrains_Mono', 'Sarabun']);
+    const names =
+      read('src/config/fonts.ts').match(/import \{([^}]*)\} from 'next\/font\/google'/)?.[1] ?? '';
+    expect(
+      names
+        .split(',')
+        .map((n) => n.trim())
+        .filter(Boolean)
+        .sort(),
+    ).toEqual(['JetBrains_Mono', 'Sarabun']);
   });
 
   it('no second font for titles', () => {
@@ -61,13 +68,20 @@ describe('Sarabun is the default font', () => {
   });
 
   it('the code font is used for code only', () => {
-    expect(filesMatching(/\bfont-mono\b/).filter((f) => !f.endsWith('.css')).sort()).toEqual(CODE_FONT_FILES);
+    expect(
+      filesMatching(/\bfont-mono\b/)
+        .filter((f) => !f.endsWith('.css'))
+        .sort(),
+    ).toEqual(CODE_FONT_FILES);
   });
 
   // The crash page replaces the root layout, so it must bring the font itself.
-  it.each(['src/app/layout.tsx', 'src/app/global-error.tsx'])('%s puts the fonts on <html>', (file) => {
-    const src = read(file);
-    expect(src).toMatch(/<html[^>]*className=\{fontVariables\}/);
-    expect(src).toContain("import './globals.css';");
-  });
+  it.each(['src/app/layout.tsx', 'src/app/global-error.tsx'])(
+    '%s puts the fonts on <html>',
+    (file) => {
+      const src = read(file);
+      expect(src).toMatch(/<html[^>]*className=\{fontVariables\}/);
+      expect(src).toContain("import './globals.css';");
+    },
+  );
 });

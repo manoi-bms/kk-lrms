@@ -15,7 +15,7 @@ import { MaternalWatchCard } from '@/components/patient/detail/MaternalWatchCard
 import { NewbornOutcomesCard } from '@/components/patient/detail/NewbornOutcomesCard';
 import { ReferralHistoryCard } from '@/components/patient/detail/ReferralHistoryCard';
 import { HealthHighlightsCard } from '@/components/patient/history/HealthHighlightsCard';
-import { HistoryTable } from '@/components/patient/history/HistoryTable';
+import { goesBeyondAntenatal, HistoryTable } from '@/components/patient/history/HistoryTable';
 import { HistoryTrends } from '@/components/patient/history/HistoryTrends';
 import { CareCard } from '@/components/pregnancy/CareCard';
 import { CareScheduleCard } from '@/components/pregnancy/CareScheduleCard';
@@ -51,12 +51,17 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
     `/api/journeys/${journeyId}`,
     { refreshInterval: REFRESH_INTERVAL_MS },
   );
+  const earlier = useHealthHistory(journeyId);
+  const earlierMutate = earlier.mutate;
   const refresh = useMemo(
-    () => debounceLeadingTrailing(() => void mutate(), SSE_REFRESH_DEBOUNCE_MS),
-    [mutate],
+    () =>
+      debounceLeadingTrailing(() => {
+        void mutate();
+        void earlierMutate();
+      }, SSE_REFRESH_DEBOUNCE_MS),
+    [mutate, earlierMutate],
   );
   useSSE({ onPatientUpdate: refresh, onSyncComplete: refresh });
-  const earlier = useHealthHistory(journeyId);
   const visits = useMemo(() => readVisits(data?.ancVisits ?? []), [data?.ancVisits]);
 
   useSetBreadcrumbs([
@@ -87,8 +92,7 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
   const { journey, referrals, newborns, laborAdmission, serologyWithheld, screening } = data;
   const pregnant = journey.careStage === 'PREGNANCY';
   const delivered = !pregnant && journey.careStage !== 'LABOR';
-  // Antenatal visits have their own table, with what only they record.
-  const otherVisits = (earlier.history?.entries ?? []).filter((e) => e.kind !== 'anc');
+  const everyVisit = earlier.history?.entries ?? [];
 
   return (
     <div className="@container min-h-full bg-surface-page">
@@ -158,8 +162,8 @@ export default function JourneyDetailPage({ params }: { params: Promise<{ journe
               visits={visits}
             />
             <VisitHistory visits={visits} />
-            {otherVisits.length > 0 && (
-              <HistoryTable title="การมาโรงพยาบาลครั้งอื่น" entries={otherVisits} />
+            {goesBeyondAntenatal(everyVisit) && (
+              <HistoryTable title="ทุกครั้งที่มาโรงพยาบาล" entries={everyVisit} />
             )}
             <SectionCard title="ผลตรวจสำคัญ">
               {serologyWithheld && (

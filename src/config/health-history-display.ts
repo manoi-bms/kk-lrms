@@ -10,7 +10,7 @@ export const HISTORY_KIND_TH: Record<HistoryEntryKind, string> = {
 };
 
 export const HISTORY_PHASE_TH: Record<HistoryPhase | 'unknown', string> = {
-  after: 'หลังคลอดครั้งนี้',
+  after: 'หลังครรภ์นี้',
   during: 'ระหว่างครรภ์นี้',
   before: 'ก่อนครรภ์นี้',
   unknown: 'ไม่ทราบช่วงเวลาของครรภ์',

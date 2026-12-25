@@ -38,15 +38,18 @@ export const healthHistory = (over: Partial<HealthHistory> = {}): HealthHistory 
     historyEntry({ id: 'e1', at: '2025-12-01T02:30:00.000Z', phase: 'before', gaWeeks: null }),
   ],
   highlights: {
-    earlyBp: { ...bp, sbp: 116, dbp: 72, gaWeeks: 10, raisedBefore: null },
+    earlyBp: { ...bp, sbp: 116, dbp: 72, gaWeeks: 10 },
+    raisedBefore: null,
     highestBp: { ...bp, sbp: 148, dbp: 94, gaWeeks: 28, raised: 1, measured: 4 },
     weight: {
       first: { kg: 52, at: bp.at, gaWeeks: 10 },
       last: { kg: 60.5, at: '2026-12-01T02:30:00.000Z', gaWeeks: 28 },
     },
     conditions: [],
+    diagnosesUnread: [],
   },
   allergies: { items: [], notes: [], unread: [], withheld: [] },
   sources: [{ hospitalName: 'รพ.ชุมชน', syncedAt: '2026-12-25T00:20:00.000Z' }],
+  otherPersonAt: [],
   ...over,
 });

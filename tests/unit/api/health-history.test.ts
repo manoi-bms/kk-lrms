@@ -103,7 +103,8 @@ describe('POST /api/sync/health-history', () => {
        VALUES (?, ?, 'https://example.test', ?, ?, ?)`,
       [uuidv4(), HOME.id, now, now, now],
     );
-    expect((await send(section())).status).toBe(403);
+    // Not 403: that would stop her tab for good, also after the hospital is set up again.
+    expect((await send(section())).status).toBe(409);
     expect(await visits()).toHaveLength(0);
   });
 

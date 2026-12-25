@@ -5,11 +5,19 @@
 // What never leaves the hospital: visits HOSxP marks as protected, sensitive
 // diagnoses (see src/config/health-history.ts), free text, and which clinic a
 // visit was to. Nothing says that something was left out of a visit.
-import { HISTORY_DAYS, isPrivateText, isShareableDiagnosis } from '@/config/health-history';
+import {
+  HISTORY_DAYS,
+  isPrivateAllergyText,
+  isPrivateText,
+  isShareableDiagnosis,
+  POSTPARTUM_DAYS,
+} from '@/config/health-history';
 import { plausibleBp, plausibleVital, type VitalName } from '@/config/vital-plausibility';
+import { isValidCid13 } from '@/lib/cid';
 import { normalizeHosxpDate } from '@/lib/hosxp-date';
 import {
   inList,
+  isAbort,
   isPlainId,
   orNull,
   thaiTime,
@@ -17,12 +25,6 @@ import {
   type HosxpRunner,
 } from '@/lib/hosxp-query';
 import { numOrNull, strOrNull } from '@/lib/hosxp-row';
-
-export interface HistoryPatient {
-  /** Null for a woman the hospital has no patient record for. */
-  hn: string | null;
-  cid: string;
-}
 
 export type HistoryVisitKind = 'opd' | 'er' | 'ipd';
 
@@ -66,13 +68,16 @@ export interface HistoryWoman {
   /** An entry was left out because its words would reveal a sensitive diagnosis.
    *  Said without its name: a doctor about to prescribe must know to ask. */
   allergyWithheld: boolean;
+  /** False when two records here share her citizen ID but not her first name and
+   *  birthday: it cannot be told which is hers, so nothing about her is sent. */
+  identified: boolean;
 }
 
 export interface HealthHistorySection {
   women: HistoryWoman[];
   /** Every visit of these women was read, so one missing here is gone there. */
   complete: boolean;
-  /** What this HOSxP could answer. */
+  /** What this HOSxP could answer; `allergies` covers the note on the card too. */
   read: { diagnoses: boolean; allergies: boolean; spo2: boolean };
 }
 
@@ -86,6 +91,22 @@ export const HISTORY_WOMEN_PER_REQUEST = 200;
 
 const notProtected = (vn: string) =>
   `NOT EXISTS (SELECT 1 FROM visit_protect vp WHERE vp.vn = ${vn})`;
+
+/** Some women are registered twice at one hospital: two HNs, one citizen ID. */
+const hnsSql = (cids: string[]): string => `
+  SELECT pt.cid, pt.hn, pt.fname, pt.birthday
+    FROM patient pt
+   WHERE pt.cid IN (${inList(cids)})`;
+
+/** Mothers who went home in the last weeks: they are on no current list, but
+ *  high pressure after a birth is as dangerous as before it. */
+const recentMothersSql = (since: string): string => `
+  SELECT DISTINCT pt.cid
+    FROM ipt i
+    INNER JOIN ward w ON w.ward = i.ward AND w.is_maternity_ward = 'Y'
+    INNER JOIN patient pt ON pt.hn = i.hn
+   WHERE i.ipt_admit_type_id = 3
+     AND i.dchdate >= '${since}'`;
 
 const visitsSql = (hns: string[], since: string, spo2: boolean): string => `
   SELECT o.hn, o.vn, o.vstdate, o.vsttime,
@@ -152,8 +173,12 @@ const READINGS = [
   'weightKg',
 ] as const;
 
-/** `diagnoses` is null when they could not be read this time. */
-function toVisit(row: HosxpRow, diagnoses: HistoryDiagnosis[] | null): HistoryVisit | null {
+/** A visit that says nothing is left out, but only when all of it was read. */
+function toVisit(
+  row: HosxpRow,
+  diagnoses: HistoryDiagnosis[],
+  allRead: boolean,
+): HistoryVisit | null {
   const visitNo = strOrNull(row.vn);
   const visitedAt = thaiTime(row.vstdate, strOrNull(row.vsttime) ?? '00:00:00');
   if (!visitNo || !visitedAt) return null;
@@ -171,11 +196,11 @@ function toVisit(row: HosxpRow, diagnoses: HistoryDiagnosis[] | null): HistoryVi
     temperature: real('temperature', row.temperature),
     spo2: real('spo2', row.spo2) ?? real('spo2', row.o2sat),
     weightKg: real('weightKg', row.bw),
-    diagnoses: diagnoses ?? [],
+    diagnoses,
   };
   const saysSomething =
-    kind === 'ipd' || diagnoses?.length !== 0 || READINGS.some((name) => visit[name] !== null);
-  return saysSomething ? visit : null;
+    kind === 'ipd' || diagnoses.length > 0 || READINGS.some((name) => visit[name] !== null);
+  return saysSomething || !allRead ? visit : null;
 }
 
 /** Shareable diagnoses by visit, main ones first, each code once. */
@@ -194,12 +219,16 @@ function byVisit(rows: HosxpRow[]): Map<string, HistoryDiagnosis[]> {
   return found;
 }
 
-function groupByHn<T>(rows: HosxpRow[], read: (row: HosxpRow) => T | null): Map<string, T[]> {
+function groupBy<T>(
+  key: 'hn' | 'cid',
+  rows: HosxpRow[],
+  read: (row: HosxpRow) => T | null,
+): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const row of rows) {
-    const hn = strOrNull(row.hn);
+    const id = strOrNull(row[key]);
     const value = read(row);
-    if (hn && value !== null) groups.set(hn, [...(groups.get(hn) ?? []), value]);
+    if (id && value !== null) groups.set(id, [...(groups.get(id) ?? []), value]);
   }
   return groups;
 }
@@ -213,16 +242,6 @@ async function firstThatWorks(run: HosxpRunner, queries: string[]) {
   return null;
 }
 
-/** Some women are registered twice at one hospital: two HNs, one citizen ID. */
-function groupHns(patients: readonly HistoryPatient[]): Map<string, string[]> {
-  const byCid = new Map<string, string[]>();
-  for (const { hn, cid } of patients) {
-    const own = byCid.get(cid) ?? [];
-    if (hn !== null && isPlainId(hn) && !own.includes(hn)) byCid.set(cid, [...own, hn]);
-  }
-  return byCid;
-}
-
 type AllergyRecord = Pick<HistoryWoman, 'allergies' | 'allergyNote' | 'allergyWithheld'>;
 
 /** Leaves out the entries whose words would reveal a sensitive diagnosis. */
@@ -230,8 +249,10 @@ export function shareableAllergies({
   allergies,
   allergyNote,
 }: Omit<AllergyRecord, 'allergyWithheld'>): AllergyRecord {
-  const shared = allergies?.filter((a) => !isPrivateText(`${a.agent ?? ''} ${a.symptom ?? ''}`));
-  const noteHeld = allergyNote !== null && isPrivateText(allergyNote);
+  const shared = allergies?.filter(
+    ({ agent, symptom }) => !isPrivateAllergyText(`${agent ?? ''} ${symptom ?? ''}`),
+  );
+  const noteHeld = allergyNote !== null && isPrivateAllergyText(allergyNote);
   return {
     allergies: shared ?? null,
     allergyNote: noteHeld ? null : allergyNote,
@@ -239,16 +260,53 @@ export function shareableAllergies({
   };
 }
 
-/** One batch, at most HISTORY_WOMEN_PER_REQUEST women. Null when there is nobody
- *  to ask about or visits could not be read. */
+const daysAgo = (days: number) =>
+  new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+
+export async function recentMothers(run: HosxpRunner): Promise<string[]> {
+  const rows = await run(recentMothersSql(daysAgo(POSTPARTUM_DAYS))).catch(orNull);
+  return (rows ?? []).flatMap((row) => strOrNull(row.cid) ?? []);
+}
+
+/** One batch, at most HISTORY_WOMEN_PER_REQUEST women by citizen ID. Null when
+ *  there is nobody to ask about, or when their HNs or visits could not be read. */
 export async function pullHealthHistory(
   run: HosxpRunner,
-  patients: readonly HistoryPatient[],
+  cids: readonly string[],
 ): Promise<HealthHistorySection | null> {
-  const hnsByCid = groupHns(patients);
+  const asked = [...new Set(cids)].filter(isValidCid13);
+  if (asked.length === 0) return null;
+  // The server takes one request as all she has here, so every HN counts, also
+  // one that is on no current list.
+  const registered = await run(hnsSql(asked)).catch(orNull);
+  const recordsByCid = groupBy('cid', registered ?? [], (row) => {
+    const hn = strOrNull(row.hn);
+    const name = strOrNull(row.fname);
+    const born = normalizeHosxpDate(strOrNull(row.birthday))?.slice(0, 10);
+    return hn && isPlainId(hn) ? { hn, person: name && born ? `${name}|${born}` : null } : null;
+  });
+  const isOnePerson = (records: Array<{ person: string | null }>) =>
+    records.length === 1 ||
+    (records[0].person !== null && records.every((r) => r.person === records[0].person));
+  const hnsByCid = new Map(
+    [...recordsByCid].map(([cid, own]) => [cid, isOnePerson(own) ? own.map((r) => r.hn) : []]),
+  );
+  if (hnsByCid.size === 0) return null;
+  const unidentified = [...hnsByCid].flatMap(([cid, own]) => (own.length === 0 ? [cid] : []));
+  const nobody: HistoryWoman[] = unidentified.map((cid) => ({
+    cid,
+    visits: [],
+    allergies: null,
+    allergyNote: null,
+    allergyWithheld: false,
+    identified: false,
+  }));
   const hns = [...hnsByCid.values()].flat();
-  if (hns.length === 0) return null;
-  const since = new Date(Date.now() - HISTORY_DAYS * 86_400_000).toISOString().slice(0, 10);
+  if (hns.length === 0) {
+    const read = { diagnoses: true, allergies: true, spo2: true };
+    return { women: nobody, complete: true, read };
+  }
+  const since = daysAgo(HISTORY_DAYS);
 
   const visits = await firstThatWorks(run, [
     visitsSql(hns, since, true),
@@ -267,25 +325,41 @@ export async function pullHealthHistory(
   const diagnoses = byVisit([...(seen ?? []), ...(admitted ?? [])]);
   // A visit can come back twice if a joined table holds it twice.
   const once = new Map(visits.rows.map((row) => [strOrNull(row.vn), row]));
-  const visitsByHn = groupByHn([...once.values()], (row) =>
-    toVisit(row, diagnoses.get(strOrNull(row.vn) ?? '') ?? (diagnosesRead ? [] : null)),
+  const spo2Read = visits.index === 0;
+  const visitsByHn = groupBy('hn', [...once.values()], (row) =>
+    toVisit(row, diagnoses.get(strOrNull(row.vn) ?? '') ?? [], diagnosesRead && spo2Read),
   );
-  const allergiesByHn = groupByHn(allergies?.rows ?? [], (row): HistoryAllergy | null => {
+  const allergiesByHn = groupBy('hn', allergies?.rows ?? [], (row): HistoryAllergy | null => {
     const [agent, symptom] = [strOrNull(row.agent), strOrNull(row.symptom)];
     return agent || symptom ? { agent, symptom } : null;
   });
-  const notesByHn = groupByHn(notes ?? [], (row) => strOrNull(row.drugallergy));
+  const notesByHn = groupBy('hn', notes ?? [], (row) => strOrNull(row.drugallergy));
+  /** An empty list says "none recorded", which takes both answers to know. */
+  const allergiesOf = (own: string[]) => {
+    const listed = own.flatMap((hn) => allergiesByHn.get(hn) ?? []);
+    return allergies && (notes || listed.length > 0) ? listed : null;
+  };
   return {
-    women: [...hnsByCid].map(([cid, own]) => ({
-      cid,
-      visits: own.flatMap((hn) => visitsByHn.get(hn) ?? []),
-      ...shareableAllergies({
-        allergies: allergies ? own.flatMap((hn) => allergiesByHn.get(hn) ?? []) : null,
-        allergyNote: own.flatMap((hn) => notesByHn.get(hn) ?? []).join(', ') || null,
-      }),
-    })),
+    women: [
+      ...nobody,
+      ...[...hnsByCid]
+        .filter(([, own]) => own.length > 0)
+        .map(([cid, own]) => ({
+          cid,
+          visits: own.flatMap((hn) => visitsByHn.get(hn) ?? []),
+          ...shareableAllergies({
+            allergies: allergiesOf(own),
+            allergyNote: own.flatMap((hn) => notesByHn.get(hn) ?? []).join(', ') || null,
+          }),
+          identified: true,
+        })),
+    ],
     complete: visits.rows.length < HISTORY_VISIT_ROW_LIMIT,
-    read: { diagnoses: diagnosesRead, allergies: allergies !== null, spo2: visits.index === 0 },
+    read: {
+      diagnoses: diagnosesRead,
+      allergies: allergies !== null && notes !== null,
+      spo2: spo2Read,
+    },
   };
 }
 
@@ -296,26 +370,59 @@ export interface HistorySent {
 }
 
 /**
- * Pulls and sends the history in small requests of their own. It is large and
- * changes slowly, so it must never delay or break the main push. Throws when a
- * request is refused; what was sent before that is kept.
+ * Pulls and sends the history in small requests of their own: it is large and
+ * changes slowly. Null when the hospital could not answer. A refused request
+ * does not keep the other women waiting; it is thrown at the end.
  */
 export async function sendHealthHistory(
   run: HosxpRunner,
-  patients: readonly HistoryPatient[],
+  cids: readonly string[],
   post: (section: HealthHistorySection) => Promise<void>,
 ): Promise<HistorySent | null> {
   const sent: HistorySent = { women: 0, visits: 0, complete: true };
-  // By woman, not by HN: the server takes one request as all of her visits here.
-  const women = [...groupHns(patients)].map(([cid, hns]) => hns.map((hn) => ({ hn, cid })));
+  const refused: unknown[] = [];
+  const women = [...new Set(cids)];
   for (let from = 0; from < women.length; from += HISTORY_WOMEN_PER_REQUEST) {
-    const batch = women.slice(from, from + HISTORY_WOMEN_PER_REQUEST).flat();
-    const section = await pullHealthHistory(run, batch);
+    const section = await pullHealthHistory(
+      run,
+      women.slice(from, from + HISTORY_WOMEN_PER_REQUEST),
+    );
     if (!section) return null;
-    await post(section);
+    try {
+      await post(section);
+    } catch (err) {
+      if (isAbort(err)) throw err;
+      refused.push(err);
+      continue;
+    }
     sent.women += section.women.length;
     sent.visits += section.women.reduce((n, w) => n + w.visits.length, 0);
     sent.complete &&= section.complete;
   }
+  if (refused.length > 0) throw refused[0];
   return sent;
+}
+
+/**
+ * Decides when to send, and runs one at a time. Nobody has to wait for it: the
+ * next sync of the labour ward must not. A failure is only said in the console
+ * and tried again sooner; its text may quote a query, so it is left out.
+ */
+export function historySchedule() {
+  let nextAt = 0;
+  let running = false;
+  return async (send: () => Promise<HistorySent | null>): Promise<void> => {
+    if (running || Date.now() < nextAt) return;
+    running = true;
+    let sent: HistorySent | null = null;
+    let reason = 'HOSxP did not answer';
+    try {
+      sent = await send();
+    } catch (err) {
+      reason = err instanceof Error ? err.name : 'refused';
+    }
+    running = false;
+    nextAt = Date.now() + (sent ? HISTORY_PULL_INTERVAL_MS : HISTORY_RETRY_MS);
+    if (!sent) console.warn(`[health-history] not sent (${reason}); trying again later`);
+  };
 }

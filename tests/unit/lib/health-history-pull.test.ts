@@ -1,16 +1,20 @@
 // Past visits, diagnoses and drug allergies of the women being followed, read
 // in the hospital's browser.
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  HISTORY_PULL_INTERVAL_MS,
+  HISTORY_RETRY_MS,
   HISTORY_VISIT_ROW_LIMIT,
+  historySchedule,
   pullHealthHistory,
+  recentMothers,
   sendHealthHistory,
   type HealthHistorySection,
-  type HistoryPatient,
+  type HistorySent,
 } from '@/lib/health-history-pull';
 
 type Row = Record<string, unknown>;
-const mali: HistoryPatient = { hn: '000012', cid: '1100500090006' };
+const mali = '1100500090006';
 
 const visit = (over: Row = {}): Row => ({
   hn: '000012',
@@ -31,8 +35,11 @@ const visit = (over: Row = {}): Row => ({
   ...over,
 });
 
+/** Made-up: Mali is HN 000012, anyone else goes by the end of her citizen ID. */
+const hnOf = (cid: string) => (cid === mali ? '000012' : String(Number(cid.slice(-4)) + 1));
+
 /** Answers each query by the table it reads. */
-function hospital(answers: { visits?: Row[] | Error; dx?: Row[] | Error; admitDx?: Row[]; allergy?: Row[] | Error; note?: Row[] }) {
+function hospital(answers: { visits?: Row[] | Error; dx?: Row[] | Error; admitDx?: Row[]; allergy?: Row[] | Error; note?: Row[] | Error; hns?: Row[] | Error }) {
   const seen: string[] = [];
   const run = vi.fn(async (sql: string): Promise<Row[]> => {
     seen.push(sql);
@@ -42,8 +49,10 @@ function hospital(answers: { visits?: Row[] | Error; dx?: Row[] | Error; admitDx
         ? answers.admitDx
         : /FROM opd_allergy/.test(sql)
           ? answers.allergy
-          : /FROM patient/.test(sql)
-            ? answers.note
+          : /pt\.cid IN/.test(sql)
+            ? (answers.hns ?? [...sql.matchAll(/'(\d{13})'/g)].map(([, cid]) => ({ cid, hn: hnOf(cid), fname: 'มาลี', birthday: '1998-02-03' })))
+            : /FROM patient/.test(sql)
+              ? answers.note
             : answers.visits;
     if (pick instanceof Error) throw pick;
     return pick ?? [];
@@ -75,7 +84,7 @@ describe('reading past visits', () => {
     expect(section).toMatchObject({ complete: true });
     expect(section!.women).toEqual([
       expect.objectContaining({
-        cid: mali.cid,
+        cid: mali,
         visits: [
           {
             visitNo: '690101080000',
@@ -127,11 +136,34 @@ describe('reading past visits', () => {
   it('reads an older HOSxP that has no SpO2 columns', async () => {
     const run = vi.fn(async (sql: string): Promise<Row[]> => {
       if (/spo2|o2sat/.test(sql)) throw new Error('Unknown column');
+      if (/pt\.cid IN/.test(sql)) return [{ cid: mali, hn: '000012', fname: 'มาลี', birthday: null }];
       return /FROM ovst o/.test(sql) ? [visit({ spo2: undefined, o2sat: undefined })] : [];
     });
     const { women, read } = (await pullHealthHistory(run, [mali]))!;
     expect(women[0].visits[0]).toMatchObject({ sbp: 118, spo2: null });
     expect(read).toMatchObject({ diagnoses: true, spo2: false });
+  });
+
+  it('keeps a visit that may only have had an SpO2 when that could not be read', async () => {
+    const { run } = hospital({ visits: [visit({ bps: null, bpd: null, pulse: null, rr: null, temperature: null, bw: null, o2sat: null })] });
+    run.mockImplementationOnce(async () => [{ cid: mali, hn: '000012', fname: 'ก', birthday: null }]);
+    run.mockImplementationOnce(async () => Promise.reject(new Error('timeout')));
+    const section = (await pullHealthHistory(run, [mali]))!;
+    expect(section.read.spo2).toBe(false);
+    expect(section.women[0].visits).toHaveLength(1);
+  });
+
+  it('asks who went home from the labour ward in the last six weeks', async () => {
+    const run = vi.fn(async (): Promise<Row[]> => [{ cid: mali }, { cid: null }]);
+    expect(await recentMothers(run)).toEqual([mali]);
+    const [sql] = run.mock.calls[0] as unknown as [string];
+    const from = /dchdate >= '([\d-]+)'/.exec(sql)![1];
+    expect(Math.round((Date.now() - Date.parse(from)) / 86_400_000)).toBeOneOf([42, 43]);
+    expect(sql).toMatch(/ipt_admit_type_id = 3/);
+  });
+
+  it('goes on without them when that cannot be read', async () => {
+    expect(await recentMothers(async () => Promise.reject(new Error('timeout')))).toEqual([]);
   });
 
   it('is not complete when a query hit its limit', async () => {
@@ -149,17 +181,17 @@ describe('reading past visits', () => {
   it('asks nothing when there is nobody to ask about, and puts only plain numbers in the query', async () => {
     const { run } = hospital({});
     expect(await pullHealthHistory(run, [])).toBeNull();
-    expect(await pullHealthHistory(run, [{ hn: "1' OR '1'='1", cid: mali.cid }])).toBeNull();
+    expect(await pullHealthHistory(run, ["1' OR '1'='1"])).toBeNull();
     expect(run).not.toHaveBeenCalled();
+    const odd = hospital({ hns: [{ cid: mali, hn: "1' OR '1'='1" }] });
+    expect(await pullHealthHistory(odd.run, [mali])).toBeNull();
+    expect(odd.run).toHaveBeenCalledTimes(1);
   });
 
 });
 
 describe('sending the history', () => {
-  const many = Array.from({ length: 450 }, (_, i) => ({
-    hn: String(i + 1),
-    cid: String(10 ** 12 + i),
-  }));
+  const many = Array.from({ length: 450 }, (_, i) => String(10 ** 12 + i));
 
   it('sends a large register in several small requests, each on its own', async () => {
     const { run, seen } = hospital({});
@@ -169,20 +201,48 @@ describe('sending the history', () => {
     expect(seen.filter((s) => /FROM ovst o/.test(s))).toHaveLength(3);
   });
 
-  it('keeps a woman registered twice in one request, as one woman', async () => {
+  it('finds every HN she has at the hospital, also one no list mentions now', async () => {
     const { run } = hospital({
+      hns: [
+        { cid: mali, hn: '000012', fname: 'มาลี', birthday: '1998-02-03' },
+        { cid: mali, hn: '9', fname: 'มาลี ', birthday: '1998-02-03T00:00:00.000Z' },
+      ],
       visits: [visit({ vn: '1' }), visit({ vn: '2', hn: '9' })],
       allergy: [{ hn: '9', agent: 'Penicillin', symptom: null }],
     });
-    const others = many.slice(100, 300);
     const sections: HealthHistorySection[] = [];
-    await sendHealthHistory(run, [mali, ...others, { hn: '9', cid: mali.cid }], async (s) => {
-      sections.push(s);
+    // She is on both the labour and the antenatal list.
+    await sendHealthHistory(run, [mali, mali], async (s) => void sections.push(s));
+    expect(sections.flatMap((s) => s.women)).toHaveLength(1);
+    expect(sections[0].women[0].visits.map((v) => v.visitNo)).toEqual(['1', '2']);
+    expect(sections[0].women[0].allergies).toEqual([{ agent: 'Penicillin', symptom: null }]);
+  });
+
+  it.each([
+    ['another first name', { fname: 'สุดา', birthday: '1998-02-03' }],
+    ['another birthday', { fname: 'มาลี', birthday: '1990-02-03' }],
+    ['no birthday', { fname: 'มาลี', birthday: null }],
+  ])('mixes no two women who share a citizen ID by mistake: %s', async (_, second) => {
+    const { run, seen } = hospital({
+      hns: [
+        { cid: mali, hn: '000012', fname: 'มาลี', birthday: '1998-02-03' },
+        { cid: mali, hn: '9', ...second },
+      ],
+      visits: [visit({ vn: '1' }), visit({ vn: '2', hn: '9' })],
+      allergy: [{ hn: '9', agent: 'Penicillin', symptom: null }],
     });
-    const hers = sections.flatMap((s) => s.women).filter((w) => w.cid === mali.cid);
-    expect(hers).toHaveLength(1);
-    expect(hers[0].visits.map((v) => v.visitNo)).toEqual(['1', '2']);
-    expect(hers[0].allergies).toEqual([{ agent: 'Penicillin', symptom: null }]);
+    const section = (await pullHealthHistory(run, [mali]))!;
+    expect(section.women).toEqual([
+      expect.objectContaining({ cid: mali, identified: false, visits: [], allergies: null }),
+    ]);
+    // Names and birthdays are only compared here; neither is sent.
+    expect(JSON.stringify(section)).not.toMatch(/มาลี|สุดา|1998/);
+    expect(seen).toHaveLength(1);
+  });
+
+  it('sends nothing when her HNs cannot be read, so nothing is taken for deleted', async () => {
+    const { run } = hospital({ hns: new Error('timeout'), visits: [visit()] });
+    expect(await pullHealthHistory(run, [mali])).toBeNull();
   });
 
   it('stops at a hospital whose visits cannot be read', async () => {
@@ -197,6 +257,54 @@ describe('sending the history', () => {
     await expect(
       sendHealthHistory(run, [mali], async () => Promise.reject(new Error('HTTP 500'))),
     ).rejects.toThrow('HTTP 500');
+  });
+
+  it('still sends the other women when one request is refused', async () => {
+    const { run } = hospital({});
+    const post = vi.fn(async () => {}).mockRejectedValueOnce(new Error('HTTP 500'));
+    await expect(sendHealthHistory(run, many, post)).rejects.toThrow('HTTP 500');
+    expect(post).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('when the history is sent', () => {
+  const sent = { women: 1, visits: 1, complete: true };
+  beforeEach(() => vi.useFakeTimers({ now: new Date('2026-12-25T02:00:00Z') }));
+  afterEach(() => vi.useRealTimers());
+  const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+
+  it('runs once an hour, and sooner after a failure', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const start = historySchedule();
+    const send = vi.fn(async (): Promise<HistorySent | null> => sent);
+    await start(send);
+    await start(send);
+    expect(send).toHaveBeenCalledTimes(1);
+    later(HISTORY_PULL_INTERVAL_MS);
+    send.mockRejectedValueOnce(new Error('patient 000012: HTTP 500'));
+    await start(send);
+    // Said where the hospital can see it, without the text of the error.
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('000012');
+    later(HISTORY_RETRY_MS);
+    send.mockResolvedValueOnce(null);
+    await start(send);
+    expect(warn).toHaveBeenCalledTimes(2);
+    later(HISTORY_RETRY_MS);
+    await start(send);
+    expect(send).toHaveBeenCalledTimes(4);
+  });
+
+  it('never runs twice at once, however long one takes', async () => {
+    const start = historySchedule();
+    let finish = (_: HistorySent) => {};
+    const send = vi.fn(() => new Promise<HistorySent>((resolve) => (finish = resolve)));
+    const first = start(send);
+    later(2 * HISTORY_PULL_INTERVAL_MS);
+    await start(send);
+    expect(send).toHaveBeenCalledTimes(1);
+    finish(sent);
+    await first;
   });
 });
 
@@ -265,6 +373,17 @@ describe('reading drug allergies', () => {
     expect((await pullHealthHistory(none.run, [mali]))!.women[0].allergies).toEqual([]);
     const failed = hospital({ visits: [visit()], allergy: new Error('no table') });
     expect((await pullHealthHistory(failed.run, [mali]))!.women[0].allergies).toBeNull();
+  });
+
+  it('does not say "none recorded" when the note on the card could not be read', async () => {
+    const note = new Error('timeout');
+    const empty = (await pullHealthHistory(hospital({ visits: [visit()], note }).run, [mali]))!;
+    expect(empty.women[0].allergies).toBeNull();
+    expect(empty.read.allergies).toBe(false);
+    const allergy = [{ hn: '000012', agent: 'Penicillin', symptom: null }];
+    const listed = (await pullHealthHistory(hospital({ allergy, note }).run, [mali]))!;
+    expect(listed.women[0].allergies).toEqual([{ agent: 'Penicillin', symptom: null }]);
+    expect(listed.read.allergies).toBe(false);
   });
 
   it('does not name a drug that would reveal HIV, but says that something is held back', async () => {

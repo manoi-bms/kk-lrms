@@ -7,12 +7,12 @@ import { isRestrictedDiagnosisCode } from '@/config/anc-risk-rules';
 /** Long enough to hold her blood pressure from before this pregnancy, which
  *  tells chronic hypertension from the kind that pregnancy brings. */
 export const HISTORY_DAYS = 730;
+/** How long after a birth her pressure still belongs to that pregnancy. */
+export const POSTPARTUM_DAYS = 42;
 
 /**
  * The diagnoses a hospital may share, by ICD-10 without the dot. A list of what
- * is allowed, so a code nobody thought of stays in the hospital: codes for an
- * organ can also name syphilis or chlamydia (N74, I98, M73, K67), and some
- * infections and tumours point to HIV (B59, C46).
+ * is allowed, so a code nobody thought of stays in the hospital.
  */
 const SHARED_ICD10 = new RegExp(
   `^(${[
@@ -20,30 +20,59 @@ const SHARED_ICD10 = new RegExp(
     'C|D[0-4]', // tumours
     'D5[0-359]|D[67]|E', // blood, hormones, metabolism
     'G[3-9]|H53|I[0-8]|I9[5-7]|J|K[0-59]|K6[0-6]|K[78]|L|M|N|O|R', // body systems, pregnancy
+    'Q2[0-8]|Q51|Q6[0-4]|Q874', // born with: heart, womb, kidneys, Marfan syndrome
     'S|T[0-2]|T3[0-5]|T78|T8', // injuries, allergic reactions
-    'Z225|Z3[2-9]|Z86[0237]|Z87|Z88|Z9[0458]', // carrier, pregnancy care, past illness
+    'Z225|Z3[2-9]|Z86[037]|Z87|Z88|Z9[0458]|Z921', // carrier, pregnancy care, past illness
   ].join('|')})`,
 );
 
 /**
  * Not shared although the list above would allow them, on top of the HIV,
- * syphilis and chromosome codes: sexually transmitted infections, also in
- * pregnancy or by organ; tumours that point to HIV; mental disorder in
- * pregnancy, suicidal thoughts and drug findings; induced abortion.
+ * syphilis and chromosome codes. Losing a baby is shared: it is obstetric
+ * history. An abortion is not, nor what followed when the code does not say which.
  */
-const PRIVATE_ICD10 = /^(O98[23]|N(16|29|33|51|74)|M(01|03|73)|C46|O993|R4[56]|R78|O0[4-7])/;
+const PRIVATE_ICD10 = new RegExp(
+  `^(${[
+    // An organ affected by another disease: often how syphilis, chlamydia,
+    // herpes or HIV is coded. The diabetic ones are let through below.
+    'D77|E35|E90|G(46|53|55|59|63|73|94|99)|I(32|39|41|43|52|68|79)|J(17|91|99)',
+    'K(23|67|77|87|93)|L(14|45|54|62|86|99)|M(01|03|07|09|14|36|49|63|68|73|82|90)',
+    'N(08|16|22|29|33|37|51|74|77)',
+    'O98[23]|M023|R762', // sexually transmitted infections
+    'A072|A073|A31|A812|B371|B375|B377|B378|B582|C46', // point to HIV
+    'O352|Z360|Z361', // the baby's inherited disease or chromosomes
+    'O993|R4[4-6]|R78', // mental disorder, suicidal thoughts, drugs
+    'E244|G312|G621|G721|I426|K292|K70|K852|K860|O354|O355', // alcohol and drugs
+    'O0[4-8]', // abortion
+    'S302|S314|Z357', // possible assault, social problems
+  ].join('|')})`,
+);
+const DIABETIC_ORGAN = /^(G590|G632|G730|G990|I792|M142|M146|N083)/;
 
-/** Medicines for HIV, by name or usual abbreviation. */
-const HIV_MEDICINES =
-  'antiretrovir|ต้านไวรัส|tenofovir|lamivudine|emtricitabine|efavirenz|nevirapine|zidovudine|' +
-  'stavudine|didanosine|abacavir|dolutegravir|raltegravir|bictegravir|lopinavir|ritonavir|' +
-  'atazanavir|darunavir|rilpivirine|etravirine|gpo-?\\s*vir|' +
-  '\\b(arv|haart|azt|zdv|3tc|d4t|tdf|taf|ftc|efv|nvp|dtg|lpv|rpv|tld)\\b';
+/** Medicines for HIV, by name, brand or usual abbreviation, in either language. */
+const HIV_MEDICINES = [
+  'antiretrovir|gpo-?\\s*vir|ต้านไวรัส',
+  '\\w+(vudine|tegravir|navir|virenz|virine|fovir)',
+  'nevirapine|didanosine|abacavir|emtricitabine|maraviroc|enfuvirtide',
+  'kaletra|aluvia|truvada|stocrin|sustiva|atripla|reyataz|prezista|isentress|tivicay|triumeq',
+  'ziagen|epzicom|kivexa|edurant|intelence|biktarvy|descovy|genvoya|stribild|complera|odefsey',
+  'juluca|dovato|zerit|videx|hivid|celsentri|fuzeon|teno-?em|kocitaf|emtriva',
+  '(?<![a-z])(arv|haart|azt|zdv|3tc|d4t|ddi|tdf|taf|ftc|efv|nvp|dtg|lpv|atv|drv)(?![a-z])',
+  '(?<![a-z])(rpv|tld|tle)(?![a-z])',
+  'วูดีน|วูดิน|ไวเรน|วิราปี',
+].join('|');
 
 const PRIVATE_TEXT = new RegExp(
-  `${HIV_SYPHILIS_WORDS}|${HIV_MEDICINES}|` +
-    'gonor|gonoc|หนองใน|chlamyd|venereal|sexually transmitted|กามโรค|ทางเพศสัมพันธ์|' +
-    'thalass|h(a)?emoglobin [eh]\\b|ธาลัส|ทาลัส',
+  [
+    HIV_SYPHILIS_WORDS,
+    HIV_MEDICINES,
+    '\\b(vdrl|rpr|tpha|tppa)\\b',
+    'gonor|gonoc|หนองใน|chlamyd|venereal|sexually transmitted|กามโรค|ทางเพศสัมพันธ์',
+    'thalass|\\b(alpha|beta|[ab])?-?thal\\b|\\bh(b|a?emoglobin)[ -]*[eh]\\b|ธาลัส|ทาลัส',
+    'จิตเวช|โรคจิต|ซึมเศร้า|ไบโพลาร์|psychiatr|schizo|bipolar|depressive',
+    'สารเสพติด|ยาบ้า|ยาไอซ์|amphetamine|methadone|heroin',
+    'ทำแท้ง|ยุติการตั้งครรภ์|induced abortion|ข่มขืน|\\brape\\b|sexual abuse',
+  ].join('|'),
   'i',
 );
 
@@ -51,11 +80,41 @@ const PRIVATE_TEXT = new RegExp(
  *  above hold back. */
 export const isPrivateText = (text: string): boolean => PRIVATE_TEXT.test(text);
 
+/** Medicines given for mental illness and little else. */
+const PSYCHIATRIC_MEDICINES = new RegExp(
+  [
+    '\\w+(peridone|peridol|zapine|tiapine|oxetine|opram|phenazine)',
+    'sertraline|venlafaxine|aripiprazole|lithium',
+  ].join('|'),
+  'i',
+);
+
+/** Words with "vir" or "เวียร์" in them that have nothing to do with HIV. */
+const OTHER_VIR_WORDS = new RegExp(
+  [
+    'vir(us|al|a?emi|gin|idans|ul)|environ',
+    '\\w*clovir|zovirax|\\w+amivir|favipiravir|molnupiravir|remdesivir|nirmatrelvir',
+    'sofosbuvir|\\w+asvir|entecavir|ribavirin|baloxavir',
+    'โคลเวียร์|ทามิเวียร์|พิราเวียร์|เดซิเวียร์',
+  ].join('|'),
+  'gi',
+);
+
+/** As above, for allergies. Most HIV medicines end in "-vir" and new brands keep
+ *  coming, so any such word counts unless it is known to be something else. */
+export const isPrivateAllergyText = (text: string): boolean =>
+  isPrivateText(text) ||
+  PSYCHIATRIC_MEDICINES.test(text) ||
+  /vir|เวียร์/i.test(text.replace(OTHER_VIR_WORDS, ''));
+
 const undotted = (code: string) => code.trim().toUpperCase().replace('.', '');
 
 export function isShareableDiagnosis(code: string | null | undefined): boolean {
   if (!code || isRestrictedDiagnosisCode(code)) return false;
-  return SHARED_ICD10.test(undotted(code)) && !PRIVATE_ICD10.test(undotted(code));
+  const plain = undotted(code);
+  return (
+    DIABETIC_ORGAN.test(plain) || (SHARED_ICD10.test(plain) && !PRIVATE_ICD10.test(plain))
+  );
 }
 
 export interface LongTermCondition {
@@ -66,12 +125,21 @@ export interface LongTermCondition {
 /** Conditions that change how a pregnancy is cared for, most relevant first. */
 const CONDITIONS: ReadonlyArray<LongTermCondition & { icd10: RegExp }> = [
   { key: 'chronic_ht', label: 'ความดันโลหิตสูงเรื้อรัง', icd10: /^(I1[0-5]|O1[01])/ },
-  { key: 'pregnancy_ht', label: 'ความดันสูงขณะตั้งครรภ์', icd10: /^O1[3-6]/ },
+  { key: 'pregnancy_ht', label: 'ความดันสูงขณะตั้งครรภ์', icd10: /^O1[13-6]/ },
   { key: 'diabetes', label: 'เบาหวาน', icd10: /^(E1[0-4]|O24[0-3])/ },
   { key: 'gdm', label: 'เบาหวานขณะตั้งครรภ์', icd10: /^O24[49]?$/ },
-  { key: 'heart', label: 'โรคหัวใจ', icd10: /^(I0[5-9]|I2\d|I3[0-9]|I4\d|I5[0-2]|O994)/ },
-  { key: 'clot', label: 'ลิ่มเลือดหรือการแข็งตัวของเลือดผิดปกติ', icd10: /^(I26|I8[0-2]|D6[5-9]|O22[235]|O88)/ },
-  { key: 'kidney', label: 'โรคไต', icd10: /^(N0\d|N1[0-9]|O26[8]3)/ },
+  {
+    key: 'heart',
+    label: 'โรคหัวใจ',
+    icd10: /^(I0[5-9]|I2[0-57]|I3[0-9]|I4\d|I5[0-2]|O994|Q2[0-6])/,
+  },
+  {
+    key: 'clot',
+    label: 'ลิ่มเลือดหรือการแข็งตัวของเลือดผิดปกติ',
+    icd10: /^(I26|I8[0-2]|D6[5-9]|O22[235]|O88)/,
+  },
+  { key: 'kidney', label: 'โรคไต', icd10: /^(N0\d|N1[13-9])/ },
+  { key: 'kidney_infection', label: 'กรวยไตอักเสบ', icd10: /^(N10|N12|O230)/ },
   { key: 'thyroid', label: 'โรคไทรอยด์', icd10: /^E0[0-7]/ },
   { key: 'autoimmune', label: 'โรคภูมิคุ้มกันทำลายตนเอง', icd10: /^(M32|M0[5-9]|M3[0-6])/ },
   { key: 'epilepsy', label: 'โรคลมชัก', icd10: /^G4[01]/ },
@@ -80,7 +148,7 @@ const CONDITIONS: ReadonlyArray<LongTermCondition & { icd10: RegExp }> = [
   // Decides which medicines are safe for her and the baby.
   { key: 'g6pd', label: 'ภาวะพร่องเอนไซม์ G6PD', icd10: /^D550/ },
   { key: 'anaemia', label: 'โลหิตจาง', icd10: /^(D5[0-3]|D6[0-4]|O990)/ },
-  { key: 'uterine_scar', label: 'มีแผลผ่าตัดที่มดลูก', icd10: /^O342/ },
+  { key: 'uterine_scar', label: 'มีแผลผ่าตัดที่มดลูก', icd10: /^(O342|O757|O82|O842)/ },
 ];
 
 /** Each condition once, in the order above. */

@@ -2,7 +2,7 @@
 // cached_health_visits and cached_health_profiles.
 import { randomUUID } from 'crypto';
 import type { DatabaseAdapter } from '@/db/adapter';
-import { isPrivateText, isShareableDiagnosis } from '@/config/health-history';
+import { HISTORY_DAYS, isPrivateText, isShareableDiagnosis } from '@/config/health-history';
 import { plausibleBp, plausibleVital, type VitalName } from '@/config/vital-plausibility';
 import { hashCid, isValidCid13 } from '@/lib/cid';
 import { decrypt, encrypt, getEncryptionKey, keyedContentHash } from '@/lib/encryption';
@@ -21,6 +21,8 @@ import { isPlainId } from '@/lib/hosxp-query';
 const MAX_VISITS_PER_WOMAN = 1000;
 const MAX_PER_VISIT = 50;
 const MAX_TEXT = 300;
+/** A drug cut off the end of the note would go unnoticed. */
+const MAX_NOTE = 4000;
 
 type Raw = Record<string, unknown>;
 const isRecord = (v: unknown): v is Raw => typeof v === 'object' && v !== null;
@@ -82,7 +84,7 @@ function parseWoman(raw: unknown): HistoryWoman[] {
     allergies: Array.isArray(raw.allergies)
       ? raw.allergies.slice(0, MAX_PER_VISIT).flatMap(parseAllergy)
       : null,
-    allergyNote: text(raw.allergyNote),
+    allergyNote: text(raw.allergyNote, MAX_NOTE),
   });
   return [
     {
@@ -90,6 +92,7 @@ function parseWoman(raw: unknown): HistoryWoman[] {
       visits: list(raw.visits, MAX_VISITS_PER_WOMAN).flatMap(parseVisit),
       ...allergies,
       allergyWithheld: allergies.allergyWithheld || raw.allergyWithheld === true,
+      identified: raw.identified === true,
     },
   ];
 }
@@ -220,7 +223,8 @@ async function persistVisits(
         temperature: v.temperature,
         spo2: v.spo2,
         weight_kg: v.weightKg,
-        diagnoses: v.diagnoses.length > 0 ? encrypt(JSON.stringify(v.diagnoses), encryptionKey) : null,
+        diagnoses:
+          v.diagnoses.length > 0 ? encrypt(JSON.stringify(v.diagnoses), encryptionKey) : null,
         content_hash: contentHash,
         synced_at: now,
       };
@@ -254,6 +258,7 @@ async function persistProfiles(
   tx: DatabaseAdapter,
   hospitalId: string,
   women: ReadonlyMap<string, HistoryWoman>,
+  read: HealthHistorySection['read'],
   now: string,
 ): Promise<void> {
   const encryptionKey = getEncryptionKey();
@@ -267,19 +272,25 @@ async function persistProfiles(
     secret(w.allergies),
     secret(w.allergyNote),
     w.allergyWithheld,
+    read.diagnoses && w.identified,
     now,
   ]);
-  // Null allergies mean "could not be read", so what was known stays.
+  // What could not be read this time keeps the value it had.
+  const update = read.allergies
+    ? `allergies = EXCLUDED.allergies,
+       allergy_note = EXCLUDED.allergy_note,
+       allergy_withheld = EXCLUDED.allergy_withheld`
+    : `allergies = COALESCE(EXCLUDED.allergies, cached_health_profiles.allergies),
+       allergy_note = COALESCE(EXCLUDED.allergy_note, cached_health_profiles.allergy_note),
+       allergy_withheld = EXCLUDED.allergy_withheld OR cached_health_profiles.allergy_withheld`;
   await tx.execute(
     `INSERT INTO cached_health_profiles
-       (id, created_at, hospital_id, cid_hash, allergies, allergy_note, allergy_withheld, synced_at)
+       (id, created_at, hospital_id, cid_hash, allergies, allergy_note, allergy_withheld,
+        diagnoses_read, synced_at)
      VALUES ${rows.map((row) => `(${marks(row)})`).join(', ')}
      ON CONFLICT (hospital_id, cid_hash) DO UPDATE SET
-       allergies = COALESCE(EXCLUDED.allergies, cached_health_profiles.allergies),
-       allergy_note = COALESCE(EXCLUDED.allergy_note,
-         CASE WHEN EXCLUDED.allergies IS NULL THEN cached_health_profiles.allergy_note END),
-       allergy_withheld = EXCLUDED.allergy_withheld
-         OR (EXCLUDED.allergies IS NULL AND cached_health_profiles.allergy_withheld),
+       ${update},
+       diagnoses_read = EXCLUDED.diagnoses_read,
        synced_at = EXCLUDED.synced_at`,
     rows.flat(),
   );
@@ -303,7 +314,12 @@ export async function persistHealthHistory(
   const now = new Date().toISOString();
   const visits = await db.transaction(async (tx) => {
     const done = await persistVisits(tx, hospitalId, section, women, now);
-    await persistProfiles(tx, hospitalId, women, now);
+    await persistProfiles(tx, hospitalId, women, section.read, now);
+    // A visit falls out of the two years also when nobody asks about her any more.
+    await tx.execute(
+      'DELETE FROM cached_health_visits WHERE hospital_id = ? AND visited_at < ?',
+      [hospitalId, new Date(Date.now() - HISTORY_DAYS * 86_400_000).toISOString()],
+    );
     return done;
   });
   return { ...visits, unknown };

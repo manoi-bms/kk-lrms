@@ -22,14 +22,11 @@
 
 import { intOrNull, numOrNull, strOrNull } from '@/lib/hosxp-row';
 import {
-  HISTORY_PULL_INTERVAL_MS,
-  HISTORY_RETRY_MS,
+  historySchedule,
+  recentMothers,
   sendHealthHistory,
   type HealthHistorySection,
-  type HistoryPatient,
-  type HistorySent,
 } from '@/lib/health-history-pull';
-import { isAbort } from '@/lib/hosxp-query';
 import { pullLaborVitals, type LaborVitalsSection } from '@/lib/labor-vitals-pull';
 import { executeSql } from '@/lib/bms-browser-client';
 import {
@@ -240,8 +237,6 @@ export interface BrowserPollResult {
   ancNationality?: { read: boolean };
   /** Vital signs of admitted women; absent when neither source answered. */
   vitals?: { read: number; complete: boolean };
-  /** Earlier visits, on the cycles that send them; null when it failed. */
-  history?: HistorySent | null;
   /** Delivery rows read since the server-issued newborn cutoff. */
   newborns?: { infantsRead: number; pregnanciesRead: number };
   /** Referral rows read from the rolling 60-day HOSxP window. */
@@ -1246,8 +1241,8 @@ export function decideLaborPush(args: {
 let lastPushedActiveKey: string | null = null;
 // Per-tab: when ANC labs last reached the server (see ANC_LAB_PULL_INTERVAL_MS).
 let lastAncLabPullAt: number | null = null;
-// Per-tab: earliest time to send earlier visits again.
-let nextHistoryAt = 0;
+// Per-tab: earlier visits go now and then, beside the main sync.
+const sendHistoryNowAndThen = historySchedule();
 
 async function postHealthHistory(
   section: HealthHistorySection,
@@ -1261,28 +1256,6 @@ async function postHealthHistory(
     credentials: 'same-origin',
   });
   if (!res.ok) throw new Error(`health-history HTTP ${res.status}`);
-}
-
-/** Sends earlier visits when they are due. A failure only delays them: the main
- *  push has already succeeded and must stay a success. */
-async function sendHistoryWhenDue(
-  patients: readonly HistoryPatient[],
-  opts: RunOptions,
-): Promise<HistorySent | null | undefined> {
-  if (patients.length === 0 || Date.now() < nextHistoryAt) return undefined;
-  nextHistoryAt = Date.now() + HISTORY_RETRY_MS;
-  try {
-    const sent = await sendHealthHistory(
-      (sql) => runQuery<Record<string, unknown>>(sql, opts),
-      patients,
-      (section) => postHealthHistory(section, opts.signal),
-    );
-    if (sent) nextHistoryAt = Date.now() + HISTORY_PULL_INTERVAL_MS;
-    return sent;
-  } catch (err) {
-    if (isAbort(err)) nextHistoryAt = 0;
-    return null;
-  }
 }
 
 export async function runBrowserPoll(opts: RunOptions): Promise<BrowserPollResult> {
@@ -1729,7 +1702,16 @@ export async function runBrowserPoll(opts: RunOptions): Promise<BrowserPollResul
     // Only after a successful push: a failed one retries the lab pull next cycle.
     if (ancLabBundle) lastAncLabPullAt = Date.now();
     // Only women who passed the name probe, like everything else in the push.
-    result.history = await sendHistoryWhenDue([...laborPatients, ...ancPatients], opts);
+    // Not awaited: it can take a while, and the next cycle must not wait for it.
+    const cids = [...laborPatients, ...ancPatients].flatMap((p) => p.cid ?? []);
+    if (cids.length > 0) {
+      const run = (sql: string) => runQuery<Record<string, unknown>>(sql, opts);
+      void sendHistoryNowAndThen(async () =>
+        sendHealthHistory(run, [...cids, ...(await recentMothers(run))], (section) =>
+          postHealthHistory(section, opts.signal),
+        ),
+      );
+    }
   } catch (err) {
     result.error = err instanceof Error ? err.message : String(err);
   }

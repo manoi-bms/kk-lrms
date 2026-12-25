@@ -8,6 +8,7 @@ import { SWRConfig } from 'swr';
 import JourneyDetailPage from '@/app/(provincial)/pregnancies/[journeyId]/page';
 import { ANC_RISK_RULES } from '@/config/anc-risk-rules';
 import { healthHistory, historyEntry } from '../../helpers/health-history-fixtures';
+import type { HistoryEntry } from '@/services/health-history';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
@@ -723,24 +724,39 @@ describe('JourneyDetailPage — serology', () => {
   });
 });
 
-describe('JourneyDetailPage — visits outside antenatal care', () => {
-  const others = () => screen.queryByRole('table', { name: 'การมาโรงพยาบาลครั้งอื่น' });
-
-  it('shows what to know about her, and visits to other clinics', async () => {
-    mockUseHealthHistory.mockReturnValue(historyOf({ history: healthHistory() }));
-    await renderPage();
-    expect(await screen.findByRole('region', { name: 'ประวัติสุขภาพที่ควรรู้' })).toBeInTheDocument();
-    expect(within(others()!).getByText('ฉุกเฉิน')).toBeInTheDocument();
-    // Her antenatal visits have their own table, with what only they record.
-    expect(within(others()!).queryByText('ฝากครรภ์')).toBeNull();
+describe('JourneyDetailPage — her whole record', () => {
+  const everyVisit = () => screen.queryByRole('table', { name: 'ทุกครั้งที่มาโรงพยาบาล' });
+  const antenatal = historyEntry({
+    kind: 'anc',
+    pulse: null,
+    respiratoryRate: null,
+    temperature: null,
+    spo2: null,
   });
-
-  it('leaves that table out when there were no such visits', async () => {
-    const entries = [historyEntry({ kind: 'anc' })];
+  const renderWithEntries = async (entries: HistoryEntry[]) => {
     mockUseHealthHistory.mockReturnValue(historyOf({ history: healthHistory({ entries }) }));
     await renderPage();
     await screen.findByRole('region', { name: 'ประวัติสุขภาพที่ควรรู้' });
-    expect(others()).toBeNull();
+  };
+
+  it('lists visits to every clinic, antenatal ones among them', async () => {
+    await renderWithEntries(healthHistory().entries);
+    expect(within(everyVisit()!).getByText('ฉุกเฉิน')).toBeInTheDocument();
+    expect(within(everyVisit()!).getByText('ฝากครรภ์')).toBeInTheDocument();
+  });
+
+  it('leaves the list out while it would only repeat the antenatal table', async () => {
+    await renderWithEntries([antenatal]);
+    expect(everyVisit()).toBeNull();
+  });
+
+  it.each([
+    ['a reading the antenatal table has no column for', { temperature: 39 }],
+    ['a diagnosis', { diagnoses: ['Acute pyelonephritis'] }],
+    ['another pregnancy', { phase: 'before' as const }],
+  ])('shows an antenatal visit that adds %s', async (_, over) => {
+    await renderWithEntries([{ ...antenatal, ...over }]);
+    expect(everyVisit()).toBeInTheDocument();
   });
 
   it('draws one pressure chart, from every visit once they are known', async () => {

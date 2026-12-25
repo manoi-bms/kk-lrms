@@ -36,6 +36,7 @@ export const MUTATION_ROUTE_POLICIES: Record<string, MutationRoutePolicy> = {
   'src/app/api/sync/trigger/route.ts': 'session-origin-checked',
   'src/app/api/sync/browser-push/route.ts': 'session-origin-checked',
   'src/app/api/sync/browser-authenticity/route.ts': 'session-origin-checked',
+  'src/app/api/sync/health-history/route.ts': 'session-origin-checked',
   'src/app/api/onboarding/confirm-push/route.ts': 'session-origin-checked',
   'src/app/api/onboarding/hosxp-sync/route.ts': 'session-origin-checked',
   'src/app/api/onboarding/webhook-key/route.ts': 'session-origin-checked',

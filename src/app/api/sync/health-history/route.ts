@@ -14,15 +14,6 @@ export async function POST(request: NextRequest) {
     if (pushing instanceof NextResponse) return pushing;
     const { db, hospitalId, hcode } = pushing;
 
-    const [config] = await db.query<{ data_purged_at: string | null }>(
-      'SELECT data_purged_at FROM hospital_bms_config WHERE hospital_id = ?',
-      [hospitalId],
-    );
-    // An admin erased this hospital's data; nothing comes back until it is set up again.
-    if (config?.data_purged_at) {
-      return NextResponse.json({ error: 'hospital_data_purged' }, { status: 403 });
-    }
-
     const section = parseHealthHistory(await request.json().catch(() => null));
     if (!section) return NextResponse.json({ error: 'invalid_history' }, { status: 400 });
 

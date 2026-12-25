@@ -11,7 +11,7 @@ export interface PushingHospital {
   hcode: string;
 }
 
-/** A response means the push is refused; 403 is permanent for the session. */
+/** A response means the push is refused; 403 stops the tab for good, 409 does not. */
 export async function requirePushingHospital(): Promise<PushingHospital | NextResponse> {
   const session = await auth();
   if (!session?.user) {
@@ -25,8 +25,14 @@ export async function requirePushingHospital(): Promise<PushingHospital | NextRe
     return NextResponse.json({ error: 'no_hospital_code_in_session' }, { status: 400 });
   }
   const db = await getDatabase();
-  const rows = await db.query<{ id: string; is_active: boolean | number }>(
-    'SELECT id, is_active FROM hospitals WHERE hcode = ?',
+  const rows = await db.query<{
+    id: string;
+    is_active: boolean | number;
+    data_purged_at: string | Date | null;
+  }>(
+    `SELECT h.id, h.is_active, c.data_purged_at
+       FROM hospitals h LEFT JOIN hospital_bms_config c ON c.hospital_id = h.id
+      WHERE h.hcode = ?`,
     [hcode],
   );
   if (rows.length === 0) {
@@ -34,6 +40,11 @@ export async function requirePushingHospital(): Promise<PushingHospital | NextRe
   }
   if (rows[0].is_active !== true && rows[0].is_active !== 1) {
     return NextResponse.json({ error: 'hospital_inactive', hcode }, { status: 403 });
+  }
+  // An admin erased this hospital's data: nothing comes back until someone there
+  // opens the site again, which clears the mark (see onboarding-session.ts).
+  if (rows.some((row) => row.data_purged_at !== null)) {
+    return NextResponse.json({ error: 'hospital_data_purged', hcode }, { status: 409 });
   }
   return { db, hospitalId: rows[0].id, hcode };
 }

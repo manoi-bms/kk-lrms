@@ -233,6 +233,30 @@ describe('P0-10B: POST /api/sync/browser-authenticity purge safety', () => {
     await db.close();
   });
 
+  it('forgets the health history h-b sent, also of a woman h-a still follows', async () => {
+    const now = new Date().toISOString();
+    await db.execute(
+      `INSERT INTO cached_health_profiles (id, hospital_id, cid_hash, synced_at, created_at)
+       VALUES ('hp-a', 'h-a', 'hash-a', ?, ?), ('hp-b', 'h-b', 'hash-a', ?, ?)`,
+      [now, now, now, now],
+    );
+    await db.execute(
+      `INSERT INTO cached_health_visits (id, hospital_id, cid_hash, visit_no, kind, visited_at, content_hash, synced_at, created_at)
+       VALUES ('hv-a', 'h-a', 'hash-a', '1', 'opd', ?, 'x', ?, ?), ('hv-b', 'h-b', 'hash-a', '1', 'opd', ?, 'x', ?, ?)`,
+      [now, now, now, now, now, now],
+    );
+    const res = await postBrowserAuthenticity(
+      new NextRequest('http://localhost/api/sync/browser-authenticity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'name_unstable', reason: '0 matches' }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(await db.query('SELECT id FROM cached_health_profiles')).toEqual([{ id: 'hp-a' }]);
+    expect(await db.query('SELECT id FROM cached_health_visits')).toEqual([{ id: 'hv-a' }]);
+  });
+
   it('purges h-b data cleanly with maternal_screening_assessments FK, preserves h-a referred journey, reports truthful counts, and runs at-most-once', async () => {
     const req1 = new NextRequest('http://localhost/api/sync/browser-authenticity', {
       method: 'POST',

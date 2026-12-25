@@ -70,6 +70,21 @@ describe('POST /api/sync/browser-push — ANC labs', () => {
     expect(step!.counts).toMatchObject({ labsUpserted: 1, labsSkipped: 1 });
   });
 
+  it('takes nothing for a hospital whose data an admin has erased', async () => {
+    const [{ id }] = await db.query<{ id: string }>('SELECT id FROM hospitals WHERE hcode = ?', [
+      HCODE,
+    ]);
+    const now = new Date().toISOString();
+    await db.execute(
+      `INSERT INTO hospital_bms_config (id, hospital_id, tunnel_url, data_purged_at, created_at, updated_at)
+       VALUES (gen_random_uuid(), ?, 'https://example.test', ?, ?, ?)`,
+      [id, now, now, now],
+    );
+    const res = await POST(jsonRequest({ anc: { patients: [patient] } }) as never);
+    expect(res.status).toBe(409);
+    expect(await db.query('SELECT id FROM maternal_journeys')).toHaveLength(0);
+  });
+
   it('passes the truncation flag through to the ingest log', async () => {
     const warn = vi.spyOn(logger, 'warn');
     const res = await POST(

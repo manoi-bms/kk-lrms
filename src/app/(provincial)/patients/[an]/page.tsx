@@ -100,13 +100,15 @@ export default function PatientDetailPage({ params }: { params: Promise<{ an: st
   // Debounced SSE reaction (2026-07-17 incident: refetch-per-event across
   // continuous sync cycles). Stable across renders via the SWR mutates.
   const screeningsMutate = screenings.mutate;
+  const earlierMutate = earlier.mutate;
   const debouncedSseRefresh = useMemo(
     () =>
       debounceLeadingTrailing(() => {
         mutate();
         screeningsMutate();
+        void earlierMutate();
       }, SSE_REFRESH_DEBOUNCE_MS),
-    [mutate, screeningsMutate],
+    [mutate, screeningsMutate, earlierMutate],
   );
   useSSE({ onPatientUpdate: debouncedSseRefresh, onSyncComplete: debouncedSseRefresh });
 

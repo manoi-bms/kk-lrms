@@ -11,24 +11,24 @@ import type { HealthHistory, HistoryBp } from '@/services/health-history';
 import { isHighBp } from '@/services/vital-findings';
 
 const day = (iso: string) => formatBangkokDate(new Date(iso));
-const pressure = (bp: HistoryBp) => `${bp.sbp}/${bp.dbp}`;
+const pressure = (bp: HistoryBp) => `${bp.sbp ?? '—'}/${bp.dbp ?? '—'}`;
 const when = (bp: HistoryBp) =>
   bp.gaWeeks !== null ? `ที่ ${bp.gaWeeks} สัปดาห์` : `เมื่อ ${day(bp.at)}`;
 
-function earlyFact(early: HealthHistory['highlights']['earlyBp']): Fact {
-  const label = 'ความดันก่อน 20 สัปดาห์';
-  if (!early) return { label, value: null };
-  const raised = early.raisedBefore;
-  const tone = isHighBp(early) ? 'danger' : undefined;
-  return raised && raised.at !== early.at
-    ? {
-        label,
-        value: pressure(early),
-        tone,
-        note: `เคยสูง ${pressure(raised)} เมื่อ ${day(raised.at)}`,
-        noteTone: 'danger',
-      }
-    : { label, value: pressure(early), tone, note: when(early) };
+function earlyFact({ earlyBp, raisedBefore }: HealthHistory['highlights']): Fact {
+  const fact: Fact = {
+    label: 'ความดันก่อน 20 สัปดาห์',
+    value: earlyBp && pressure(earlyBp),
+    note: earlyBp && when(earlyBp),
+    tone: earlyBp && isHighBp(earlyBp) ? 'danger' : undefined,
+  };
+  if (!raisedBefore || raisedBefore.at === earlyBp?.at) return fact;
+  const whose = raisedBefore.earlierPregnancy ? 'ครรภ์ก่อนเคยสูง' : 'เคยสูง';
+  return {
+    ...fact,
+    note: `${whose} ${pressure(raisedBefore)} เมื่อ ${day(raisedBefore.at)}`,
+    noteTone: 'danger',
+  };
 }
 
 function highestFact(highest: HealthHistory['highlights']['highestBp']): Fact {
@@ -93,13 +93,13 @@ function Allergies({ allergies, sources }: Pick<HealthHistory, 'allergies' | 'so
 }
 
 function Conditions({ highlights, sources }: Pick<HealthHistory, 'highlights' | 'sources'>) {
-  const { conditions } = highlights;
-  if (conditions.length === 0) {
+  const { conditions, diagnosesUnread } = highlights;
+  const quiet = 'text-label font-normal text-ink-muted';
+  if (sources.length === 0) return <p className={quiet}>ยังไม่ได้รับการวินิจฉัยจากโรงพยาบาล</p>;
+  if (conditions.length === 0 && diagnosesUnread.length === 0) {
     return (
-      <p className="text-label font-normal text-ink-muted">
-        {sources.length === 0
-          ? 'ยังไม่ได้รับการวินิจฉัยจากโรงพยาบาล'
-          : 'ไม่พบในการวินิจฉัยที่ได้รับ'}
+      <p className={quiet}>
+        ไม่พบโรคเรื้อรังที่ระบบติดตาม การวินิจฉัยแต่ละครั้งอยู่ในตารางการมาโรงพยาบาล
       </p>
     );
   }
@@ -113,6 +113,11 @@ function Conditions({ highlights, sources }: Pick<HealthHistory, 'highlights' | 
           </span>
         </li>
       ))}
+      {diagnosesUnread.map((name) => (
+        <li key={`unread-${name}`} className={quiet}>
+          อ่านการวินิจฉัยไม่ได้จาก {name}
+        </li>
+      ))}
     </ul>
   );
 }
@@ -121,13 +126,12 @@ function provenance(sources: HealthHistory['sources']): string {
   if (sources.length === 0) {
     return 'ตอนนี้มีเฉพาะข้อมูลฝากครรภ์และการรับไว้คลอด เวชระเบียนครั้งอื่นจะมาเมื่อโรงพยาบาลซิงก์ข้อมูลรอบถัดไป';
   }
-  const latest = sources.map((s) => s.syncedAt).sort().at(-1)!;
-  const names = sources.map((s) => s.hospitalName).join(', ');
-  return `เวชระเบียนย้อนหลัง 2 ปีจาก ${names} ข้อมูล ณ ${formatBangkokStamp(new Date(latest))}`;
+  const each = sources.map((s) => `${s.hospitalName} ณ ${formatBangkokStamp(new Date(s.syncedAt))}`);
+  return `เวชระเบียนย้อนหลัง 2 ปีจาก ${each.join(', ')}`;
 }
 
 export function HealthHighlightsCard({ history }: { history: HealthHistory }) {
-  const { highlights, allergies, sources } = history;
+  const { highlights, allergies, sources, otherPersonAt } = history;
   const heading = 'mb-1.5 text-label font-semibold text-ink';
   return (
     <SectionCard title="ประวัติสุขภาพที่ควรรู้" description={provenance(sources)}>
@@ -143,16 +147,22 @@ export function HealthHighlightsCard({ history }: { history: HealthHistory }) {
           </div>
           <FactGrid
             facts={[
-              earlyFact(highlights.earlyBp),
+              earlyFact(highlights),
               highestFact(highlights.highestBp),
               weightFact(highlights.weight),
             ]}
             className="grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]"
           />
         </div>
-        <p className="mt-4 border-t border-border pt-3 text-caption text-ink-muted">
-          {HISTORY_SENSITIVE_NOTE}
-        </p>
+        <div className="mt-4 flex flex-col gap-1.5 border-t border-border pt-3 text-caption text-ink-muted">
+          {otherPersonAt.length > 0 && (
+            <p className="text-label text-warn-text">
+              ไม่ได้แสดงข้อมูลบางส่วนจาก {otherPersonAt.join(', ')} เพราะเลขบัตรประชาชนตรงกันแต่อายุไม่ตรง
+              อาจเป็นคนละคน กรุณาตรวจเลขบัตรกับโรงพยาบาล
+            </p>
+          )}
+          <p>{HISTORY_SENSITIVE_NOTE}</p>
+        </div>
       </div>
     </SectionCard>
   );
