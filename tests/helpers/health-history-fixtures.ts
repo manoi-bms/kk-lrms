@@ -51,5 +51,6 @@ export const healthHistory = (over: Partial<HealthHistory> = {}): HealthHistory 
   allergies: { items: [], notes: [], unread: [], withheld: [] },
   sources: [{ hospitalName: 'รพ.ชุมชน', syncedAt: '2026-12-25T00:20:00.000Z' }],
   otherPersonAt: [],
+  nameDiffers: false,
   ...over,
 });

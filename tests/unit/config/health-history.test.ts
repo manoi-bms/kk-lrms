@@ -157,6 +157,28 @@ describe('allergy entries', () => {
     'ล่วงละเมิดทางเพศ',
     'ถูกสามีทำร้ายร่างกาย',
     'alcoholism',
+    'B 24',
+    'B-24',
+    'B.24',
+    'PMTCT',
+    'viral load <40',
+    'syphilitic',
+    'MDD',
+    'panic disorder',
+    'CPZ',
+    'ฟลูออกซีทีน',
+    'ริสเพอริโดน',
+    'ฮาโลเพอริดอล',
+    'Escitalopram',
+    'ติดยา',
+    'เมทาโดน',
+    'Hb CS',
+    'EA Bart',
+    'a-thal1',
+    'T21',
+    'NIPT high risk',
+    'Down syndrome',
+    'F32.9',
   ])('holds back "%s"', (text) => {
     expect(isPrivateAllergyText(text)).toBe(true);
   });
@@ -183,6 +205,31 @@ describe('allergy entries', () => {
     'Amoxicillin 500 mg, MP rash',
     'เริ่มมีผื่นหลังกินยา',
     'L01',
+    'Metoclopramide',
+    'Plasil',
+    'แพ้ Penicillin ความรุนแรงระดับ 3',
+    'SJS, genital ulcer',
+    'ผื่นที่ปากและอวัยวะเพศ',
+    'BP down',
+    'ไข้ T38.5',
+    'Dose x10',
+    'Insulin U100',
+    'Pen V250',
+    'resp. depression',
+    'เซพติซีเมีย',
+    // Given for headaches and sleep far more often than for depression.
+    'Amitriptyline',
+    ...`Amoxicillin|Ampicillin|Cloxacillin|Dicloxacillin|Ceftriaxone|Cefazolin|Cephalexin|Cefixime
+       |Gentamicin|Clindamycin|Erythromycin|Roxithromycin|Azithromycin|Metronidazole|Norfloxacin
+       |Doxycycline|Bactrim|Isoniazid|Rifampicin|Paracetamol|Diclofenac|Mefenamic acid|Naproxen
+       |Tramadol|Pethidine|Fentanyl|Lidocaine|Bupivacaine|Ketamine|Propofol|Oxytocin|Methergine
+       |Terbutaline|Nifedipine|Hydralazine|Labetalol|Methyldopa|Magnesium sulfate|Enalapril
+       |Ferrous fumarate|Folic acid|Metformin|Omeprazole|Ranitidine|Ondansetron|Dimenhydrinate
+       |Chlorpheniramine|Hydroxyzine|Loratadine|Prednisolone|Dexamethasone|Salbutamol|Phenytoin
+       |Carbamazepine|Phenobarbital|Promethazine|Prochlorperazine|Hyoscine|Aspirin|Warfarin|Heparin
+       |Iodine|Povidone|Latex|กุ้ง|อาหารทะเล|ยาชา|เพนนิซิลิน|ซัลฟา`
+      .split('|')
+      .map((name) => name.trim()),
   ])('shares "%s"', (text) => {
     expect(isPrivateAllergyText(text)).toBe(false);
   });

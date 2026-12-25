@@ -137,7 +137,7 @@ function provenance(sources: HealthHistory['sources']): string {
 }
 
 export function HealthHighlightsCard({ history }: { history: HealthHistory }) {
-  const { highlights, allergies, sources, otherPersonAt } = history;
+  const { highlights, allergies, sources, otherPersonAt, nameDiffers } = history;
   const heading = 'mb-1.5 text-label font-semibold text-ink';
   return (
     <SectionCard title="ประวัติสุขภาพที่ควรรู้" description={provenance(sources)}>
@@ -165,6 +165,11 @@ export function HealthHighlightsCard({ history }: { history: HealthHistory }) {
             <p className="text-label text-warn-text">
               ไม่แสดงเวชระเบียนจาก {otherPersonAt.join(', ')} เพราะพบชื่อหรือวันเกิดไม่ตรงกันในเลขบัตรประชาชนนี้
               อาจเป็นคนละคน กรุณาตรวจเลขบัตรกับโรงพยาบาล
+            </p>
+          )}
+          {nameDiffers && (
+            <p className="text-label text-warn-text">
+              ชื่อในเวชระเบียนของโรงพยาบาลไม่ตรงกับชื่อในหน้านี้ กรุณายืนยันตัวผู้ป่วยก่อนใช้ข้อมูล
             </p>
           )}
           <p>{HISTORY_SENSITIVE_NOTE}</p>

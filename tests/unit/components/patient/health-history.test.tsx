@@ -135,8 +135,16 @@ describe('conditions and figures', () => {
     expect(region).not.toHaveTextContent('ยังไม่ได้รับข้อมูลแพ้ยา');
   });
 
+  it('asks to check who she is when her own hospital has another first name', () => {
+    expect(card({ nameDiffers: true })).toHaveTextContent(
+      'ชื่อในเวชระเบียนของโรงพยาบาลไม่ตรงกับชื่อในหน้านี้ กรุณายืนยันตัวผู้ป่วยก่อนใช้ข้อมูล',
+    );
+  });
+
   it('says nothing of the kind when every record is hers', () => {
-    expect(card()).not.toHaveTextContent('อาจเป็นคนละคน');
+    const region = card();
+    expect(region).not.toHaveTextContent('อาจเป็นคนละคน');
+    expect(region).not.toHaveTextContent('ยืนยันตัวผู้ป่วย');
   });
 
   it('gives each hospital its own date', () => {

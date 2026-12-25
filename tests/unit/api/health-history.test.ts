@@ -50,8 +50,8 @@ const section = (over: object = {}) => ({
 });
 const send = (body: unknown) =>
   POST(new NextRequest('http://localhost/api/sync/health-history', { method: 'POST', body: JSON.stringify(body) }));
-const read = (id = journeyId) =>
-  GET(new NextRequest(`http://localhost/api/journeys/${id}/history`), { params: Promise.resolve({ journeyId: id }) });
+const read = (id = journeyId, query = '') =>
+  GET(new NextRequest(`http://localhost/api/journeys/${id}/history${query}`), { params: Promise.resolve({ journeyId: id }) });
 const signIn = (hcode: string, extra: object = {}) => {
   user = { ...testSessionUser({ hospitalCode: hcode }), ...extra };
 };
@@ -201,6 +201,12 @@ describe('GET /api/journeys/[journeyId]/history', () => {
   it('says so when there is no such pregnancy', async () => {
     expect((await read(uuidv4())).status).toBe(404);
     expect((await read('not-an-id')).status).toBe(404);
+  });
+
+  it('gives nothing for an admission that is not hers, rather than the history of the pregnancy', async () => {
+    expect((await read(journeyId, `?admission=${uuidv4()}`)).status).toBe(404);
+    expect((await read(journeyId, '?admission=x')).status).toBe(404);
+    expect((await read(journeyId, '?admission=')).status).toBe(404);
   });
 });
 

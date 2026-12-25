@@ -5,6 +5,7 @@ import {
   HISTORY_PULL_INTERVAL_MS,
   HISTORY_RETRY_MS,
   HISTORY_VISIT_ROW_LIMIT,
+  HISTORY_WOMEN_PER_REQUEST,
   historySchedule,
   pullHealthHistory,
   recentMothers,
@@ -186,6 +187,17 @@ describe('reading past visits', () => {
     expect(posted.map((x) => x.women.length)).toEqual([2, 2]);
     expect(posted.every((x) => x.complete)).toBe(true);
     expect(sent).toMatchObject({ women: 4, complete: true });
+  });
+
+  it('goes on to the next women when the hospital has none of the first ones', async () => {
+    const women = Array.from({ length: HISTORY_WOMEN_PER_REQUEST + 1 }, (_, i) => String(10 ** 12 + i));
+    const last = women.at(-1)!;
+    const { run } = hospital({});
+    run.mockImplementation(async (sql: string) =>
+      /pt\.cid IN/.test(sql) && sql.includes(last) ? [{ cid: last, hn: hnOf(last), fname: 'ก', birthday: null }] : []);
+    const posted: HealthHistorySection[] = [];
+    await sendHealthHistory(run, women, async (section) => void posted.push(section));
+    expect(posted.map((x) => x.women.map((w) => w.cid))).toEqual([[last]]);
   });
 
   it('gives nothing when visits cannot be read, and stops when the sync is cancelled', async () => {

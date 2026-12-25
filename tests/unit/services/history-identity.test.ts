@@ -1,0 +1,72 @@
+// One citizen ID, records from several hospitals: which of them are hers?
+import { describe, expect, it } from 'vitest';
+import { recordsOfHer, type IdentityRecord } from '@/services/history-identity';
+
+const MALI = 'นางสาวมาลี ทดสอบ';
+const SUDA = 'นางสุดา ทดสอบ';
+const her = (over: Partial<IdentityRecord> = {}): IdentityRecord => ({
+  hospitalId: 'home', name: MALI, bornOn: null, bornYear: 1998, ...over,
+});
+const at = (hospitalId: string, over: Partial<IdentityRecord> = {}) => her({ hospitalId, ...over });
+const kept = (subject: IdentityRecord, records: IdentityRecord[]) => {
+  const { hers, nameDiffers } = recordsOfHer(subject, records);
+  return { hers: records.map((r) => hers.has(r)), nameDiffers };
+};
+
+describe('recordsOfHer', () => {
+  it('goes by the first name and the year of birth', () => {
+    expect(kept(her(), [
+      at('hub', { name: 'มาลี' }),
+      at('hub', { name: SUDA }),
+      at('hub', { bornYear: 1981 }),
+      at('hub', { bornYear: 1999 }),
+      at('hub', { bornYear: null }),
+    ]).hers).toEqual([true, false, false, true, true]);
+  });
+
+  it('knows her by the birthday where another hospital spells her name differently', () => {
+    const birthday = { bornOn: '1998-02-03' };
+    expect(kept(her(), [at('home', birthday), at('hub', { name: 'Mali', ...birthday })]).hers).toEqual([true, true]);
+    expect(kept(her(), [at('hub', { name: 'Mali', ...birthday })]).hers).toEqual([false]);
+  });
+
+  it('goes by age in her own hospital, and says that the name differs', () => {
+    expect(kept(her(), [at('home', { name: 'มาลัย' })])).toEqual({ hers: [true], nameDiffers: true });
+    expect(kept(her(), [at('home', { name: 'มาลัย', bornYear: null })])).toEqual({ hers: [false], nameDiffers: false });
+    expect(kept(her(), [at('home')])).toEqual({ hers: [true], nameDiffers: false });
+  });
+
+  // Any hospital's push can replace the name on a pregnancy.
+  it.each([
+    ['both birthdays known', '1998-02-03', '1998-09-09'],
+    ['none in her own hospital', null, '1998-09-09'],
+  ])('trusts neither when the name came from the hospital of someone else: %s', (_, home, hub) => {
+    expect(kept(her({ name: SUDA }), [
+      at('home', { bornOn: home }),
+      at('hub', { name: 'สุดา', bornOn: hub }),
+    ])).toEqual({ hers: [false, false], nameDiffers: false });
+  });
+
+  it('follows her through a change of first name', () => {
+    const now = 'นางสาวณัฐชา ทดสอบ';
+    expect(kept(her({ name: now }), [at('home', { name: now }), at('home'), at('hub')]).hers).toEqual([true, true, true]);
+  });
+
+  it('goes by age where no name was saved, unless that fits two women', () => {
+    const nameless = her({ name: null });
+    expect(kept(nameless, [at('hub')]).hers).toEqual([true]);
+    expect(kept(nameless, [at('hub'), at('other', { name: SUDA })]).hers).toEqual([false, false]);
+    expect(kept(nameless, [at('home'), at('hub'), at('other', { name: SUDA })]).hers).toEqual([true, true, false]);
+    expect(kept(nameless, [at('hub', { bornYear: null })]).hers).toEqual([false]);
+    expect(kept(her({ name: null, bornYear: null }), [at('hub')]).hers).toEqual([false]);
+  });
+
+  it('lets the village register of a hospital that knows her spell her name its own way', () => {
+    expect(kept(her(), [
+      at('hub'),
+      at('hub', { name: 'มาลัย', fromRegister: true }),
+      at('hub', { name: 'มาลัย' }),
+      at('other', { name: 'มาลัย', fromRegister: true }),
+    ]).hers).toEqual([true, true, false, false]);
+  });
+});

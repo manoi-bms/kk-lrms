@@ -286,6 +286,10 @@ export async function pullHealthHistory(
   // The server takes one request as all she has here, so every HN counts, also
   // one that is on no current list.
   const registered = await run(hnsSql(asked)).catch(orNull);
+  if (registered?.length === 0) {
+    const read = { diagnoses: true, allergies: true, spo2: true };
+    return { women: [], complete: true, read };
+  }
   const recordsByCid = groupBy('cid', registered ?? [], (row) => {
     const hn = strOrNull(row.hn);
     const firstName = strOrNull(row.fname);
@@ -408,6 +412,7 @@ export async function sendHealthHistory(
     const sections = await pullWhole(run, women.slice(from, from + HISTORY_WOMEN_PER_REQUEST));
     if (!sections) return null;
     for (const section of sections) {
+      if (section.women.length === 0) continue;
       try {
         await post(section);
       } catch (err) {

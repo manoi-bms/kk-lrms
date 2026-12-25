@@ -19,7 +19,7 @@ function errorResponse(status: number, code: string, message: string) {
 }
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ journeyId: string }> },
 ) {
   try {
@@ -36,8 +36,11 @@ export async function GET(
 
     const { journeyId } = await params;
     const db = await getDatabase();
-    const history = UUID.test(journeyId) ? await getHealthHistory(db, journeyId) : null;
-    if (!history) return errorResponse(404, 'NOT_FOUND', 'ไม่พบข้อมูลการตั้งครรภ์');
+    // Sent by the labour page, so that the history is of the woman admitted.
+    const admissionId = request.nextUrl.searchParams.get('admission') ?? undefined;
+    const isValid = [journeyId, admissionId].every((id) => id === undefined || UUID.test(id));
+    const history = isValid ? await getHealthHistory(db, journeyId, admissionId) : null;
+    if (!history) return errorResponse(404, 'NOT_FOUND', 'ไม่พบข้อมูลการตั้งครรภ์หรือการรับไว้คลอดนี้ กรุณาโหลดหน้าใหม่');
 
     await tryLogAccess(db, {
       ...auditActorFromSession(session),

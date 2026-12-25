@@ -21,7 +21,6 @@ import type {
   HistoryDiagnosis,
   HistoryPerson,
 } from '@/lib/health-history-pull';
-import { hasFirstName, isNameKnown } from '@/lib/patient-name';
 import { loadAncVisitsOfWoman, type WomansAncVisit } from '@/services/anc-visits';
 import {
   otherFindings,
@@ -29,6 +28,7 @@ import {
   readVisits,
   type Finding,
 } from '@/services/journey-findings';
+import { knownName, recordsOfHer, type IdentityRecord } from '@/services/history-identity';
 import {
   isHighBp,
   vitalFindings,
@@ -107,6 +107,8 @@ export interface HealthHistory {
   /** Hospitals whose record under her citizen ID was left out, because it is of
    *  someone else or may be. */
   otherPersonAt: string[];
+  /** Her own hospital's record has another first name than this page. */
+  nameDiffers: boolean;
 }
 
 const DAY_MS = 86_400_000;
@@ -334,9 +336,8 @@ function pregnancyDates(journey: Row, others: Row[], drafts: Draft[]): Pregnancy
     .find((day) => !inThisPregnancy.some((d) => bangkokDayKey(d.at) > day));
   const unsureAfter = birth === null ? (seemsOver ?? null) : null;
 
-  const over = birth ?? (unsureAfter !== null && unsureAfter === lost ? lost : null);
-  const lastBpDay = over
-    ? addDays(over, POSTPARTUM_DAYS)
+  const lastBpDay = birth
+    ? addDays(birth, POSTPARTUM_DAYS)
     : start && addDays(start, MAX_WEEKS * 7 + POSTPARTUM_DAYS);
   return {
     start,
@@ -546,69 +547,73 @@ function bornIn({ age }: Row, seenAt: unknown): number | null {
   return new Date(toIsoString(seenAt as string | Date)!).getUTCFullYear() - years;
 }
 
-/**
- * Two women can share a citizen ID by a typing error. A hospital's record is hers
- * when its year of birth fits the pregnancy and its first name does too, or when
- * its birthday is that of a record whose name does (names are spelled in more
- * than one way, even in the hospital that registered the pregnancy, where the
- * age is enough). A hospital that sent no record is judged by the ages in its
- * pregnancies and admissions.
- */
-function ownRecords(journey: Row, found: { journeys: Row[]; admissions: Row[]; profiles: Row[] }) {
-  const born = bornIn(journey, journey.registered_at);
-  const fits = (year: number | null) =>
-    born === null || year === null || Math.abs(year - born) <= 1;
-  const name = decryptSafe(journey.name as string | null);
-  const people = found.profiles.flatMap((row) =>
-    row.person
-      ? [{ row, ...(JSON.parse(decryptSafe(row.person as string)) as HistoryPerson) }]
-      : [],
-  );
-  const fitting = people.filter((p) => fits(p.bornOn ? Number(p.bornOn.slice(0, 4)) : null));
-  const named = fitting.filter(
-    (p) =>
-      (!isNameKnown(name) && born !== null) ||
-      (p.firstName !== null && hasFirstName(name, p.firstName)) ||
-      (p.row.hospital_id === journey.hospital_id && born !== null && p.bornOn !== null),
-  );
-  const birthdays = new Set(named.flatMap((p) => p.bornOn ?? []));
-  const hers = new Set(
-    fitting
-      .filter((p) => named.includes(p) || (p.bornOn !== null && birthdays.has(p.bornOn)))
-      .map((p) => p.row),
-  );
-  const knowsOther = new Set(
-    people.filter((p) => !hers.has(p.row)).map((p) => p.row.hospital_id as string),
-  );
+type Source = 'profiles' | 'admissions' | 'journeys';
+type Found = Record<Source, Row[]>;
 
-  const isHers = (row: Row, seenAt: unknown) =>
-    !knowsOther.has(row.hospital_id as string) && fits(bornIn(row, seenAt));
-  const journeys = found.journeys.filter((j) => isHers(j, j.registered_at));
-  const admissions = found.admissions.filter((a) => isHers(a, a.admit_date));
-  const kept = new Set<Row>([...journeys, ...admissions, ...hers]);
-  const leftOut = [...found.profiles, ...found.journeys, ...found.admissions].filter(
-    (row) => !kept.has(row),
-  );
+function identityOf(row: Row, source: Source): IdentityRecord {
+  const hospitalId = row.hospital_id as string;
+  if (source === 'profiles') {
+    const { firstName, bornOn } = JSON.parse(decryptSafe(row.person as string)) as HistoryPerson;
+    const bornYear = bornOn ? Number(bornOn.slice(0, 4)) : null;
+    return { hospitalId, name: firstName, bornOn, bornYear };
+  }
   return {
-    journeys,
-    admissions,
-    profiles: found.profiles.filter((row) => hers.has(row)),
-    /** Two people there share her ID, and the hospital cannot tell which is she:
-     *  there is only the hospital's name to show. */
-    unclear: found.profiles
-      .filter((row) => !row.person)
-      .map((row) => ({ ...row, allergies: null, allergy_note: null }) as Row),
-    isOther: (hospitalId: string) => knowsOther.has(hospitalId),
-    otherPersonAt: [...new Set(leftOut.map((row) => row.hospital_name as string))],
+    hospitalId,
+    name: knownName(decryptSafe(row.name as string | null)),
+    bornOn: null,
+    bornYear: bornIn(row, source === 'admissions' ? row.admit_date : row.registered_at),
+    fromRegister: source === 'journeys',
   };
 }
 
-/** Null when there is no such pregnancy. */
+/** The records under her citizen ID that are of the woman `subject` is about. */
+function ownRecords(subject: { row: Row; source: Source }, found: Found) {
+  // Two people there share her ID and the hospital cannot tell which is she:
+  // there is only its name to show.
+  const unclear = found.profiles
+    .filter((row) => !row.person)
+    .map((row) => ({ ...row, allergies: null, allergy_note: null }) as Row);
+  const records = (Object.keys(found) as Source[]).flatMap((source) =>
+    found[source]
+      .filter((row) => row.id !== subject.row.id && (source !== 'profiles' || row.person))
+      .map((row) => ({ ...identityOf(row, source), source, row })),
+  );
+  const { hers, nameDiffers } = recordsOfHer(identityOf(subject.row, subject.source), records);
+  const rowsOf = (source: Source) =>
+    found[source].filter(
+      (row) => row.id === subject.row.id || [...hers].some((r) => r.row.id === row.id),
+    );
+  const strangers = records.filter((r) => !hers.has(r));
+  const isStranger = (hospitalId: string) => {
+    const there = strangers.filter((r) => r.hospitalId === hospitalId);
+    // What a hospital sent of her visits says more than an old admission.
+    const isKnown = [...hers].some((r) => r.hospitalId === hospitalId);
+    return there.some((r) => r.source === 'profiles') || (there.length > 0 && !isKnown);
+  };
+  return {
+    profiles: rowsOf('profiles'),
+    admissions: rowsOf('admissions'),
+    journeys: rowsOf('journeys'),
+    unclear,
+    isStranger,
+    nameDiffers,
+    otherPersonAt: [
+      ...new Set([...unclear, ...strangers.map((r) => r.row)].map((row) => row.hospital_name)),
+    ] as string[],
+  };
+}
+
+/**
+ * About the woman of this pregnancy or, with `admissionId`, the one admitted: on
+ * a labour page the two can differ when a citizen ID was typed wrong. Null when
+ * there is no such pregnancy or admission.
+ */
 export async function getHealthHistory(
   db: DatabaseAdapter,
   journeyId: string,
+  admissionId?: string,
 ): Promise<HealthHistory | null> {
-  const [journey] = await db.query<Row>(
+  const [found] = await db.query<Row>(
     `SELECT mj.id, mj.hospital_id, mj.cid_hash, mj.name, mj.lmp, mj.edc, mj.age,
             mj.registered_at, mj.care_stage, mj.stage_changed_at,
             (SELECT MAX(cp.delivered_at) FROM cached_patients cp
@@ -617,8 +622,8 @@ export async function getHealthHistory(
        FROM maternal_journeys mj WHERE mj.id = ?`,
     [journeyId],
   );
-  if (!journey) return null;
-  const cidHash = journey.cid_hash as string;
+  if (!found) return null;
+  const cidHash = found.cid_hash as string;
   const ofWoman = (table: string, order: string) =>
     db.query<Row>(
       `SELECT t.*, h.name AS hospital_name FROM ${table} t JOIN hospitals h ON h.id = t.hospital_id
@@ -632,12 +637,18 @@ export async function getHealthHistory(
     loadAncVisitsOfWoman(db, cidHash),
     ofWoman('maternal_journeys', 't.registered_at'),
   ]);
-  const own = ownRecords(journey, {
-    journeys: allJourneys,
-    admissions: allAdmissions,
-    profiles: allProfiles,
-  });
+  const admission = allAdmissions.find((row) => row.id === admissionId);
+  if (admissionId && !admission) return null;
+  const own = ownRecords(
+    admission ? { row: admission, source: 'admissions' } : { row: found, source: 'journeys' },
+    { profiles: allProfiles, admissions: allAdmissions, journeys: allJourneys },
+  );
   const { journeys, admissions } = own;
+  const ownIds = new Set(journeys.map((j) => j.id));
+  // The dates of someone else's pregnancy say nothing about hers.
+  const journey: Row = ownIds.has(journeyId)
+    ? found
+    : { id: journeyId, registered_at: found.registered_at };
   const oldest = new Date(Date.now() - HISTORY_DAYS * DAY_MS).toISOString();
   const readAt = new Set(own.profiles.map((row) => row.hospital_id));
   const visitRows = visits.filter(
@@ -646,14 +657,14 @@ export async function getHealthHistory(
   );
 
   const encryptionKey = getEncryptionKey();
-  const ownIds = new Set(journeys.map((j) => j.id));
   // Hers in this pregnancy first, so it names a visit two pregnancies both hold.
   const anc = ancRows
     .filter(
       (a) =>
         !a.visit.recordedElsewhere &&
+        ownIds.has(a.journeyId) &&
         ((a.journeyId === journeyId && a.hospitalId === journey.hospital_id) ||
-          (ownIds.has(a.journeyId) && !own.isOther(a.hospitalId))),
+          !own.isStranger(a.hospitalId)),
     )
     .sort((a, b) => Number(b.journeyId === journeyId) - Number(a.journeyId === journeyId))
     .map((a) => fromAnc(a, journeyId));
@@ -687,5 +698,6 @@ export async function getHealthHistory(
       syncedAt: toIsoString(row.synced_at as string | Date)!,
     })),
     otherPersonAt: own.otherPersonAt,
+    nameDiffers: own.nameDiffers,
   };
 }

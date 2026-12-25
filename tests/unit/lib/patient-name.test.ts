@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasFirstName, isNameKnown } from '@/lib/patient-name';
+import { isNameKnown, sameFirstName } from '@/lib/patient-name';
 
 describe('does this full name belong to this first name', () => {
   it.each([
@@ -16,7 +16,7 @@ describe('does this full name belong to this first name', () => {
     ['เด็กหญิงมาลี ทดสอบ', 'มาลี'],
     ['นาง คำ', 'คำ'],
     ['คำ', 'คำ'],
-  ])('%s: %s', (full, first) => expect(hasFirstName(full, first)).toBe(true));
+  ])('%s: %s', (full, first) => expect(sameFirstName(full, first)).toBe(true));
 
   it.each([
     ['นางสาวมาลี ทดสอบ', 'สุดา'],
@@ -29,7 +29,27 @@ describe('does this full name belong to this first name', () => {
     ['นางสาวมาลี ทดสอบ', 'นา'],
     ['นางสาวมาลี ทดสอบ', ''],
     ['', 'มาลี'],
-  ])('not %s: "%s"', (full, first) => expect(hasFirstName(full, first)).toBe(false));
+  ])('not %s: "%s"', (full, first) => expect(sameFirstName(full, first)).toBe(false));
+});
+
+describe('do two full names begin with one first name', () => {
+  it.each([
+    ['นางสาวมาลี ทดสอบ', 'นาง มาลี สมมติ'],
+    ['Mrs.May Thida Win', 'May Thida Aung'],
+    ['นางน้อย ทดสอบ', 'นางนางน้อย ทดสอบ'],
+  ])('%s: %s', (a, b) => {
+    expect(sameFirstName(a, b)).toBe(true);
+    expect(sameFirstName(b, a)).toBe(true);
+  });
+
+  it.each([
+    ['นางสาวมาลี ทดสอบ', 'นางสาวสุดา ทดสอบ'],
+    ['นาง มาลี ทดสอบ', 'นาง สุดา ทดสอบ'],
+    ['นางสาวมาลี ทดสอบ', 'นางสาวสุมาลี ทดสอบ'],
+  ])('not %s: %s', (a, b) => {
+    expect(sameFirstName(a, b)).toBe(false);
+    expect(sameFirstName(b, a)).toBe(false);
+  });
 });
 
 describe('is there a name at all', () => {

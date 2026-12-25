@@ -18,6 +18,7 @@ import {
 } from '@/lib/health-history-pull';
 import { isPlausibleEventDate } from '@/lib/hosxp-date';
 import { isPlainId } from '@/lib/hosxp-query';
+import { isSamePerson } from '@/services/history-identity';
 import { isDataBlocked, lockForPush } from '@/services/sync/data-block';
 
 const MAX_VISITS_PER_WOMAN = 1000;
@@ -148,7 +149,6 @@ const ROWS_PER_INSERT = 200;
 
 interface StoredVisit {
   id: string;
-  cid_hash: string;
   visit_no: string;
   content_hash: string;
   spo2: number | null;
@@ -203,7 +203,7 @@ async function persistVisits(
 ): Promise<{ written: number; removed: number }> {
   const encryptionKey = getEncryptionKey();
   const stored = await tx.query<StoredVisit>(
-    `SELECT id, cid_hash, visit_no, content_hash, spo2, diagnoses
+    `SELECT id, visit_no, content_hash, spo2, diagnoses
        FROM cached_health_visits WHERE hospital_id = ? AND cid_hash IN (${marks([...women])})`,
     [hospitalId, ...women.keys()],
   );
@@ -256,10 +256,7 @@ async function persistVisits(
       rows.flatMap((row) => [randomUUID(), now, ...row]),
     );
   }
-  const gone = stored.filter(
-    (s) =>
-      !incoming.has(s.visit_no) && (section.complete || women.get(s.cid_hash)?.person === null),
-  );
+  const gone = section.complete ? stored.filter((s) => !incoming.has(s.visit_no)) : [];
   if (gone.length > 0) {
     await tx.execute(
       `DELETE FROM cached_health_visits WHERE id IN (${marks(gone)})`,
@@ -267,6 +264,38 @@ async function persistVisits(
     );
   }
   return { written: changed.length, removed: gone.length };
+}
+
+/** Drops what is kept of a woman who turned out to be, or may be, someone else:
+ *  a hospital corrected whose citizen ID it is, or has two people under it. */
+async function forgetOthers(
+  tx: DatabaseAdapter,
+  hospitalId: string,
+  women: ReadonlyMap<string, HistoryWoman>,
+): Promise<number> {
+  const encryptionKey = getEncryptionKey();
+  const identity = ({ firstName, bornOn }: HistoryPerson) => ({ name: firstName, bornOn });
+  const kept = await tx.query<{ cid_hash: string; person: string | null }>(
+    `SELECT cid_hash, person FROM cached_health_profiles
+      WHERE hospital_id = ? AND cid_hash IN (${marks([...women])})`,
+    [hospitalId, ...women.keys()],
+  );
+  const others = kept
+    .filter(({ cid_hash, person: before }) => {
+      const now = women.get(cid_hash)!.person;
+      if (!before || !now) return true;
+      const old = JSON.parse(decrypt(before, encryptionKey)) as HistoryPerson;
+      return !isSamePerson(identity(old), identity(now));
+    })
+    .map((row) => row.cid_hash);
+  if (others.length === 0) return 0;
+  const those = `WHERE hospital_id = ? AND cid_hash IN (${marks(others)})`;
+  await tx.execute(`DELETE FROM cached_health_profiles ${those}`, [hospitalId, ...others]);
+  const visits = await tx.query(`DELETE FROM cached_health_visits ${those} RETURNING id`, [
+    hospitalId,
+    ...others,
+  ]);
+  return visits.length;
 }
 
 /** One row per woman even when nothing is recorded: it says she was asked about. */
@@ -292,17 +321,14 @@ async function persistProfiles(
     secret(w.person),
     now,
   ]);
-  // What could not be read this time keeps the value it had, unless it may be
-  // of someone else.
-  const kept = (value: string) => `CASE WHEN EXCLUDED.person IS NOT NULL THEN ${value} END`;
+  // What could not be read this time keeps the value it had.
   const update = read.allergies
     ? `allergies = EXCLUDED.allergies,
        allergy_note = EXCLUDED.allergy_note,
        allergy_withheld = EXCLUDED.allergy_withheld`
-    : `allergies = COALESCE(EXCLUDED.allergies, ${kept('cached_health_profiles.allergies')}),
-       allergy_note = COALESCE(EXCLUDED.allergy_note, ${kept('cached_health_profiles.allergy_note')}),
-       allergy_withheld = EXCLUDED.allergy_withheld OR
-         COALESCE(${kept('cached_health_profiles.allergy_withheld')}, FALSE)`;
+    : `allergies = COALESCE(EXCLUDED.allergies, cached_health_profiles.allergies),
+       allergy_note = COALESCE(EXCLUDED.allergy_note, cached_health_profiles.allergy_note),
+       allergy_withheld = EXCLUDED.allergy_withheld OR cached_health_profiles.allergy_withheld`;
   await tx.execute(
     `INSERT INTO cached_health_profiles
        (id, created_at, hospital_id, cid_hash, allergies, allergy_note, allergy_withheld,
@@ -337,6 +363,7 @@ export async function persistHealthHistory(
   const visits = await db.transaction(async (tx) => {
     await lockForPush(tx, hospitalId);
     if (await isDataBlocked(tx, hospitalId)) return null;
+    const forgotten = await forgetOthers(tx, hospitalId, women);
     const done = await persistVisits(tx, hospitalId, section, women, now);
     await persistProfiles(tx, hospitalId, women, section.read, now);
     // A visit falls out of the two years also when nobody asks about her any more.
@@ -344,7 +371,7 @@ export async function persistHealthHistory(
       'DELETE FROM cached_health_visits WHERE hospital_id = ? AND visited_at < ?',
       [hospitalId, new Date(Date.now() - HISTORY_DAYS * 86_400_000).toISOString()],
     );
-    return done;
+    return { ...done, removed: done.removed + forgotten };
   });
   return visits && { ...visits, unknown };
 }

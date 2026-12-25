@@ -92,7 +92,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ an: st
   const screenings = useMaternalScreenings(patientId);
   // Her earlier visits, kept by pregnancy; also apart from the first paint.
   const journeyId = journeyContext?.journeyId ?? null;
-  const earlier = useHealthHistory(journeyId);
+  const earlier = useHealthHistory(journeyId, patient?.id);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('summary');
 
   useSetBreadcrumbs([{ label: 'แดชบอร์ด', href: '/' }, { label: `AN ${patientId}` }]);
