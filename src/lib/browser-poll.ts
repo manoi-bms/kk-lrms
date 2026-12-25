@@ -1701,8 +1701,9 @@ export async function runBrowserPoll(opts: RunOptions): Promise<BrowserPollResul
     lastPushedActiveKey = decision.activeKey;
     // Only after a successful push: a failed one retries the lab pull next cycle.
     if (ancLabBundle) lastAncLabPullAt = Date.now();
-    // Only women who passed the name probe, like everything else in the push.
-    // Not awaited: it can take a while, and the next cycle must not wait for it.
+    // Only after this hospital passed the name probe, like the push itself. Not
+    // awaited: it can take a while, and the next cycle must not wait for it. The
+    // server refuses it if the hospital fails a later probe meanwhile.
     const cids = [...laborPatients, ...ancPatients].flatMap((p) => p.cid ?? []);
     if (cids.length > 0) {
       const run = (sql: string) => runQuery<Record<string, unknown>>(sql, opts);

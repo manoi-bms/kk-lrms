@@ -296,15 +296,27 @@ async function persistProfiles(
   );
 }
 
+/** Holds the row, so a purge (which writes to it first) runs wholly before or
+ *  wholly after this write, and never leaves history behind. */
+async function isRefused(tx: DatabaseAdapter, hospitalId: string): Promise<boolean> {
+  const rows = await tx.query<{ status: string | null; purged: string | Date | null }>(
+    `SELECT last_authenticity_status AS status, data_purged_at AS purged
+       FROM hospital_bms_config WHERE hospital_id = ? FOR SHARE`,
+    [hospitalId],
+  );
+  return rows.some((row) => row.status === 'name_unstable' || row.purged !== null);
+}
+
 /**
  * After a complete pull, a visit the hospital no longer returns is deleted here
- * too: it was removed, or marked as protected, there.
+ * too: it was removed, or marked as protected, there. Null when the hospital's
+ * data was erased or judged unreliable, also while this was on its way.
  */
 export async function persistHealthHistory(
   db: DatabaseAdapter,
   hospitalId: string,
   section: HealthHistorySection,
-): Promise<PersistHistoryResult> {
+): Promise<PersistHistoryResult | null> {
   const sent = new Map(section.women.map((w) => [hashCid(w.cid), w]));
   if (sent.size === 0) return { written: 0, removed: 0, unknown: 0 };
   const followed = await followedHashes(db, [...sent.keys()]);
@@ -313,6 +325,7 @@ export async function persistHealthHistory(
   if (women.size === 0) return { written: 0, removed: 0, unknown };
   const now = new Date().toISOString();
   const visits = await db.transaction(async (tx) => {
+    if (await isRefused(tx, hospitalId)) return null;
     const done = await persistVisits(tx, hospitalId, section, women, now);
     await persistProfiles(tx, hospitalId, women, section.read, now);
     // A visit falls out of the two years also when nobody asks about her any more.
@@ -322,7 +335,7 @@ export async function persistHealthHistory(
     );
     return done;
   });
-  return { ...visits, unknown };
+  return visits && { ...visits, unknown };
 }
 
 const HISTORY_TABLES = ['cached_health_visits', 'cached_health_profiles'] as const;

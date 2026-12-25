@@ -255,8 +255,6 @@ export async function DELETE(
       'DELETE FROM maternal_journeys WHERE hospital_id = ? OR current_hospital_id = ?',
       [hospitalId, hospitalId],
     );
-    await removeHistoryOfHospital(db, hospitalId);
-    await removeUnfollowedHistory(db);
 
     // Reset header so the dashboard shows "not yet synced" instead of stale
     // last-sync timestamps that no longer correspond to any cached rows.
@@ -287,6 +285,10 @@ export async function DELETE(
         WHERE hospital_id = ?`,
       [purgedAt, purgedAt, purgedAt, hospitalId],
     );
+    // After the block: a history push that was under way has ended by now, and
+    // the next one is refused.
+    await removeHistoryOfHospital(db, hospitalId);
+    await removeUnfollowedHistory(db);
 
     const totalRowsDeleted = Object.values(counts).reduce((a, b) => a + b, 0);
 

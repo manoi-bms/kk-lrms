@@ -18,6 +18,7 @@ export async function POST(request: NextRequest) {
     if (!section) return NextResponse.json({ error: 'invalid_history' }, { status: 400 });
 
     const result = await persistHealthHistory(db, hospitalId, section);
+    if (!result) return NextResponse.json({ error: 'hospital_data_refused' }, { status: 409 });
     logger.info('health_history_synced', {
       hcode,
       women: section.women.length,

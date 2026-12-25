@@ -108,6 +108,42 @@ describe('POST /api/sync/health-history', () => {
     expect(await visits()).toHaveLength(0);
   });
 
+  it('takes nothing while the hospital data is judged unreliable, then goes on', async () => {
+    signIn(HOME.hcode);
+    const now = new Date().toISOString();
+    await db.execute(
+      `INSERT INTO hospital_bms_config (id, hospital_id, tunnel_url, last_authenticity_status, created_at, updated_at)
+       VALUES (?, ?, 'https://example.test', 'name_unstable', ?, ?)`,
+      [uuidv4(), HOME.id, now, now],
+    );
+    expect((await send(section())).status).toBe(409);
+    expect(await visits()).toHaveLength(0);
+    await db.execute("UPDATE hospital_bms_config SET last_authenticity_status = 'authentic'", []);
+    expect((await send(section())).status).toBe(200);
+    expect(await visits()).toHaveLength(1);
+  });
+
+  // A history run can outlast the sync that started it. The check must hold the
+  // row, or data could be written just after a purge removed it.
+  it('locks the hospital against a purge while it writes', async () => {
+    const seen: string[] = [];
+    const transaction = db.transaction.bind(db);
+    vi.spyOn(db, 'transaction').mockImplementation((work) =>
+      transaction((tx) => {
+        const query = tx.query.bind(tx);
+        tx.query = ((sql: string, params?: unknown[]) => {
+          seen.push(sql);
+          return query(sql, params);
+        }) as typeof tx.query;
+        return work(tx);
+      }),
+    );
+    signIn(HOME.hcode);
+    await send(section());
+    expect(seen[0]).toMatch(/hospital_bms_config[^]*FOR SHARE/);
+    vi.restoreAllMocks();
+  });
+
   it('refuses what is not a history', async () => {
     signIn(HOME.hcode);
     expect((await send({ nothing: true })).status).toBe(400);
