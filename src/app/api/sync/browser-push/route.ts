@@ -77,6 +77,7 @@ interface BrowserPushBody {
     activeCids?: unknown;
     /** False when this HOSxP could not list visits at other facilities. */
     outsideVisitsRead?: unknown;
+    nationalityRead?: unknown;
   };
   partograph?: Omit<WebhookPartographPayload, 'hospitalCode' | 'type'>;
   /** Nurse-note vital signs and delivery records; see parseLaborVitals. */
@@ -376,6 +377,11 @@ export async function POST(request: NextRequest) {
         message: `Persisting ${patients.length} ANC pregnancies.`,
         counts: { pregnancies: patients.length },
       });
+      const unread = [
+        body.anc?.outsideVisitsRead === false &&
+          'HOSxP could not list visits at other facilities (person_anc_other_precare).',
+        body.anc?.nationalityRead === false && 'HOSxP could not read nationality.',
+      ].filter((line): line is string => Boolean(line));
       try {
         const r = await processAncWebhook(
           db,
@@ -395,9 +401,7 @@ export async function POST(request: NextRequest) {
           name: 'persist_anc',
           status: 'success',
           message: `Upserted ${r.patientsProcessed} ANC pregnancies.`,
-          ...(body.anc?.outsideVisitsRead === false
-            ? { detail: 'HOSxP could not list visits at other facilities (person_anc_other_precare).' }
-            : {}),
+          ...(unread.length > 0 ? { detail: unread.join(' ') } : {}),
           counts: {
             processed: r.patientsProcessed,
             downgradesBlocked: r.downgradesBlocked,

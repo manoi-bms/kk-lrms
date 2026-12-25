@@ -48,6 +48,7 @@ function makeFixture(): JourneyListResponse {
         hospitalName: 'รพ.ชุมแพ',
         hcode: '10998',
         registeredAt: iso(-200),
+        nationality: null,
       },
       {
         id: 'j-warn',
@@ -66,6 +67,7 @@ function makeFixture(): JourneyListResponse {
         hospitalName: 'รพ.น้ำพอง',
         hcode: '11000',
         registeredAt: iso(-150),
+        nationality: null,
       },
       {
         id: 'j-ok',
@@ -84,6 +86,7 @@ function makeFixture(): JourneyListResponse {
         hospitalName: 'รพ.น้ำพอง',
         hcode: '11000',
         registeredAt: iso(-100),
+        nationality: null,
       },
     ],
     pagination: { total: 1169, page: 1, perPage: 20, totalPages: 59 },

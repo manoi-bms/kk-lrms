@@ -22,6 +22,7 @@ import {
 } from '@/config/anc-lab-canon';
 import { ANC_OPS, ancOpsCutoffs } from '@/config/anc-ops';
 import type { GlucoseStatus } from '@/config/glucose-screening';
+import { THAI_NATIONALITY, type Nationality } from '@/config/nationality';
 import type {
   AncOpsCounts,
   JourneyHospitalFacet,
@@ -129,6 +130,10 @@ export interface JourneyListFilters {
   q?: string;
   /** Narrow the list to one operational cohort (PREGNANCY stage only). */
   cohort?: string;
+  /** Where she lives: a 2-digit province, 4-digit district or 6-digit sub-district. */
+  area?: string;
+  /** 'thai', 'foreign', 'unknown' or a 3-digit code. */
+  nationality?: string;
   /** Row order; defaults to newest-registered first. */
   sort?: string;
   page?: number;
@@ -147,7 +152,10 @@ interface WhereClause {
 function buildJourneyWhere(
   base: string,
   baseParams: unknown[],
-  filters: Pick<JourneyListFilters, 'stage' | 'riskLevel' | 'hospitalId' | 'cohort'>,
+  filters: Pick<
+    JourneyListFilters,
+    'stage' | 'riskLevel' | 'hospitalId' | 'cohort' | 'area' | 'nationality'
+  >,
   now: Date,
   /** The women in a watch or screening cohort, when one is asked for. */
   only?: string[],
@@ -194,6 +202,32 @@ function buildJourneyWhere(
   if (filters.hospitalId) {
     clause += ` AND mj.current_hospital_id = ?`;
     params.push(filters.hospitalId);
+  }
+  if (filters.area) {
+    const [province, district, subDistrict] = filters.area.match(/^\d{2}(\d{2}){0,2}$/)
+      ? (filters.area.match(/\d{2}/g) ?? [])
+      : [];
+    if (!province) clause += ' AND false';
+    for (const [column, code] of [
+      ['changwat_code', province],
+      ['amphur_code', district],
+      ['tambon_code', subDistrict],
+    ]) {
+      if (!code) continue;
+      clause += ` AND mj.${column} = ?`;
+      params.push(code);
+    }
+  }
+  if (filters.nationality) {
+    const thai = THAI_NATIONALITY.code;
+    if (filters.nationality === 'unknown') clause += ' AND mj.nationality_code IS NULL';
+    else if (filters.nationality === 'foreign') {
+      clause += ' AND mj.nationality_code IS NOT NULL AND mj.nationality_code <> ?';
+      params.push(thai);
+    } else {
+      clause += ' AND mj.nationality_code = ?';
+      params.push(filters.nationality === 'thai' ? thai : filters.nationality);
+    }
   }
   if (only) {
     clause += only.length > 0 ? ` AND mj.id IN (${only.map(() => '?').join(', ')})` : ' AND false';
@@ -249,6 +283,11 @@ const DATA_SELECT = `SELECT mj.*, h.name as hospital_name, h.hcode
 const COUNT_SELECT = `SELECT COUNT(*) as total
   FROM maternal_journeys mj JOIN hospitals h ON h.id = mj.hospital_id`;
 
+const nationalityOf = (r: Record<string, unknown>): Nationality | null =>
+  r.nationality_code
+    ? { code: String(r.nationality_code), name: String(r.nationality_name ?? '') }
+    : null;
+
 function mapJourneyListItem(r: Record<string, unknown>, decryptedName?: string): JourneyListItem {
   return {
     id: r.id as string,
@@ -267,6 +306,7 @@ function mapJourneyListItem(r: Record<string, unknown>, decryptedName?: string):
     hospitalName: r.hospital_name as string,
     hcode: r.hcode as string,
     registeredAt: toIsoString(r.registered_at as string | Date) ?? '',
+    nationality: nationalityOf(r),
   };
 }
 
@@ -869,6 +909,7 @@ export async function getJourneyDetail(
       lastAncDate: toIsoString(r.last_anc_date as string | Date | null),
       hospitalName: r.hospital_name as string,
       hcode: r.hcode as string,
+      nationality: nationalityOf(r),
       registeredAt: toIsoString(r.registered_at as string | Date) ?? '',
       currentHospitalName: r.current_hospital_name as string,
       currentHcode: r.current_hcode as string,

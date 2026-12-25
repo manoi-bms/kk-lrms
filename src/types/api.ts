@@ -1,5 +1,6 @@
 // T013: API response types per contracts/api-routes.md
 
+import type { Nationality } from '@/config/nationality';
 import type { GlucoseStatus } from '@/config/glucose-screening';
 import type { DownScreening } from '@/services/down-screening';
 import type { GlucoseScreening } from '@/services/glucose-screening';
@@ -534,6 +535,8 @@ export interface JourneyListItem {
   hospitalName: string;
   hcode: string;
   registeredAt: string;
+  /** Null when HOSxP has none; never assume Thai. */
+  nationality: Nationality | null;
   /** PIH and PPH risk at her last visit; only on the pregnancy board. */
   watch?: AncWatch;
   screening?: { glucose: GlucoseStatus; downHigh: boolean };
@@ -995,4 +998,30 @@ export interface ReferralInsightsResponse {
   daily: Array<{ date: string; count: number }>;
   /** Destination hospitals with counts — feeds the TO filter dropdown. */
   destinations: Array<{ id: string; name: string; count: number }>;
+}
+
+/** Women on the ANC register living in one sub-district. */
+export interface PregnancyMapArea {
+  /** Six digits: province, district, sub-district. */
+  code: string;
+  name: string;
+  districtName: string;
+  total: number;
+  hr3: number;
+  /** Women with a recorded nationality other than Thai. */
+  foreign: number;
+}
+
+export interface PregnancyMapResponse {
+  provinceCode: string;
+  /** The ANC register; equals areas + outside + unknown. */
+  total: number;
+  /** Sub-districts of this province with at least one woman, busiest first. */
+  areas: PregnancyMapArea[];
+  /** Registered here, living in another province. */
+  outside: { code: string; name: string; total: number }[];
+  /** No address, or one that matches no sub-district. */
+  unknown: number;
+  nationalities: { code: string | null; name: string; total: number }[];
+  updatedAt: string;
 }

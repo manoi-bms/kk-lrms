@@ -49,6 +49,7 @@ import {
   replaceOutsideVisits,
   type AncOutsideVisit,
 } from '@/services/anc-outside-visits';
+import { parseNationality, type Nationality } from '@/config/nationality';
 import { isMaternalScreenIngestEnabled, isMaternalScreenEventsEnabled } from '@/lib/feature-flags';
 import { normalizeProteinuriaGrade } from '@/services/maternal-screening';
 import {
@@ -301,6 +302,8 @@ export interface WebhookAncPatient {
   changwatCode?: string; // จังหวัด 2-digit (e.g. "40" = ขอนแก่น)
   amphurCode?: string; // อำเภอ 2-digit
   tambonCode?: string; // ตำบล 2-digit
+  /** Null when HOSxP has none; leave it out when it was not read. */
+  nationality?: Nationality | null;
   visits?: WebhookAncVisit[];
   /** Visits made at another facility, as this hospital recorded them. An empty
    *  list means there are none; leave it out when they were not read. */
@@ -2113,6 +2116,21 @@ export async function processAncWebhook(
             patient.tambonCode ?? null,
             now3,
             id,
+          ],
+        );
+      }
+
+      const nationality = parseNationality(patient.nationality);
+      if (nationality !== undefined) {
+        await tx.execute(
+          `UPDATE maternal_journeys SET nationality_code = ?, nationality_name = ?, updated_at = ?
+            WHERE id = ? AND nationality_code IS DISTINCT FROM ?`,
+          [
+            nationality?.code ?? null,
+            nationality?.name ?? null,
+            new Date().toISOString(),
+            id,
+            nationality?.code ?? null,
           ],
         );
       }

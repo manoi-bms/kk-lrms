@@ -6,8 +6,7 @@ import { getDatabase } from '@/db/connection';
 import { ensureInit } from '@/lib/ensure-init';
 import { requireAdmin } from '@/lib/admin-guard';
 import { logger } from '@/lib/logger';
-
-const DEFAULT_ACTIVE_PROVINCE_CODE = '40';
+import { DEFAULT_PROVINCE_CODE } from '@/services/active-province';
 
 async function readConfig(): Promise<Record<string, string | null>> {
   const db = await getDatabase();
@@ -17,7 +16,7 @@ async function readConfig(): Promise<Record<string, string | null>> {
   const map: Record<string, string | null> = {};
   for (const r of rows) map[r.key] = r.value;
   if (!map.active_province_code) {
-    map.active_province_code = DEFAULT_ACTIVE_PROVINCE_CODE;
+    map.active_province_code = DEFAULT_PROVINCE_CODE;
   }
   return map;
 }

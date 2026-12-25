@@ -27,6 +27,9 @@ export const maternalJourneysTable: TableDefinition = {
     { name: 'changwat_code', type: 'string', maxLength: 2, nullable: true },
     { name: 'amphur_code', type: 'string', maxLength: 2, nullable: true },
     { name: 'tambon_code', type: 'string', maxLength: 2, nullable: true },
+    // National 3-digit code and Thai name (src/config/nationality.ts); null = not recorded.
+    { name: 'nationality_code', type: 'string', maxLength: 3, nullable: true },
+    { name: 'nationality_name', type: 'string', maxLength: 100, nullable: true },
     // WHO 2016 ANC journey-level data (L2). All optional — populated opportunistically
     // by HOSxP sync / webhook. Lab results hold FREE TEXT from the source EHR
     // verbatim ("Non-reactive", Thai phrases, titer ratios) — real senders never

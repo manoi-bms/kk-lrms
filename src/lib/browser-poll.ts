@@ -37,6 +37,7 @@ import {
 } from '@/config/hosxp-queries';
 import { isStaleAdmission } from '@/config/hospital-network';
 import { normalizeHosxpDate, parseHosxpEventDate } from '@/lib/hosxp-date';
+import { readNationality, type Nationality } from '@/config/nationality';
 import { ANC_LAB_ORDER_SQL_LIKE_TERMS, ANC_THALASSEMIA_FIELDS } from '@/config/anc-lab-canon';
 import { isClassifiableLabOrderName, type AncLabPayloadRow } from '@/services/anc-lab-classifier';
 import type { AncOutsideVisit } from '@/services/anc-outside-visits';
@@ -141,6 +142,8 @@ interface BrowserAncPatient {
   changwatCode?: string;
   amphurCode?: string;
   tambonCode?: string;
+  /** Null when HOSxP has none; absent when it was not read this time. */
+  nationality?: Nationality | null;
   vdrlResult?: string | null;
   hivResult?: string | null;
   visits?: BrowserAncVisit[];
@@ -181,6 +184,7 @@ export interface BrowserPushBody {
     labsTruncated?: boolean;
     /** False when this HOSxP could not list visits made at other facilities. */
     outsideVisitsRead?: boolean;
+    nationalityRead?: boolean;
     /** Wording of the risk items this hospital added, by id. */
     riskItemNames?: AncItemNames;
   };
@@ -224,6 +228,7 @@ export interface BrowserPollResult {
   };
   /** On the same cycles: whether visits at other facilities could be read. */
   ancOutsideVisits?: { read: boolean };
+  ancNationality?: { read: boolean };
   /** Vital signs of admitted women; absent when neither source answered. */
   vitals?: { read: number; complete: boolean };
   /** Delivery rows read since the server-issued newborn cutoff. */
@@ -425,6 +430,44 @@ export async function pullAncOutsideVisits(
     byAncId.set(ancId, [...(byAncId.get(ancId) ?? []), visit]);
   }
   return byAncId;
+}
+
+/** Read apart from the masters, so a HOSxP without this lookup still syncs. */
+export const ancNationalitySql = (): string => `
+  SELECT pa.person_anc_id, n.nhso_code, n.name AS nationality_name,
+         COALESCE(NULLIF(pe.nationality, ''), pt.nationality) AS local_code
+    FROM person_anc pa
+    INNER JOIN person pe ON pe.person_id = pa.person_id
+    LEFT JOIN patient pt ON pt.cid = pe.cid AND LENGTH(pe.cid) = 13
+    LEFT JOIN nationality n
+           ON n.nationality = COALESCE(NULLIF(pe.nationality, ''), pt.nationality)
+   WHERE ${ancActiveWhere()}
+   ORDER BY pa.person_anc_id DESC
+   LIMIT ${ANC_MASTERS_LIMIT}`;
+
+/** Nationality by person_anc_id, or null when it could not be read. */
+export async function pullAncNationalities(
+  run: LabQueryRunner,
+): Promise<Map<string, Nationality | null> | null> {
+  try {
+    const byAncId = new Map<string, Nationality | null>();
+    for (const row of await run(ancNationalitySql())) {
+      const ancId = strOrNull(row.person_anc_id);
+      if (!ancId) continue;
+      byAncId.set(
+        ancId,
+        readNationality({
+          nhsoCode: strOrNull(row.nhso_code),
+          localCode: strOrNull(row.local_code),
+          name: strOrNull(row.nationality_name),
+        }),
+      );
+    }
+    return byAncId;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    return null;
+  }
 }
 
 // ─── ANC laboratory pull ────────────────────────────────────────────────────
@@ -819,6 +862,7 @@ export function mapAncBundle(
   classifying: Record<string, unknown>[],
   labsByAncId?: Map<string, AncLabPayloadRow[]>,
   outsideByAncId?: Map<string, AncOutsideVisit[]>,
+  nationalityByAncId?: Map<string, Nationality | null>,
 ): BrowserAncPatient[] {
   // Index visits + classifying by person_anc_id.
   const visitsByAnc = new Map<string, Record<string, unknown>[]>();
@@ -899,6 +943,7 @@ export function mapAncBundle(
     patient.hivResult = pickLatest(m.blood_hiv1_result, m.blood_hiv2_result);
     if (visitRows.length > 0) patient.visits = visitRows;
     if (outsideByAncId) patient.outsideVisits = outsideByAncId.get(ancId) ?? [];
+    if (nationalityByAncId?.has(ancId)) patient.nationality = nationalityByAncId.get(ancId);
     const labRows = labsByAncId?.get(ancId);
     if (labRows && labRows.length > 0) patient.labResults = labRows;
     out.push(patient);
@@ -1338,6 +1383,7 @@ export async function runBrowserPoll(opts: RunOptions): Promise<BrowserPollResul
     // has its labs read. Best-effort: a failure never blocks the main push.
     let ancLabBundle: AncLabBundle | null = null;
     let outsideVisits: Map<string, AncOutsideVisit[]> | null = null;
+    let nationalities: Map<string, Nationality | null> | null = null;
     const pullLabs = ancMasters.length > 0 && shouldPullAncLabs(Date.now(), lastAncLabPullAt);
     if (pullLabs) {
       // As slow to change as the labs, so read at the same pace.
@@ -1345,6 +1391,10 @@ export async function runBrowserPoll(opts: RunOptions): Promise<BrowserPollResul
         runQuery<Record<string, unknown>>(sql, opts),
       );
       result.ancOutsideVisits = { read: outsideVisits !== null };
+      nationalities = await pullAncNationalities((sql) =>
+        runQuery<Record<string, unknown>>(sql, opts),
+      );
+      result.ancNationality = { read: nationalities !== null };
       try {
         ancLabBundle = await pullAncLabBundle((sql) =>
           runQuery<Record<string, unknown>>(sql, opts),
@@ -1365,6 +1415,7 @@ export async function runBrowserPoll(opts: RunOptions): Promise<BrowserPollResul
       ancClasses,
       ancLabBundle?.byAncId,
       outsideVisits ?? undefined,
+      nationalities ?? undefined,
     );
 
     result.labor.mapped = laborPatients.length;
@@ -1584,6 +1635,7 @@ export async function runBrowserPoll(opts: RunOptions): Promise<BrowserPollResul
         ...(ancActive !== undefined ? { activeCids: ancActive } : {}),
         ...(ancLabBundle?.truncated ? { labsTruncated: true } : {}),
         ...(result.ancOutsideVisits ? { outsideVisitsRead: result.ancOutsideVisits.read } : {}),
+        ...(result.ancNationality ? { nationalityRead: result.ancNationality.read } : {}),
         ...(Object.keys(riskItemNames).length > 0 ? { riskItemNames } : {}),
       };
     }

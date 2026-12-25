@@ -94,6 +94,7 @@ describe('Journey API Logic', () => {
         hospitalName: r.hospital_name as string,
         hcode: r.hcode as string,
         registeredAt: r.registered_at as string,
+        nationality: null,
       };
 
       expect(mapped.id).toBe(journey.id);
