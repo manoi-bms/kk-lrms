@@ -43,22 +43,9 @@ function MapBoard() {
   const women = usePregnancyMap(true);
   const dash = useDashboard();
   const map = women.data;
-  const provinceCode = map?.provinceCode ?? null;
+  const provinceCode = map?.provinceCode ?? dash.provinceCode;
   const { shapes } = useAreaShapes(provinceCode);
   const can3d = useScene3d(provinceCode);
-
-  if (!map || !provinceCode) {
-    return women.error ? (
-      <ErrorState
-        message="ไม่สามารถโหลดแผนที่หญิงตั้งครรภ์ได้"
-        detail={women.error instanceof Error ? women.error.message : String(women.error)}
-        remedy={NETWORK_RETRY_REMEDY}
-        onRetry={() => void women.mutate()}
-      />
-    ) : (
-      <LoadingState message="กำลังโหลดแผนที่จังหวัด..." />
-    );
-  }
 
   const homes = layer === 'homes';
   const in3d = can3d && view === '3d';
@@ -66,29 +53,49 @@ function MapBoard() {
     if (hcode) router.push(`/hospitals/${hcode}`);
   };
   const place = shapes?.tambons.features.find((f) => f.properties.code === area)?.properties;
-  const counted = map.areas.find((a) => a.code === area);
+  const counted = map?.areas.find((a) => a.code === area);
   const name = place?.name ?? counted?.name;
   const chosen =
     area && name
       ? { code: area, name: `ต.${name} อ.${place?.district ?? counted?.districtName}` }
       : null;
   const { missing } = placeHospitals(dash.hospitals, {});
+  // Each layer has its own source, and one failing must not take the other away.
+  const feed = homes
+    ? {
+        ready: Boolean(map),
+        error: women.error,
+        updatedAt: women.lastUpdatedAt,
+        retry: () => void women.mutate(),
+        loading: 'กำลังโหลดที่อยู่หญิงตั้งครรภ์...',
+        failed: 'ไม่สามารถโหลดแผนที่หญิงตั้งครรภ์ได้',
+      }
+    : {
+        ready: dash.updatedAt !== null,
+        error: dash.error,
+        updatedAt: dash.updatedAt,
+        retry: () => void dash.mutate(),
+        loading: 'กำลังโหลดห้องคลอด...',
+        failed: 'ไม่สามารถโหลดข้อมูลห้องคลอดได้',
+      };
 
   return (
     <ListPageLayout
-      {...mapHeadline({
-        total: map.total,
-        areas: map.areas.length,
-        outside: map.outside.reduce((sum, p) => sum + p.total, 0),
-        unknown: map.unknown,
-      })}
+      {...(map
+        ? mapHeadline({
+            total: map.total,
+            areas: map.areas.length,
+            outside: map.outside.reduce((sum, p) => sum + p.total, 0),
+            unknown: map.unknown,
+          })
+        : { title: 'แผนที่จังหวัด' })}
       subtitle={HOME_ADDRESS_NOTE_TH}
-      updatedAt={women.lastUpdatedAt}
+      updatedAt={feed.updatedAt}
       stale={
-        women.error
+        feed.error && feed.ready
           ? {
               message: 'การเชื่อมต่อล้มเหลว — แสดงแผนที่เดิมจากแคช',
-              onRetry: () => void women.mutate(),
+              onRetry: feed.retry,
               refreshSeconds: LIST_PAGE.refreshMs / 1000,
             }
           : null
@@ -116,18 +123,29 @@ function MapBoard() {
             )}
           </div>
           <div className="h-[clamp(24rem,68vh,46rem)]">
-            {in3d ? (
+            {!feed.ready || !provinceCode ? (
+              feed.error ? (
+                <ErrorState
+                  message={feed.failed}
+                  detail={feed.error instanceof Error ? feed.error.message : String(feed.error)}
+                  remedy={NETWORK_RETRY_REMEDY}
+                  onRetry={feed.retry}
+                />
+              ) : (
+                <LoadingState message={feed.loading} />
+              )
+            ) : in3d ? (
               <ProvinceScene
                 provinceCode={provinceCode}
                 layer={layer}
                 hospitals={dash.hospitals}
                 routes={dash.referralRoutes}
-                areas={map.areas}
+                areas={map?.areas ?? null}
                 selected={homes ? area : null}
                 onSelect={({ kind, id }) => (kind === 'area' ? setArea(id) : openHospital(id))}
                 zoomable
               />
-            ) : homes && provinceCode in AREA_SHAPES_SRC ? (
+            ) : homes && map && provinceCode in AREA_SHAPES_SRC ? (
               <AreaStreetMap
                 provinceCode={provinceCode}
                 areas={map.areas}
@@ -138,20 +156,21 @@ function MapBoard() {
               <ProvinceMap hospitals={dash.hospitals} onSelect={openHospital} size="full" />
             )}
           </div>
-          {(in3d || homes) && (
+          {feed.ready && (in3d || homes) && (
             <div className="border-t border-border px-5 py-3">
               <MapLayerLegend
                 layer={layer}
-                most={map.areas[0]?.total ?? 0}
+                most={map?.areas[0]?.total ?? 0}
                 hasRoutes={in3d && dash.referralRoutes.length > 0}
               />
             </div>
           )}
         </section>
         <div className="flex min-w-0 flex-col gap-5">
-          {homes ? (
+          {homes && map && (
             <HomesPanel map={map} selected={chosen} onSelect={setArea} />
-          ) : (
+          )}
+          {!homes && feed.ready && (
             <section
               aria-label="โรงพยาบาล"
               className="overflow-hidden rounded-2xl bg-surface-card shadow-soft"

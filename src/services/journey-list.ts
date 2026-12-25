@@ -316,7 +316,16 @@ function normalizePaging(filters: JourneyListFilters): { page: number; perPage: 
   return { page, perPage };
 }
 
-// DB-wide totals by ANC risk level over the stage+freshness(+hospital) set.
+type JourneyScope = Pick<JourneyListFilters, 'hospitalId' | 'area' | 'nationality'>;
+
+/** Which women the page is about. Every figure above the list keeps to it. */
+const scopeOf = ({ hospitalId, area, nationality }: JourneyScope): JourneyScope => ({
+  hospitalId,
+  area,
+  nationality,
+});
+
+// Totals by ANC risk level over the stage+freshness set of the page's scope.
 // Intentionally excludes the risk_level filter (we break down by it) and the
 // q search, so the KPI strip shows true totals rather than the current view.
 async function computeRiskCounts(
@@ -329,7 +338,7 @@ async function computeRiskCounts(
   const { clause, params } = buildJourneyWhere(
     base,
     baseParams,
-    { stage: filters.stage, hospitalId: filters.hospitalId },
+    { stage: filters.stage, ...scopeOf(filters) },
     now,
   );
   const rows = await db.query<{ anc_risk_level: string; cnt: number }>(
@@ -456,6 +465,7 @@ export async function listJourneys(
   }
 
   const counts = await computeRiskCounts(db, base, baseParams, filters, now);
+  const inScope = await scopeTest(db, filters, now);
 
   // Operational cohorts + hospital facet are PREGNANCY-board concerns.
   let opsCounts: AncOpsCounts | undefined;
@@ -478,8 +488,8 @@ export async function listJourneys(
     pagination: { total, page, perPage, totalPages: Math.ceil(total / perPage) },
     counts,
     ...(opsCounts ? { opsCounts } : {}),
-    ...(watch ? { watchCounts: watchCounts(watch, filters.hospitalId) } : {}),
-    ...(screening ? { screeningCounts: screeningCounts(screening, filters.hospitalId) } : {}),
+    ...(watch ? { watchCounts: watchCounts(counter(watch, inScope)) } : {}),
+    ...(screening ? { screeningCounts: screeningCounts(counter(screening, inScope)) } : {}),
     ...(hospitalCounts ? { hospitalCounts } : {}),
     areaName: filters.area ? await getAreaName(db, filters.area) : null,
   };
@@ -505,17 +515,44 @@ async function getAreaName(db: DatabaseAdapter, code: string): Promise<string | 
     .join(' ');
 }
 
-/** Counts women at one hospital, or all of them, that match a cohort. */
-function counter<W extends { hospitalId: string }>(women: Map<string, W>, hospitalId?: string) {
-  const here = [...women.values()].filter((w) => !hospitalId || w.hospitalId === hospitalId);
-  return (inCohort: (woman: W) => boolean) => here.filter(inCohort).length;
+type InScope = (journeyId: string, hospitalId: string) => boolean;
+
+/** The page's scope for women already in memory: by hospital, or by id where
+ *  only the database knows (address, nationality). */
+async function scopeTest(
+  db: DatabaseAdapter,
+  filters: JourneyListFilters,
+  now: Date,
+): Promise<InScope> {
+  if (!filters.area && !filters.nationality) {
+    return (_, hospitalId) => !filters.hospitalId || hospitalId === filters.hospitalId;
+  }
+  const { clause, params } = buildJourneyWhere(
+    '1=1',
+    [],
+    { stage: filters.stage, ...scopeOf(filters) },
+    now,
+  );
+  const rows = await db.query<{ id: string }>(
+    `SELECT mj.id FROM maternal_journeys mj JOIN hospitals h ON h.id = mj.hospital_id
+      WHERE ${clause}`,
+    params,
+  );
+  const ids = new Set(rows.map((r) => r.id));
+  return (journeyId) => ids.has(journeyId);
 }
 
-function watchCounts(
-  watch: Map<string, AncWatch & { hospitalId: string }>,
-  hospitalId?: string,
-): JourneyWatchCounts {
-  const count = counter(watch, hospitalId);
+type Counter<W> = (inCohort: (woman: W) => boolean) => number;
+
+function counter<W extends { hospitalId: string }>(
+  women: Map<string, W>,
+  inScope: InScope,
+): Counter<W> {
+  const here = [...women].filter(([id, w]) => inScope(id, w.hospitalId)).map(([, w]) => w);
+  return (inCohort) => here.filter(inCohort).length;
+}
+
+function watchCounts(count: Counter<AncWatch>): JourneyWatchCounts {
   return {
     pihDanger: count(WATCH_COHORTS.pih_danger),
     pihWarn: count(WATCH_COHORTS.pih_warn),
@@ -524,11 +561,7 @@ function watchCounts(
   };
 }
 
-function screeningCounts(
-  screening: Map<string, BoardScreening>,
-  hospitalId?: string,
-): JourneyScreeningCounts {
-  const count = counter(screening, hospitalId);
+function screeningCounts(count: Counter<BoardScreening>): JourneyScreeningCounts {
   return {
     glucoseHigh: count(SCREENING_COHORTS.glucose_high),
     glucoseOgtt: count(SCREENING_COHORTS.glucose_ogtt),
@@ -551,7 +584,7 @@ async function computeOpsCounts(
   const { clause, params } = buildJourneyWhere(
     '1=1',
     [],
-    { stage: CareStage.PREGNANCY, hospitalId: filters.hospitalId },
+    { stage: CareStage.PREGNANCY, ...scopeOf(filters) },
     now,
   );
   const { dueSoonBefore, overdueBefore, staleBefore } = ancOpsCutoffs(now);
@@ -580,7 +613,7 @@ async function computeOpsCounts(
   const ltfu = buildJourneyWhere(
     '1=1',
     [],
-    { stage: CareStage.PREGNANCY, hospitalId: filters.hospitalId, cohort: 'ltfu' },
+    { stage: CareStage.PREGNANCY, ...scopeOf(filters), cohort: 'ltfu' },
     now,
   );
   const ltfuRows = await db.query<{ cnt: number }>(
@@ -608,7 +641,12 @@ async function computeHospitalCounts(
   filters: JourneyListFilters,
   now: Date,
 ): Promise<JourneyHospitalFacet[]> {
-  const { clause, params } = buildJourneyWhere('1=1', [], { stage: filters.stage }, now);
+  const { clause, params } = buildJourneyWhere(
+    '1=1',
+    [],
+    { stage: filters.stage, ...scopeOf(filters), hospitalId: undefined },
+    now,
+  );
   const rows = await db.query<Record<string, unknown>>(
     `SELECT mj.current_hospital_id as id, ch.name as name, COUNT(*) as cnt
        FROM maternal_journeys mj

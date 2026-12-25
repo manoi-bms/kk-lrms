@@ -4,8 +4,8 @@ import type { PregnancyMapArea } from '@/types/api';
 export interface AreaTooltipProps {
   name: string;
   districtName: string;
-  /** Undefined = nobody on the register lives there. */
-  area: PregnancyMapArea | undefined;
+  /** null = the figures have not been read. */
+  area: PregnancyMapArea | 'nobody' | null;
 }
 
 export function AreaTooltip({ name, districtName, area }: AreaTooltipProps) {
@@ -15,13 +15,13 @@ export function AreaTooltip({ name, districtName, area }: AreaTooltipProps) {
         <p className="text-body font-semibold">ต.{name}</p>
         <p className="text-caption text-ink-muted">อ.{districtName}</p>
       </div>
-      {area ? (
+      {area && area !== 'nobody' ? (
         <div className="border-t border-border pt-2">
           <AreaFacts area={area} />
         </div>
       ) : (
         <p className="border-t border-border pt-2 text-caption text-ink-muted">
-          ไม่มีหญิงตั้งครรภ์ในทะเบียน
+          {area ? 'ไม่มีหญิงตั้งครรภ์ในทะเบียน' : 'ยังไม่ได้ข้อมูลหญิงตั้งครรภ์'}
         </p>
       )}
     </div>

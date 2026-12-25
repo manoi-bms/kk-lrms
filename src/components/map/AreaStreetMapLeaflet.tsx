@@ -83,7 +83,7 @@ export default function AreaStreetMapLeaflet({
               eventHandlers={{ click: () => onSelect(code) }}
             >
               <Tooltip sticky opacity={1}>
-                <AreaTooltip name={name} districtName={district} area={area} />
+                <AreaTooltip name={name} districtName={district} area={area ?? 'nobody'} />
               </Tooltip>
             </GeoJSON>
           );

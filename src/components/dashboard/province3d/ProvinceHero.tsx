@@ -16,7 +16,6 @@ export const LAYER_OPTIONS = (['labor', 'homes'] as const).map((value) => ({
   value,
   label: MAP_LAYER_TH[value],
 }));
-const NO_AREAS: never[] = [];
 
 export function ProvinceHero({
   provinceCode,
@@ -35,7 +34,7 @@ export function ProvinceHero({
   const [layer, setLayer] = useState<MapLayer>('labor');
   const homes = layer === 'homes';
   const women = usePregnancyMap(homes);
-  const areas = women.data?.areas ?? NO_AREAS;
+  const areas = women.data?.areas ?? null;
   return (
     <section aria-label="แผนที่จังหวัด" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -69,7 +68,7 @@ export function ProvinceHero({
             : HOME_ADDRESS_NOTE_TH}
         </p>
       )}
-      <MapLayerLegend layer={layer} most={areas[0]?.total ?? 0} hasRoutes={routes.length > 0} />
+      <MapLayerLegend layer={layer} most={areas?.[0]?.total ?? 0} hasRoutes={routes.length > 0} />
     </section>
   );
 }

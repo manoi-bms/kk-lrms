@@ -144,6 +144,15 @@ describe('ProvinceScene: where pregnant women live', () => {
     expect(within(tooltip).getByText('ต.สำราญ')).toBeInTheDocument();
     expect(tooltip).toHaveTextContent('ไม่มีหญิงตั้งครรภ์ในทะเบียน');
   });
+
+  it('does not say that nobody lives there while the figures are missing', async () => {
+    const { container } = await show({ layer: 'homes', areas: null });
+    h.under = { kind: 'area', id: '400102' } satisfies SceneTarget;
+    fireEvent.pointerMove(container.querySelector('canvas')!, { clientX: 50, clientY: 50, pointerType: 'mouse' });
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('ยังไม่ได้ข้อมูล');
+    expect(tooltip).not.toHaveTextContent('ไม่มีหญิงตั้งครรภ์');
+  });
 });
 
 describe('ProvinceScene when it cannot draw', () => {

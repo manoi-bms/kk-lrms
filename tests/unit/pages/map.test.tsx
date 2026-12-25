@@ -40,11 +40,12 @@ const map: PregnancyMapResponse = {
   updatedAt: '2026-12-25T00:00:00.000Z',
 };
 
-function show(data: PregnancyMapResponse = map) {
+type Fetched = PregnancyMapResponse | Promise<never>;
+function show(data: Fetched = map, dashboard?: Promise<never>) {
   const fetcher = vi.fn(async (url: string) =>
     url.startsWith('/api/journeys/map')
       ? data
-      : { hospitals: [makeHospital({ hcode: '77777', name: 'รพ.ไม่ทราบที่' }), makeHospital()], referralRoutes: [], provinceCode: '40', updatedAt: map.updatedAt },
+      : (dashboard ?? { hospitals: [makeHospital({ hcode: '77777', name: 'รพ.ไม่ทราบที่' }), makeHospital()], referralRoutes: [], provinceCode: '40', updatedAt: map.updatedAt }),
   );
   render(
     <SWRConfig value={{ fetcher, provider: () => new Map(), dedupingInterval: 0 }}>
@@ -100,6 +101,23 @@ describe('map page: where pregnant women live', () => {
 });
 
 describe('map page: labour wards and street map', () => {
+  it('waits for the labour wards instead of saying there are none', async () => {
+    h.search = 'layer=labor';
+    show(map, new Promise(() => {}));
+    expect(await screen.findByText(/กำลังโหลดห้องคลอด/)).toBeInTheDocument();
+    expect(screen.queryByText(/ยังไม่มีโรงพยาบาลในระบบ/)).toBeNull();
+  });
+
+  it('says so and offers a retry when the labour wards cannot be read', async () => {
+    h.search = 'layer=labor';
+    const failed = Promise.reject(new Error('offline'));
+    failed.catch(() => {});
+    show(map, failed);
+    expect(await screen.findByText('ไม่สามารถโหลดข้อมูลห้องคลอดได้')).toBeInTheDocument();
+    expect(screen.queryByText(/ยังไม่มีโรงพยาบาลในระบบ/)).toBeNull();
+    expect(screen.getByRole('button', { name: /ลองใหม่/ })).toBeInTheDocument();
+  });
+
   it('switches to the labour wards, where a hospital opens its page', async () => {
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'ห้องคลอด' }));

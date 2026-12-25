@@ -163,6 +163,29 @@ describe('where pregnant women live', () => {
       expect((await listJourneys(db, {})).areaName).toBeNull();
     });
 
+    it('counts the same women above the list as in it', async () => {
+      await add({ risk: 'HR3', edc: daysFromNow(3) });
+      await add({ nationality: ['056', 'ลาว'] });
+      await add({ address: ['40', '04', '02'], risk: 'HR3', edc: daysFromNow(3) });
+      const here = await listJourneys(db, { stage: 'PREGNANCY', area: '400101' });
+      expect(here.pagination.total).toBe(2);
+      expect(here.counts).toMatchObject({ total: 2, hr3: 1 });
+      expect(here.opsCounts?.dueSoon).toBe(1);
+      expect(here.hospitalCounts).toEqual([expect.objectContaining({ count: 2 })]);
+      const lao = await listJourneys(db, { stage: 'PREGNANCY', nationality: '056' });
+      expect(lao.counts?.total).toBe(1);
+      expect(lao.opsCounts?.dueSoon).toBe(0);
+    });
+
+    it('keeps the watch and screening figures to the same women', async () => {
+      for (let i = 0; i < 3; i++) await add();
+      await add({ address: ['40', '04', '02'] });
+      const all = await listJourneys(db, { stage: 'PREGNANCY' });
+      const here = await listJourneys(db, { stage: 'PREGNANCY', area: '400402' });
+      expect(all.screeningCounts?.glucoseUntested).toBe(4);
+      expect(here.screeningCounts?.glucoseUntested).toBe(1);
+    });
+
     it('shows nobody, not everybody, for an area it cannot read', async () => {
       await add();
       expect(await found({ area: "40' OR 1=1" })).toBe(0);

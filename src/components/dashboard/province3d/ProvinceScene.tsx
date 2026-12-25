@@ -27,7 +27,8 @@ export interface ProvinceSceneProps {
   layer: MapLayer;
   hospitals: DashboardHospital[];
   routes: ReferralRoute[];
-  areas: PregnancyMapArea[];
+  /** null = not read yet, which is not the same as nobody living there. */
+  areas: PregnancyMapArea[] | null;
   mode?: MapMode;
   /** Hospital code or sub-district code, by layer. */
   selected?: string | null;
@@ -100,7 +101,7 @@ export function ProvinceScene({
         isHigh: hospital.counts.high > 0,
       })),
       routes,
-      homes: new Map(areas.map((area) => [area.code, area.total])),
+      homes: new Map((areas ?? []).map((area) => [area.code, area.total])),
       selected,
     }),
     [layer, placed, routes, areas, selected, mode],
@@ -109,7 +110,7 @@ export function ProvinceScene({
   const labels = useMemo<Label[]>(
     () =>
       homes
-        ? areas.slice(0, NAMED_AREAS).map((area) => ({
+        ? (areas ?? []).slice(0, NAMED_AREAS).map((area) => ({
             target: { kind: 'area', id: area.code },
             name: `ต.${area.name}`,
             count: area.total,
@@ -378,7 +379,7 @@ function AreaPopup({
 }: {
   code: string;
   shapes: ReturnType<typeof useAreaShapes>['shapes'];
-  areas: PregnancyMapArea[];
+  areas: PregnancyMapArea[] | null;
 }) {
   const place = shapes?.tambons.features.find((f) => f.properties.code === code)?.properties;
   if (!place) return null;
@@ -386,7 +387,7 @@ function AreaPopup({
     <AreaTooltip
       name={place.name}
       districtName={place.district}
-      area={areas.find((a) => a.code === code)}
+      area={areas && (areas.find((a) => a.code === code) ?? 'nobody')}
     />
   );
 }
