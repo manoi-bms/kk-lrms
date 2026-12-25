@@ -178,7 +178,7 @@ describe('allergy entries', () => {
     'T21',
     'NIPT high risk',
     'Down syndrome',
-    'F32.9',
+    ...['F32.9', 'O98.7', 'O98-7', 'Z11.4', 'Z20.6', 'Z71.7', 'Z91.5', 'O99.3', 'Z64.0', 'C46.9', 'B59', 'T43.2', 'X64', 'Z 21'],
   ])('holds back "%s"', (text) => {
     expect(isPrivateAllergyText(text)).toBe(true);
   });
@@ -213,6 +213,14 @@ describe('allergy entries', () => {
     'BP down',
     'ไข้ T38.5',
     'Dose x10',
+    'x 10 days',
+    'every q 12 hr',
+    'Z88.0 history of penicillin allergy',
+    'L27.0',
+    'T78.4',
+    'CoQ10, B12',
+    'a 50 mg tablet',
+    'T 37.8',
     'Insulin U100',
     'Pen V250',
     'resp. depression',

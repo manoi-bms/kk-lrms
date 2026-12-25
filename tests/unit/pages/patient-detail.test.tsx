@@ -499,9 +499,12 @@ describe('PatientDetailPage — sub-project 3 layout', () => {
 describe('PatientDetailPage — her earlier visits', () => {
   const openHistory = () => fireEvent.click(screen.getByRole('button', { name: 'ประวัติ' }));
 
-  it('asks for the history of the linked pregnancy', async () => {
+  // The admission too: with a citizen ID typed wrong, the pregnancy may be another woman's.
+  it('asks for the history of the woman admitted, in the linked pregnancy', async () => {
     await renderPage();
-    expect(mockUseHealthHistory).toHaveBeenLastCalledWith('j-1');
+    const { patient } = patientOk();
+    expect(patient.id).toBeTruthy();
+    expect(mockUseHealthHistory).toHaveBeenLastCalledWith('j-1', patient.id);
   });
 
   it('shows allergies and earlier pressures without opening a tab', async () => {
@@ -539,7 +542,7 @@ describe('PatientDetailPage — her earlier visits', () => {
   it('says why there is none when no pregnancy is linked', async () => {
     mockUsePatient.mockImplementation(() => ({ ...patientOk(), journeyContext: null }));
     await renderPage();
-    expect(mockUseHealthHistory).toHaveBeenLastCalledWith(null);
+    expect(mockUseHealthHistory).toHaveBeenLastCalledWith(null, patientOk().patient.id);
     openHistory();
     expect(screen.getByText(/ยังไม่มีทะเบียนฝากครรภ์ที่ตรงกับผู้คลอดรายนี้/)).toBeInTheDocument();
   });

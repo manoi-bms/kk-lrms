@@ -108,16 +108,17 @@ const PRIVATE_ALLERGY_TEXT = new RegExp(
   'i',
 );
 
-/** ICD-10 codes that give something away by themselves, written among the words.
- *  Only these: "Insulin U100" and "Dose x10" look like codes too. */
-const PRIVATE_CODE_IN_TEXT = new RegExp(
-  `(?<![a-z0-9])(${[
-    'b[ .-]?2[0-4]|z[ .-]?21|a[.-]?5\\d|a6[0-4]|o98[1-37]|r75|z114|z206|z717', // HIV, other STI
-    'f\\d\\d|x[67]\\d|x8[0-4]|z915|o993', // mental illness, self-harm
-    'd5[6-8]|q9\\d|o0[4-8]|t74|y0\\d|z640', // blood, chromosomes, abortion, abuse
-  ].join('|')})(\\.?\\d{1,2})?(?![a-z0-9])`,
-  'i',
-);
+/** What is shaped like an ICD-10 code among the words. "B 24" is one too; other
+ *  letters before a space are mostly doses: "a 50 mg tablet", "q 12 hr". */
+const CODE_IN_TEXT = /(?<![a-z0-9])(b 2[0-4]|z 21|[a-z][.-]?\d{2})([.-]?\d{1,2})?(?![a-z0-9])/gi;
+/** Looks like one but is not: vitamin B12, coenzyme Q10, insulin U100, x10, a
+ *  temperature of T38.5, penicillin V250. */
+const NOT_A_CODE = /^(B12|Q10|U\d+|V\d+|X[0-5]\d+|T3[6-9]\d?)$/;
+
+function hasPrivateCode(text: string): boolean {
+  const codes = (text.match(CODE_IN_TEXT) ?? []).map((c) => c.replace(/[ .-]/g, '').toUpperCase());
+  return codes.some((code) => !NOT_A_CODE.test(code) && !isShareableDiagnosis(code));
+}
 
 /** Words with "vir" or "เวียร์" in them that have nothing to do with HIV. */
 const OTHER_VIR_WORDS = new RegExp(
@@ -135,7 +136,7 @@ const OTHER_VIR_WORDS = new RegExp(
 export const isPrivateAllergyText = (text: string): boolean =>
   isPrivateText(text) ||
   PRIVATE_ALLERGY_TEXT.test(text) ||
-  PRIVATE_CODE_IN_TEXT.test(text) ||
+  hasPrivateCode(text) ||
   /vir|เวียร์/i.test(text.replace(OTHER_VIR_WORDS, ''));
 
 const undotted = (code: string) => code.trim().toUpperCase().replace('.', '');
