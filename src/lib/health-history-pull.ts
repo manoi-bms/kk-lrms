@@ -13,7 +13,7 @@ import {
   POSTPARTUM_DAYS,
 } from '@/config/health-history';
 import { plausibleBp, plausibleVital, type VitalName } from '@/config/vital-plausibility';
-import { isValidCid13 } from '@/lib/cid';
+import { isValidCid13 } from '@/lib/cid-format';
 import { normalizeHosxpDate } from '@/lib/hosxp-date';
 import {
   inList,
@@ -68,9 +68,16 @@ export interface HistoryWoman {
   /** An entry was left out because its words would reveal a sensitive diagnosis.
    *  Said without its name: a doctor about to prescribe must know to ask. */
   allergyWithheld: boolean;
-  /** False when two records here share her citizen ID but not her first name and
-   *  birthday: it cannot be told which is hers, so nothing about her is sent. */
-  identified: boolean;
+  /** Whom the record is of, to compare with whom the server follows. Null when
+   *  two records here share her citizen ID but not her first name and birthday:
+   *  it cannot be told which is hers, so nothing about her is sent. */
+  person: HistoryPerson | null;
+}
+
+export interface HistoryPerson {
+  firstName: string | null;
+  /** YYYY-MM-DD */
+  bornOn: string | null;
 }
 
 export interface HealthHistorySection {
@@ -281,30 +288,35 @@ export async function pullHealthHistory(
   const registered = await run(hnsSql(asked)).catch(orNull);
   const recordsByCid = groupBy('cid', registered ?? [], (row) => {
     const hn = strOrNull(row.hn);
-    const name = strOrNull(row.fname);
-    const born = normalizeHosxpDate(strOrNull(row.birthday))?.slice(0, 10);
-    return hn && isPlainId(hn) ? { hn, person: name && born ? `${name}|${born}` : null } : null;
+    const firstName = strOrNull(row.fname);
+    const bornOn = normalizeHosxpDate(strOrNull(row.birthday))?.slice(0, 10) ?? null;
+    return hn && isPlainId(hn) ? { hn, firstName, bornOn } : null;
   });
-  const isOnePerson = (records: Array<{ person: string | null }>) =>
-    records.length === 1 ||
-    (records[0].person !== null && records.every((r) => r.person === records[0].person));
-  const hnsByCid = new Map(
-    [...recordsByCid].map(([cid, own]) => [cid, isOnePerson(own) ? own.map((r) => r.hn) : []]),
-  );
-  if (hnsByCid.size === 0) return null;
-  const unidentified = [...hnsByCid].flatMap(([cid, own]) => (own.length === 0 ? [cid] : []));
-  const nobody: HistoryWoman[] = unidentified.map((cid) => ({
-    cid,
-    visits: [],
-    allergies: null,
-    allergyNote: null,
-    allergyWithheld: false,
-    identified: false,
-  }));
-  const hns = [...hnsByCid.values()].flat();
+  if (recordsByCid.size === 0) return null;
+  const known = new Map<string, { hns: string[]; person: HistoryPerson }>();
+  for (const [cid, records] of recordsByCid) {
+    const [{ firstName, bornOn }] = records;
+    const isOnePerson =
+      records.length === 1 ||
+      (firstName !== null &&
+        bornOn !== null &&
+        records.every((r) => r.firstName === firstName && r.bornOn === bornOn));
+    if (isOnePerson) known.set(cid, { hns: records.map((r) => r.hn), person: { firstName, bornOn } });
+  }
+  const unclear: HistoryWoman[] = [...recordsByCid.keys()]
+    .filter((cid) => !known.has(cid))
+    .map((cid) => ({
+      cid,
+      visits: [],
+      allergies: null,
+      allergyNote: null,
+      allergyWithheld: false,
+      person: null,
+    }));
+  const hns = [...known.values()].flatMap((woman) => woman.hns);
   if (hns.length === 0) {
     const read = { diagnoses: true, allergies: true, spo2: true };
-    return { women: nobody, complete: true, read };
+    return { women: unclear, complete: true, read };
   }
   const since = daysAgo(HISTORY_DAYS);
 
@@ -341,18 +353,16 @@ export async function pullHealthHistory(
   };
   return {
     women: [
-      ...nobody,
-      ...[...hnsByCid]
-        .filter(([, own]) => own.length > 0)
-        .map(([cid, own]) => ({
-          cid,
-          visits: own.flatMap((hn) => visitsByHn.get(hn) ?? []),
-          ...shareableAllergies({
-            allergies: allergiesOf(own),
-            allergyNote: own.flatMap((hn) => notesByHn.get(hn) ?? []).join(', ') || null,
-          }),
-          identified: true,
-        })),
+      ...unclear,
+      ...[...known].map(([cid, { hns: own, person }]) => ({
+        cid,
+        visits: own.flatMap((hn) => visitsByHn.get(hn) ?? []),
+        ...shareableAllergies({
+          allergies: allergiesOf(own),
+          allergyNote: own.flatMap((hn) => notesByHn.get(hn) ?? []).join(', ') || null,
+        }),
+        person,
+      })),
     ],
     complete: visits.rows.length < HISTORY_VISIT_ROW_LIMIT,
     read: {
@@ -369,6 +379,18 @@ export interface HistorySent {
   complete: boolean;
 }
 
+/** Halves the group while its visits do not all fit in one answer, or the
+ *  oldest would be missing without anyone knowing. */
+async function pullWhole(run: HosxpRunner, cids: string[]): Promise<HealthHistorySection[] | null> {
+  const section = await pullHealthHistory(run, cids);
+  if (!section) return null;
+  if (section.complete || cids.length < 2) return [section];
+  const middle = Math.ceil(cids.length / 2);
+  const first = await pullWhole(run, cids.slice(0, middle));
+  const second = first && (await pullWhole(run, cids.slice(middle)));
+  return second && [...first, ...second];
+}
+
 /**
  * Pulls and sends the history in small requests of their own: it is large and
  * changes slowly. Null when the hospital could not answer. A refused request
@@ -383,21 +405,20 @@ export async function sendHealthHistory(
   const refused: unknown[] = [];
   const women = [...new Set(cids)];
   for (let from = 0; from < women.length; from += HISTORY_WOMEN_PER_REQUEST) {
-    const section = await pullHealthHistory(
-      run,
-      women.slice(from, from + HISTORY_WOMEN_PER_REQUEST),
-    );
-    if (!section) return null;
-    try {
-      await post(section);
-    } catch (err) {
-      if (isAbort(err)) throw err;
-      refused.push(err);
-      continue;
+    const sections = await pullWhole(run, women.slice(from, from + HISTORY_WOMEN_PER_REQUEST));
+    if (!sections) return null;
+    for (const section of sections) {
+      try {
+        await post(section);
+      } catch (err) {
+        if (isAbort(err)) throw err;
+        refused.push(err);
+        continue;
+      }
+      sent.women += section.women.length;
+      sent.visits += section.women.reduce((n, w) => n + w.visits.length, 0);
+      sent.complete &&= section.complete;
     }
-    sent.women += section.women.length;
-    sent.visits += section.women.reduce((n, w) => n + w.visits.length, 0);
-    sent.complete &&= section.complete;
   }
   if (refused.length > 0) throw refused[0];
   return sent;

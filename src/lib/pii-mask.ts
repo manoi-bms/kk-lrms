@@ -10,6 +10,8 @@
 // confirming identity), wrap the helper with a reveal toggle there — do
 // NOT remove the mask call site.
 
+import { isNameKnown } from '@/lib/patient-name';
+
 const CID_RE = /^\d{13}$/;
 
 /**
@@ -74,9 +76,7 @@ export function maskName(value: string | null | undefined): string {
   const trimmed = value.trim();
   if (!trimmed) return '';
   // Don't mask UI placeholder strings.
-  if (trimmed === '-' || trimmed === 'ไม่ทราบชื่อ' || trimmed === 'ไม่ระบุ') {
-    return trimmed;
-  }
+  if (!isNameKnown(trimmed)) return trimmed;
   const tokens = trimmed.split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return '';
   if (tokens.length === 1) {

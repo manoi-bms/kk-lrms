@@ -1179,6 +1179,18 @@ export function validateReferralCid(
   return { ok: false, message: `cid ${describeCidFailure(result.failure)}` };
 }
 
+/** After the rows are saved: a cleanup that fails must not cost an admission. The
+ *  next delete, or an erase of the hospital, removes what is left. */
+async function forgetHistoryQuietly(db: DatabaseAdapter): Promise<void> {
+  try {
+    await removeUnfollowedHistory(db);
+  } catch (error) {
+    logger.error('history_cleanup_failed', {
+      errorName: error instanceof Error ? error.name : 'unknown',
+    });
+  }
+}
+
 // ─── Main webhook processing ───
 
 export async function processWebhookPayload(
@@ -1282,7 +1294,6 @@ export async function processWebhookPayload(
     });
     deletedCount++;
   }
-  if (deletedCount > 0) await removeUnfollowedHistory(db);
 
   // Transform remaining patients (upsert) to SyncPatientData. A `for` loop
   // rather than `.map` so the per-patient AES work (name + cid encryption,
@@ -1649,6 +1660,8 @@ export async function processWebhookPayload(
     source: 'webhook',
     timestamp: new Date().toISOString(),
   });
+
+  if (deletedCount > 0) await forgetHistoryQuietly(db);
 
   // Update hospital status — only when data actually arrived. HOSxP's
   // admit-form saves send delete-only calls that change nothing (AN not on
@@ -2539,7 +2552,7 @@ export async function processAncWebhook(
   // Clients treat any patient-update as "revalidate", so a single bulk
   // event with counts carries the same refresh signal at 1/300th the rate.
   // All per-patient transactions above have committed by this point.
-  if (deleted > 0) await removeUnfollowedHistory(db);
+  if (deleted > 0) await forgetHistoryQuietly(db);
   if (created + updated + deleted > 0) {
     sseManager.broadcast('patient-update', {
       type: 'journey_update',

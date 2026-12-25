@@ -41,6 +41,7 @@ const section = (over: object = {}) => ({
       ],
       allergies: [{ agent: 'Penicillin', symptom: 'ผื่น' }],
       allergyNote: null,
+      person: { firstName: 'ทดสอบ', bornOn: '1994-02-01' },
     },
   ],
   complete: true,

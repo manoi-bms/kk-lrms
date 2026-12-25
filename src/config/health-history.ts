@@ -68,7 +68,8 @@ const PRIVATE_TEXT = new RegExp(
     HIV_MEDICINES,
     '\\b(vdrl|rpr|tpha|tppa)\\b',
     'gonor|gonoc|หนองใน|chlamyd|venereal|sexually transmitted|กามโรค|ทางเพศสัมพันธ์',
-    'thalass|\\b(alpha|beta|[ab])?-?thal\\b|\\bh(b|a?emoglobin)[ -]*[eh]\\b|ธาลัส|ทาลัส',
+    'thalass|\\b(alpha|beta|[ab])?-?thal\\b|\\bh(b|a?emoglobin)[ -]*([eh]|bart\\w*)\\b',
+    '[ธท][าั]ล+[าั]?ส|(?<!ไกล)ซีเมีย',
     'จิตเวช|โรคจิต|ซึมเศร้า|ไบโพลาร์|psychiatr|schizo|bipolar|depressive',
     'สารเสพติด|ยาบ้า|ยาไอซ์|amphetamine|methadone|heroin',
     'ทำแท้ง|ยุติการตั้งครรภ์|induced abortion|ข่มขืน|\\brape\\b|sexual abuse',
@@ -80,14 +81,30 @@ const PRIVATE_TEXT = new RegExp(
  *  above hold back. */
 export const isPrivateText = (text: string): boolean => PRIVATE_TEXT.test(text);
 
-/** Medicines given for mental illness and little else. */
-const PSYCHIATRIC_MEDICINES = new RegExp(
+/** Medicines given for mental illness and little else, by name or brand. */
+const PSYCHIATRIC_MEDICINES = [
+  '(ris|pali|ilo)peridone|haloperidol|\\w+(zapine|tiapine|oxetine|opram|phenazine)',
+  'sertraline|venlafaxine|aripiprazole|lithium|chlorpromazine|thioridazine|trazodone|bupropion',
+  'prozac|seroquel|risperdal|zyprexa|zoloft|lexapro|haldol|abilify',
+];
+
+/** What a card or an allergy entry may say besides the allergy itself. */
+const PRIVATE_ALLERGY_TEXT = new RegExp(
   [
-    '\\w+(peridone|peridol|zapine|tiapine|oxetine|opram|phenazine)',
-    'sertraline|venlafaxine|aripiprazole|lithium',
+    ...PSYCHIATRIC_MEDICINES,
+    'ภูมิคุ้มกัน(บกพร่อง|เสื่อม|ต่ำ)|immuno-?\\s*(defici|compromi|suppress)|เลือดบวก',
+    'herpes|เริม|หูดหงอนไก่|condylom|genital|อวัยวะเพศ|\\bstd\\b|\\bsti\\b',
+    'trisom|\\bdown\\b|ดาวน์|chromosom|โครโมโซม',
+    '(?<!respiratory |marrow |cns )depress|จิตเภท|วิตกกังวล|anxiety|psych|ฆ่าตัวตาย|suicid|self-?harm',
+    'ทำร้าย|ความรุนแรง|ล่วงละเมิด|violence|assault|abuse',
+    'แท้ง|abort|terminat|medabon|mifepristone',
+    'alcoholi|ติดสุรา|ติดเหล้า|ยาเสพติด|กัญชา|cannabis|marijuana',
   ].join('|'),
   'i',
 );
+
+/** An ICD-10 code written among the words; not vitamin B12 or coenzyme Q10. */
+const CODE_IN_TEXT = /(?<![a-z0-9])(?!b12|q10)[a-z]\d{2}(\.?\d{1,2})?(?![a-z0-9])/gi;
 
 /** Words with "vir" or "เวียร์" in them that have nothing to do with HIV. */
 const OTHER_VIR_WORDS = new RegExp(
@@ -104,7 +121,8 @@ const OTHER_VIR_WORDS = new RegExp(
  *  coming, so any such word counts unless it is known to be something else. */
 export const isPrivateAllergyText = (text: string): boolean =>
   isPrivateText(text) ||
-  PSYCHIATRIC_MEDICINES.test(text) ||
+  PRIVATE_ALLERGY_TEXT.test(text) ||
+  (text.match(CODE_IN_TEXT) ?? []).some((code) => !isShareableDiagnosis(code)) ||
   /vir|เวียร์/i.test(text.replace(OTHER_VIR_WORDS, ''));
 
 const undotted = (code: string) => code.trim().toUpperCase().replace('.', '');

@@ -5,7 +5,7 @@ import type { TableDefinition } from '../table-definition';
  * hospital has been asked, so "none recorded" (an empty list) can be told from
  * "never asked" (no row) and "could not be read" (null).
  *
- * PDPA: `allergies` and `allergy_note` are always AES-256-GCM ciphertext.
+ * PDPA: `allergies`, `allergy_note` and `person` are always AES-256-GCM ciphertext.
  */
 export const cachedHealthProfilesTable: TableDefinition = {
   name: 'cached_health_profiles',
@@ -19,6 +19,9 @@ export const cachedHealthProfilesTable: TableDefinition = {
     { name: 'allergy_withheld', type: 'boolean', defaultValue: false },
     // Whether her diagnoses could be read when last asked.
     { name: 'diagnoses_read', type: 'boolean', defaultValue: false },
+    // Encrypted JSON: first name and birthday there, to tell her from someone
+    // else with the same citizen ID. Null when the hospital has two such people.
+    { name: 'person', type: 'text', nullable: true },
     /** When the hospital was last asked, whether or not anything changed. */
     { name: 'synced_at', type: 'datetime' },
     { name: 'created_at', type: 'datetime' },

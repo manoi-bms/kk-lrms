@@ -20,6 +20,7 @@
 // us the SyncProgressRun trail, the auth gate (NextAuth-only, hospital from
 // session), and the same code path the Delphi client exercises in prod.
 
+import { isValidCid13 } from '@/lib/cid-format';
 import { intOrNull, numOrNull, strOrNull } from '@/lib/hosxp-row';
 import {
   historySchedule,
@@ -710,10 +711,6 @@ export async function pullAncRiskItemNames(run: LabQueryRunner): Promise<AncItem
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
-
-function isValidCid13(s: string | null): s is string {
-  return typeof s === 'string' && /^\d{13}$/.test(s);
-}
 
 // Combine HOSxP date + time fields to ISO 8601. Mirrors combineHosxpDateTime()
 // in polling.ts; HOSxP returns date and time as separate columns.
@@ -1682,6 +1679,11 @@ export async function runBrowserPoll(opts: RunOptions): Promise<BrowserPollResul
         result.error = `permanently_blocked: ${text.slice(0, 200)}`;
         result.durationMs = Date.now() - startedAt;
         return result;
+      }
+      if (pushRes.status === 409) {
+        throw new Error(
+          'ผู้ดูแลระบบลบข้อมูลของโรงพยาบาลนี้ไว้ ระบบจึงยังไม่รับข้อมูลใหม่ กรุณาติดต่อผู้ดูแลระบบเพื่อเปิดรับอีกครั้ง',
+        );
       }
       throw new Error(`browser-push HTTP ${pushRes.status}: ${text.slice(0, 200)}`);
     }

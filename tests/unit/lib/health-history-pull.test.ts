@@ -171,6 +171,23 @@ describe('reading past visits', () => {
     expect((await pullHealthHistory(run, [mali]))!.complete).toBe(false);
   });
 
+  it('asks again in halves when there was more than one query may return', async () => {
+    const women = Array.from({ length: 4 }, (_, i) => String(10 ** 12 + i));
+    const { run } = hospital({});
+    run.mockImplementation(async (sql: string) => {
+      const asked = [...sql.matchAll(/'(\d{13})'/g)].map(([, cid]) => cid);
+      if (/pt\.cid IN/.test(sql)) return asked.map((cid) => ({ cid, hn: hnOf(cid), fname: 'ก', birthday: null }));
+      if (!/FROM ovst o/.test(sql)) return [];
+      const hns = sql.match(/o\.hn IN \(([^)]*)\)/)![1].split(',').length;
+      return Array.from({ length: hns > 2 ? HISTORY_VISIT_ROW_LIMIT : 1 }, (_, i) => visit({ vn: String(i), hn: hnOf(women[0]) }));
+    });
+    const posted: HealthHistorySection[] = [];
+    const sent = await sendHealthHistory(run, women, async (section) => void posted.push(section));
+    expect(posted.map((x) => x.women.length)).toEqual([2, 2]);
+    expect(posted.every((x) => x.complete)).toBe(true);
+    expect(sent).toMatchObject({ women: 4, complete: true });
+  });
+
   it('gives nothing when visits cannot be read, and stops when the sync is cancelled', async () => {
     const failed = hospital({ visits: new Error('no table') });
     expect(await pullHealthHistory(failed.run, [mali])).toBeNull();
@@ -233,11 +250,17 @@ describe('sending the history', () => {
     });
     const section = (await pullHealthHistory(run, [mali]))!;
     expect(section.women).toEqual([
-      expect.objectContaining({ cid: mali, identified: false, visits: [], allergies: null }),
+      expect.objectContaining({ cid: mali, person: null, visits: [], allergies: null }),
     ]);
     // Names and birthdays are only compared here; neither is sent.
     expect(JSON.stringify(section)).not.toMatch(/มาลี|สุดา|1998/);
     expect(seen).toHaveLength(1);
+  });
+
+  it('says who the record is of, so that the server can tell it from another woman', async () => {
+    const { run } = hospital({ visits: [visit()] });
+    const [woman] = (await pullHealthHistory(run, [mali]))!.women;
+    expect(woman.person).toEqual({ firstName: 'มาลี', bornOn: '1998-02-03' });
   });
 
   it('sends nothing when her HNs cannot be read, so nothing is taken for deleted', async () => {

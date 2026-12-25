@@ -85,9 +85,14 @@ function Allergies({ allergies, sources }: Pick<HealthHistory, 'allergies' | 'so
       </li>
     )),
   ];
-  if (sources.length === 0) return <p className={quiet}>ยังไม่ได้รับข้อมูลแพ้ยาจากโรงพยาบาล</p>;
   if (lines.length === 0) {
-    return <p className={quiet}>ไม่มีบันทึกการแพ้ยาใน HOSxP ให้ถามผู้ป่วยซ้ำก่อนสั่งยา</p>;
+    return (
+      <p className={quiet}>
+        {sources.length === 0
+          ? 'ยังไม่ได้รับข้อมูลแพ้ยาจากโรงพยาบาล'
+          : 'ไม่มีบันทึกการแพ้ยาใน HOSxP ให้ถามผู้ป่วยซ้ำก่อนสั่งยา'}
+      </p>
+    );
   }
   return <ul className="flex flex-col gap-1">{lines}</ul>;
 }
@@ -95,11 +100,12 @@ function Allergies({ allergies, sources }: Pick<HealthHistory, 'allergies' | 'so
 function Conditions({ highlights, sources }: Pick<HealthHistory, 'highlights' | 'sources'>) {
   const { conditions, diagnosesUnread } = highlights;
   const quiet = 'text-label font-normal text-ink-muted';
-  if (sources.length === 0) return <p className={quiet}>ยังไม่ได้รับการวินิจฉัยจากโรงพยาบาล</p>;
   if (conditions.length === 0 && diagnosesUnread.length === 0) {
     return (
       <p className={quiet}>
-        ไม่พบโรคเรื้อรังที่ระบบติดตาม การวินิจฉัยแต่ละครั้งอยู่ในตารางการมาโรงพยาบาล
+        {sources.length === 0
+          ? 'ยังไม่ได้รับการวินิจฉัยจากโรงพยาบาล'
+          : 'ไม่พบโรคเรื้อรังที่ระบบติดตาม การวินิจฉัยแต่ละครั้งอยู่ในตารางการมาโรงพยาบาล'}
       </p>
     );
   }
@@ -157,7 +163,7 @@ export function HealthHighlightsCard({ history }: { history: HealthHistory }) {
         <div className="mt-4 flex flex-col gap-1.5 border-t border-border pt-3 text-caption text-ink-muted">
           {otherPersonAt.length > 0 && (
             <p className="text-label text-warn-text">
-              ไม่ได้แสดงข้อมูลบางส่วนจาก {otherPersonAt.join(', ')} เพราะเลขบัตรประชาชนตรงกันแต่อายุไม่ตรง
+              ไม่แสดงเวชระเบียนจาก {otherPersonAt.join(', ')} เพราะพบชื่อหรือวันเกิดไม่ตรงกันในเลขบัตรประชาชนนี้
               อาจเป็นคนละคน กรุณาตรวจเลขบัตรกับโรงพยาบาล
             </p>
           )}

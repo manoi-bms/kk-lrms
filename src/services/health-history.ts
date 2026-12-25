@@ -15,8 +15,13 @@ import {
 import { PIH_BP } from '@/config/maternal-watch';
 import { bangkokDayKey } from '@/lib/bangkok-time';
 import { toIsoString } from '@/lib/dates';
-import { decrypt, getEncryptionKey } from '@/lib/encryption';
-import type { HistoryAllergy, HistoryDiagnosis } from '@/lib/health-history-pull';
+import { decrypt, decryptSafe, getEncryptionKey } from '@/lib/encryption';
+import type {
+  HistoryAllergy,
+  HistoryDiagnosis,
+  HistoryPerson,
+} from '@/lib/health-history-pull';
+import { hasFirstName, isNameKnown } from '@/lib/patient-name';
 import { loadAncVisitsOfWoman, type WomansAncVisit } from '@/services/anc-visits';
 import {
   otherFindings,
@@ -24,9 +29,15 @@ import {
   readVisits,
   type Finding,
 } from '@/services/journey-findings';
-import { isHighBp, vitalFindings, type VitalSet } from '@/services/vital-findings';
+import {
+  isHighBp,
+  vitalFindings,
+  type VitalFindingKey,
+  type VitalSet,
+} from '@/services/vital-findings';
 import { loadVitalReadings } from '@/services/vital-readings';
 import { plausibleBp, plausibleVital } from '@/config/vital-plausibility';
+import { CareStage } from '@/types/domain';
 
 export type HistoryEntryKind = 'anc' | 'opd' | 'er' | 'ipd' | 'labor';
 /** Where a visit falls in relation to this pregnancy. */
@@ -93,8 +104,8 @@ export interface HealthHistory {
   };
   /** Hospitals that have sent their full visit record, and when. */
   sources: Array<{ hospitalName: string; syncedAt: string }>;
-  /** Hospitals with a record under her citizen ID that is of someone of another
-   *  age, so left out here. */
+  /** Hospitals whose record under her citizen ID was left out, because it is of
+   *  someone else or may be. */
   otherPersonAt: string[];
 }
 
@@ -105,6 +116,10 @@ const EARLY_WEEKS = 20;
 /** Pressure may stay high this long after a birth without being chronic. */
 const SETTLING_DAYS = 84;
 const MOTHER_AGE = { min: 10, max: 60 };
+/** Two hospitals can date one pregnancy weeks apart; the next one starts later. */
+const SAME_PREGNANCY_DAYS = 70;
+/** This long before a birth, a woman is past 20 weeks unless the baby came early. */
+const SURELY_LATE_DAYS = 17 * 7;
 /** Pregnancy check-ups with nothing found: they would repeat on every row. */
 const ROUTINE_ICD10 = /^Z3[24]/i;
 
@@ -123,23 +138,44 @@ interface Draft extends Omit<HistoryEntry, 'phase' | 'gaWeeks' | 'findings' | 'd
   anc: WomansAncVisit['visit'] | null;
 }
 
-/** `main` names the visit; `other` fills in what it lacks. A pressure is one
- *  measurement, so its halves never come from two records. */
+type Bp = Pick<VitalSet, 'sbp' | 'dbp'>;
+/** How far a pressure is towards the limit, by its worse half. */
+const bpLoad = (bp: Bp) =>
+  Math.max((bp.sbp ?? 0) / PIH_BP.high.sbp, (bp.dbp ?? 0) / PIH_BP.high.dbp);
+const isOff = (v: VitalSet, key: VitalFindingKey) => vitalFindings(v).some((f) => f.key === key);
+
+/** Halves of a pressure belong together, so they never come from two records.
+ *  High counts before low, then the higher of the two. */
+function worseBp(main: Draft, other: Draft): Bp {
+  if (main.sbp === null && main.dbp === null) return other;
+  const [mainHigh, otherHigh] = [isHighBp(main), isHighBp(other)];
+  if (mainHigh || otherHigh) {
+    return otherHigh && (!mainHigh || bpLoad(other) > bpLoad(main)) ? other : main;
+  }
+  return isOff(other, 'bp') && !isOff(main, 'bp') ? other : main;
+}
+
+/** `main` names the visit; `other` fills in what it lacks. Where both measured
+ *  something, the abnormal reading is kept: she may have been measured again. */
 function join(main: Draft, other: Draft): Draft {
-  const bp = main.sbp !== null || main.dbp !== null ? main : other;
+  const { sbp, dbp } = worseBp(main, other);
+  const worse = (key: Exclude<VitalFindingKey, 'bp'>) =>
+    main[key] === null || (isOff(other, key) && !isOff(main, key)) ? other[key] : main[key];
   return {
     ...main,
     at: main.hasTime ? main.at : other.at,
     hasTime: main.hasTime || other.hasTime,
-    sbp: bp.sbp,
-    dbp: bp.dbp,
-    pulse: main.pulse ?? other.pulse,
-    respiratoryRate: main.respiratoryRate ?? other.respiratoryRate,
-    temperature: main.temperature ?? other.temperature,
-    spo2: main.spo2 ?? other.spo2,
+    sbp,
+    dbp,
+    pulse: worse('pulse'),
+    respiratoryRate: worse('respiratoryRate'),
+    temperature: worse('temperature'),
+    spo2: worse('spo2'),
     weightKg: main.weightKg ?? other.weightKg,
     dischargedOn: main.dischargedOn ?? other.dischargedOn,
     codes: main.codes.length > 0 ? main.codes : other.codes,
+    notedWeeks: main.notedWeeks ?? other.notedWeeks,
+    inLabour: main.inLabour || other.inLabour,
   };
 }
 
@@ -242,9 +278,14 @@ interface PregnancyDates {
   /** First day, as a Thai calendar day. */
   start: string | null;
   birth: string | null;
-  /** She left the labour ward, but no birth is on record: some go home still
-   *  pregnant, so where later visits fall cannot be told. */
+  /** First day of her next pregnancy. */
+  next: string | null;
+  /** The pregnancy seems over but no birth is on record: it was lost, she left
+   *  the labour ward (some go home still pregnant), or the hospital closed it.
+   *  Where later visits fall cannot be told. */
   unsureAfter: string | null;
+  /** The last day whose pressure still belongs to this pregnancy. */
+  lastBpDay: string | null;
 }
 
 const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY_MS;
@@ -259,17 +300,50 @@ const startOf = ({ lmp, edc }: Row): string | null => {
   return dayOf(lmp) ?? (due && addDays(due, -PREGNANCY_DAYS));
 };
 
-function pregnancyDates(journey: Row, drafts: Draft[]): PregnancyDates {
+/** A pregnancy lost before 20 weeks, or outside the womb. */
+const LOSS_ICD10 = /^O0[0-3]/i;
+const CLOSED_STAGES: ReadonlySet<unknown> = new Set([CareStage.DELIVERED, CareStage.POSTPARTUM]);
+
+function pregnancyDates(journey: Row, others: Row[], drafts: Draft[]): PregnancyDates {
   const inThisPregnancy = drafts.filter((d) => d.notedWeeks !== null || d.inLabour);
   const latest = inThisPregnancy.find((d) => d.notedWeeks !== null);
-  const [birth, left] = [dayOf(journey.born_at), dayOf(journey.left_ward_at)];
-  const stillPregnant = inThisPregnancy.some((d) => left !== null && bangkokDayKey(d.at) > left);
+  const start =
+    startOf(journey) ??
+    (latest ? addDays(bangkokDayKey(latest.at), -7 * latest.notedWeeks!) : null);
+  const birth = dayOf(journey.born_at);
+
+  const from = start ?? dayOf(journey.registered_at)!;
+  const [next = null] = others
+    .flatMap((other) => startOf(other) ?? [])
+    .filter((day) => daysBetween(from, day) >= SAME_PREGNANCY_DAYS)
+    // Still followed in this one by then: it is the other that is dated wrong.
+    .filter((day) => !inThisPregnancy.some((d) => bangkokDayKey(d.at) >= day))
+    .sort();
+
+  const lost = drafts
+    .filter((d) => d.codes.some(({ code }) => LOSS_ICD10.test(code)))
+    .map((d) => bangkokDayKey(d.at))
+    .filter((day) => start !== null && day >= start && (next === null || day < next))
+    .sort()[0];
+  const left = dayOf(journey.left_ward_at);
+  const closed = CLOSED_STAGES.has(journey.care_stage) ? dayOf(journey.stage_changed_at) : null;
+  // An antenatal visit or an admission since then shows she was still pregnant.
+  const seemsOver = [lost ?? null, left, closed]
+    .filter((day): day is string => day !== null)
+    .sort()
+    .find((day) => !inThisPregnancy.some((d) => bangkokDayKey(d.at) > day));
+  const unsureAfter = birth === null ? (seemsOver ?? null) : null;
+
+  const over = birth ?? (unsureAfter !== null && unsureAfter === lost ? lost : null);
+  const lastBpDay = over
+    ? addDays(over, POSTPARTUM_DAYS)
+    : start && addDays(start, MAX_WEEKS * 7 + POSTPARTUM_DAYS);
   return {
-    start:
-      startOf(journey) ??
-      (latest ? addDays(bangkokDayKey(latest.at), -7 * latest.notedWeeks!) : null),
+    start,
     birth,
-    unsureAfter: birth === null && !stillPregnant ? left : null,
+    next,
+    unsureAfter,
+    lastBpDay: next && lastBpDay && next <= lastBpDay ? addDays(next, -1) : lastBpDay,
   };
 }
 
@@ -277,11 +351,14 @@ type Place = Pick<HistoryEntry, 'phase' | 'gaWeeks'>;
 
 function place(
   { at, notedWeeks, inLabour }: Pick<Draft, 'at' | 'notedWeeks' | 'inLabour'>,
-  { start, birth, unsureAfter }: PregnancyDates,
+  { start, birth, next, unsureAfter }: PregnancyDates,
 ): Place {
   const day = bangkokDayKey(at);
-  if (birth && day > birth) return { phase: 'after', gaWeeks: null };
-  if (!start) return { phase: inLabour ? 'during' : null, gaWeeks: null };
+  if ((birth && day > birth) || (next && day >= next)) return { phase: 'after', gaWeeks: null };
+  if (!start) {
+    const isLate = birth !== null && daysBetween(day, birth) <= SURELY_LATE_DAYS;
+    return { phase: inLabour || isLate ? 'during' : null, gaWeeks: null };
+  }
   if (day < start) return { phase: 'before', gaWeeks: null };
   const weeks = Math.floor(daysBetween(start, day) / 7);
   if (weeks > MAX_WEEKS) return { phase: 'after', gaWeeks: null };
@@ -341,22 +418,19 @@ type BpAt = Pick<HistoryEntry, 'sbp' | 'dbp' | 'at' | 'hospitalName' | 'gaWeeks'
 const bpOf = ({ sbp, dbp, at, hospitalName, gaWeeks, phase }: BpAt): HistoryBp[] =>
   sbp === null && dbp === null ? [] : [{ sbp, dbp, at, hospitalName, gaWeeks, phase }];
 
-/** How far a pressure is towards the limit, by its worse half. */
-const bpLoad = (bp: HistoryBp) =>
-  Math.max((bp.sbp ?? 0) / PIH_BP.high.sbp, (bp.dbp ?? 0) / PIH_BP.high.dbp);
-
 /** Days on which an earlier pregnancy could have raised her pressure. */
 function earlierPregnancies(others: Row[], drafts: Draft[], start: string | null) {
   const spans = others.flatMap((journey) => {
     const from = startOf(journey);
-    return from && start && from < start
+    return from && start && daysBetween(from, start) >= SAME_PREGNANCY_DAYS
       ? [{ from, to: addDays(from, PREGNANCY_DAYS + SETTLING_DAYS) }]
       : [];
   });
   // Before this system followed her, only an obstetric diagnosis tells.
   const coded = drafts
     .filter((d) => d.codes.some(({ code }) => /^O/i.test(code)))
-    .map((d) => bangkokDayKey(d.at));
+    .map((d) => bangkokDayKey(d.at))
+    .filter((day) => start !== null && day < start);
   return (day: string) =>
     spans.some(({ from, to }) => day >= from && day <= to) ||
     coded.some((other) => Math.abs(daysBetween(other, day)) <= SETTLING_DAYS);
@@ -364,13 +438,10 @@ function earlierPregnancies(others: Row[], drafts: Draft[], start: string | null
 
 function bpHighlights(
   oldestFirst: HistoryBp[],
-  { start, birth }: PregnancyDates,
+  { start, lastBpDay }: PregnancyDates,
   inEarlierPregnancy: (day: string) => boolean,
 ): Pick<HistoryHighlights, 'earlyBp' | 'raisedBefore' | 'highestBp'> {
   const lateFrom = start && addDays(start, EARLY_WEEKS * 7);
-  const lateTo = birth
-    ? addDays(birth, POSTPARTUM_DAYS)
-    : start && addDays(start, MAX_WEEKS * 7 + POSTPARTUM_DAYS);
   const isEarly = (bp: HistoryBp) =>
     bp.phase === 'before' || (lateFrom !== null && bangkokDayKey(bp.at) < lateFrom);
   const early = oldestFirst.filter(isEarly).map((bp) => ({
@@ -385,7 +456,7 @@ function bpHighlights(
       !isEarly(bp) &&
       // Without a first day, only the labour ward and visits after the birth are sure.
       (start !== null || bp.phase !== null) &&
-      (lateTo === null || bangkokDayKey(bp.at) <= lateTo),
+      (lastBpDay === null || bangkokDayKey(bp.at) <= lastBpDay),
   );
   const highest = late.reduce<HistoryBp | null>(
     (top, bp) => (top === null || bpLoad(bp) > bpLoad(top) ? bp : top),
@@ -476,28 +547,56 @@ function bornIn({ age }: Row, seenAt: unknown): number | null {
 }
 
 /**
- * Two women can share a citizen ID by a typing error. A record of someone born
- * more than a year apart is not hers, nor is anything else from a hospital that
- * only knows that other person.
+ * Two women can share a citizen ID by a typing error. A hospital's record is hers
+ * when its year of birth fits the pregnancy and its first name does too, or when
+ * its birthday is that of a record whose name does (names are spelled in more
+ * than one way, even in the hospital that registered the pregnancy, where the
+ * age is enough). A hospital that sent no record is judged by the ages in its
+ * pregnancies and admissions.
  */
-function ownRecords(journey: Row, journeys: Row[], admissions: Row[]) {
+function ownRecords(journey: Row, found: { journeys: Row[]; admissions: Row[]; profiles: Row[] }) {
   const born = bornIn(journey, journey.registered_at);
-  const isHers = (row: Row, seenAt: unknown) => {
-    const year = bornIn(row, seenAt);
-    return born === null || year === null || Math.abs(year - born) <= 1;
-  };
-  const own = {
-    journeys: journeys.filter((j) => isHers(j, j.registered_at)),
-    admissions: admissions.filter((a) => isHers(a, a.admit_date)),
-  };
-  const hers = new Set<Row>([...own.journeys, ...own.admissions]);
-  const others = [...journeys, ...admissions].filter((row) => !hers.has(row));
-  const known = new Set([...hers].map((row) => row.hospital_id));
-  const strangers = new Set(others.map((r) => r.hospital_id).filter((id) => !known.has(id)));
+  const fits = (year: number | null) =>
+    born === null || year === null || Math.abs(year - born) <= 1;
+  const name = decryptSafe(journey.name as string | null);
+  const people = found.profiles.flatMap((row) =>
+    row.person
+      ? [{ row, ...(JSON.parse(decryptSafe(row.person as string)) as HistoryPerson) }]
+      : [],
+  );
+  const fitting = people.filter((p) => fits(p.bornOn ? Number(p.bornOn.slice(0, 4)) : null));
+  const named = fitting.filter(
+    (p) =>
+      !isNameKnown(name) ||
+      (p.firstName !== null && hasFirstName(name, p.firstName)) ||
+      (p.row.hospital_id === journey.hospital_id && born !== null && p.bornOn !== null),
+  );
+  const birthdays = new Set(named.flatMap((p) => p.bornOn ?? []));
+  const hers = new Set(
+    fitting
+      .filter((p) => named.includes(p) || (p.bornOn !== null && birthdays.has(p.bornOn)))
+      .map((p) => p.row),
+  );
+  const knowsOther = new Set(
+    people.filter((p) => !hers.has(p.row)).map((p) => p.row.hospital_id as string),
+  );
+
+  const isHers = (row: Row, seenAt: unknown) =>
+    !knowsOther.has(row.hospital_id as string) && fits(bornIn(row, seenAt));
+  const journeys = found.journeys.filter((j) => isHers(j, j.registered_at));
+  const admissions = found.admissions.filter((a) => isHers(a, a.admit_date));
+  const kept = new Set<Row>([...journeys, ...admissions, ...hers]);
+  const leftOut = [...found.profiles, ...found.journeys, ...found.admissions].filter(
+    (row) => !kept.has(row),
+  );
   return {
-    ...own,
-    isStranger: (row: Row) => strangers.has(row.hospital_id),
-    otherPersonAt: [...new Set(others.map((row) => row.hospital_name as string))],
+    journeys,
+    admissions,
+    profiles: found.profiles.filter((row) => hers.has(row)),
+    /** Two people there share her ID, and the hospital cannot tell which is she. */
+    unclear: found.profiles.filter((row) => !row.person),
+    isOther: (hospitalId: string) => knowsOther.has(hospitalId),
+    otherPersonAt: [...new Set(leftOut.map((row) => row.hospital_name as string))],
   };
 }
 
@@ -507,7 +606,8 @@ export async function getHealthHistory(
   journeyId: string,
 ): Promise<HealthHistory | null> {
   const [journey] = await db.query<Row>(
-    `SELECT mj.id, mj.cid_hash, mj.lmp, mj.edc, mj.age, mj.registered_at,
+    `SELECT mj.id, mj.hospital_id, mj.cid_hash, mj.name, mj.lmp, mj.edc, mj.age,
+            mj.registered_at, mj.care_stage, mj.stage_changed_at,
             (SELECT MAX(cp.delivered_at) FROM cached_patients cp
               WHERE cp.journey_id = mj.id) AS left_ward_at,
             (SELECT MIN(nb.born_at) FROM cached_newborns nb WHERE nb.journey_id = mj.id) AS born_at
@@ -522,29 +622,36 @@ export async function getHealthHistory(
         WHERE t.cid_hash = ? ORDER BY ${order}`,
       [cidHash],
     );
-  const [visits, allAdmissions, profiles, ancRows, allJourneys] = await Promise.all([
+  const [visits, allAdmissions, allProfiles, ancRows, allJourneys] = await Promise.all([
     ofWoman('cached_health_visits', 't.visited_at'),
     ofWoman('cached_patients', 't.admit_date'),
     ofWoman('cached_health_profiles', 't.created_at'),
     loadAncVisitsOfWoman(db, cidHash),
     ofWoman('maternal_journeys', 't.registered_at'),
   ]);
-  const { journeys, admissions, isStranger, otherPersonAt } = ownRecords(
-    journey,
-    allJourneys,
-    allAdmissions,
-  );
-  const profileRows = profiles.filter((row) => !isStranger(row));
+  const own = ownRecords(journey, {
+    journeys: allJourneys,
+    admissions: allAdmissions,
+    profiles: allProfiles,
+  });
+  const { journeys, admissions } = own;
   const oldest = new Date(Date.now() - HISTORY_DAYS * DAY_MS).toISOString();
+  const readAt = new Set(own.profiles.map((row) => row.hospital_id));
   const visitRows = visits.filter(
-    (row) => !isStranger(row) && toIsoString(row.visited_at as string | Date)! >= oldest,
+    (row) =>
+      readAt.has(row.hospital_id) && toIsoString(row.visited_at as string | Date)! >= oldest,
   );
 
   const encryptionKey = getEncryptionKey();
   const ownIds = new Set(journeys.map((j) => j.id));
   // Hers in this pregnancy first, so it names a visit two pregnancies both hold.
   const anc = ancRows
-    .filter((a) => ownIds.has(a.journeyId) && !a.visit.recordedElsewhere)
+    .filter(
+      (a) =>
+        !a.visit.recordedElsewhere &&
+        ((a.journeyId === journeyId && a.hospitalId === journey.hospital_id) ||
+          (ownIds.has(a.journeyId) && !own.isOther(a.hospitalId))),
+    )
     .sort((a, b) => Number(b.journeyId === journeyId) - Number(a.journeyId === journeyId))
     .map((a) => fromAnc(a, journeyId));
   const drafts = joinRecords(
@@ -553,29 +660,29 @@ export async function getHealthHistory(
     anc,
   ).sort((a, b) => b.at.localeCompare(a.at));
 
-  const dates = pregnancyDates(journey, drafts);
+  const others = journeys.filter((j) => j.id !== journeyId);
+  const dates = pregnancyDates(journey, others, drafts);
   const entries = drafts.map((d) => toEntry(d, dates)).filter(saysSomething);
   const oldestFirst = [...entries].reverse();
   const pressures = [
     ...oldestFirst.flatMap(bpOf),
     ...(await wardPressures(db, admissions, dates, journeyId)),
   ].sort((a, b) => a.at.localeCompare(b.at));
-  const others = journeys.filter((j) => j.id !== journeyId);
   return {
     entries,
     highlights: {
       ...bpHighlights(pressures, dates, earlierPregnancies(others, drafts, dates.start)),
       weight: weightHighlight(oldestFirst),
       conditions: conditionHighlights(drafts),
-      diagnosesUnread: profileRows
+      diagnosesUnread: [...own.profiles, ...own.unclear]
         .filter((row) => row.diagnoses_read !== true)
         .map((row) => row.hospital_name as string),
     },
-    allergies: readAllergies(profileRows, encryptionKey),
-    sources: profileRows.map((row) => ({
+    allergies: readAllergies([...own.profiles, ...own.unclear], encryptionKey),
+    sources: own.profiles.map((row) => ({
       hospitalName: row.hospital_name as string,
       syncedAt: toIsoString(row.synced_at as string | Date)!,
     })),
-    otherPersonAt,
+    otherPersonAt: own.otherPersonAt,
   };
 }

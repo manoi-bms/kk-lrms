@@ -17,12 +17,9 @@
 // path can reject 13-digit-but-fake values like "1234567890123".
 
 import { createHash } from 'node:crypto';
+import { isValidCid13 } from '@/lib/cid-format';
 
-const DIGITS_13 = /^\d{13}$/;
-
-export function isValidCid13(value: unknown): value is string {
-  return typeof value === 'string' && DIGITS_13.test(value);
-}
+export { isValidCid13 };
 
 /**
  * Validates the official Thai national-ID checksum.
@@ -69,7 +66,7 @@ export function diagnoseCid(
   if (value.length !== 13) {
     return { ok: false, failure: { kind: 'wrong_length', length: value.length } };
   }
-  if (!DIGITS_13.test(value)) {
+  if (!/^\d+$/.test(value)) {
     // Truncate the sample so encrypted blobs don't bloat logs / responses.
     return {
       ok: false,

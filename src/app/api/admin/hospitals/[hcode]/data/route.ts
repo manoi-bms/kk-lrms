@@ -200,85 +200,84 @@ export async function DELETE(
     // Snapshot counts BEFORE delete so the response can show what was wiped.
     const counts = await readCounts(db, hospitalId);
 
-    // Run deletes in FK-safe order — children first, then parents.
-    await db.execute(
-      `DELETE FROM cpd_scores
-        WHERE patient_id IN (SELECT id FROM cached_patients WHERE hospital_id = ?)`,
-      [hospitalId],
-    );
-    await db.execute(
-      `DELETE FROM cached_vital_signs
-        WHERE patient_id IN (SELECT id FROM cached_patients WHERE hospital_id = ?)`,
-      [hospitalId],
-    );
-    await db.execute('DELETE FROM cached_partograph_observations WHERE hospital_id = ?', [
-      hospitalId,
-    ]);
-    await db.execute(
-      `DELETE FROM cached_anc_visits
-        WHERE hospital_id = ?
-           OR journey_id IN (SELECT id FROM maternal_journeys
-                              WHERE hospital_id = ? OR current_hospital_id = ?)`,
-      [hospitalId, hospitalId, hospitalId],
-    );
-    await db.execute(
-      `DELETE FROM cached_anc_lab_results
-        WHERE hospital_id = ?
-           OR journey_id IN (SELECT id FROM maternal_journeys
-                              WHERE hospital_id = ? OR current_hospital_id = ?)`,
-      [hospitalId, hospitalId, hospitalId],
-    );
-    await db.execute(
-      `DELETE FROM cached_anc_risks
-        WHERE journey_id IN (SELECT id FROM maternal_journeys
-                              WHERE hospital_id = ? OR current_hospital_id = ?)`,
-      [hospitalId, hospitalId],
-    );
-    await db.execute(
-      `DELETE FROM cached_newborns
-        WHERE journey_id IN (SELECT id FROM maternal_journeys
-                              WHERE hospital_id = ? OR current_hospital_id = ?)`,
-      [hospitalId, hospitalId],
-    );
-    await db.execute(
-      'DELETE FROM cached_referrals WHERE from_hospital_id = ? OR to_hospital_id = ?',
-      [hospitalId, hospitalId],
-    );
-    // Alerts contain identifiers/clinical context derived from the purged
-    // patient data. Remove both delivery attempts and deferred events so a
-    // later drain cannot send an alert for a case the admin has erased.
-    await db.execute('DELETE FROM moph_alert_log WHERE hospital_id = ?', [hospitalId]);
-    await db.execute('DELETE FROM moph_alert_event_queue WHERE hospital_id = ?', [hospitalId]);
-    // cached_patients references maternal_journeys.id, so it must go before
-    // maternal_journeys to satisfy the FK.
-    await db.execute('DELETE FROM cached_patients WHERE hospital_id = ?', [hospitalId]);
-    await db.execute(
-      'DELETE FROM maternal_journeys WHERE hospital_id = ? OR current_hospital_id = ?',
-      [hospitalId, hospitalId],
-    );
-
-    // Reset header so the dashboard shows "not yet synced" instead of stale
-    // last-sync timestamps that no longer correspond to any cached rows.
-    const purgedAt = new Date().toISOString();
-    await db.execute(
-      `UPDATE hospitals
-          SET connection_status = 'UNKNOWN',
-              last_sync_at = NULL,
-              updated_at = ?
-        WHERE id = ?`,
-      [purgedAt, hospitalId],
-    );
-
-    // Block every sync path from re-ingesting until an admin explicitly
-    // re-onboards the hospital. Without this, the user's open admin tab
-    // (running useOnboardHosxpSync) reposts to /api/onboarding/hosxp-sync
-    // every 30s and the data we just deleted reappears within seconds.
-    // The history goes with the mark: a push of it can be under way.
+    // Everything in one transaction, the block first: a push that starts now is
+    // refused, and no failure can leave the hospital half erased. Without the
+    // block, the user's open admin tab (running useOnboardHosxpSync) reposts to
+    // /api/onboarding/hosxp-sync every 30s and the data reappears in seconds.
     await db.transaction(async (tx) => {
       await lockForErase(tx, hospitalId);
       await markErased(tx, hospitalId);
+
+      // Run deletes in FK-safe order — children first, then parents.
+      await tx.execute(
+        `DELETE FROM cpd_scores
+          WHERE patient_id IN (SELECT id FROM cached_patients WHERE hospital_id = ?)`,
+        [hospitalId],
+      );
+      await tx.execute(
+        `DELETE FROM cached_vital_signs
+          WHERE patient_id IN (SELECT id FROM cached_patients WHERE hospital_id = ?)`,
+        [hospitalId],
+      );
+      await tx.execute('DELETE FROM cached_partograph_observations WHERE hospital_id = ?', [
+        hospitalId,
+      ]);
+      await tx.execute(
+        `DELETE FROM cached_anc_visits
+          WHERE hospital_id = ?
+             OR journey_id IN (SELECT id FROM maternal_journeys
+                                WHERE hospital_id = ? OR current_hospital_id = ?)`,
+        [hospitalId, hospitalId, hospitalId],
+      );
+      await tx.execute(
+        `DELETE FROM cached_anc_lab_results
+          WHERE hospital_id = ?
+             OR journey_id IN (SELECT id FROM maternal_journeys
+                                WHERE hospital_id = ? OR current_hospital_id = ?)`,
+        [hospitalId, hospitalId, hospitalId],
+      );
+      await tx.execute(
+        `DELETE FROM cached_anc_risks
+          WHERE journey_id IN (SELECT id FROM maternal_journeys
+                                WHERE hospital_id = ? OR current_hospital_id = ?)`,
+        [hospitalId, hospitalId],
+      );
+      await tx.execute(
+        `DELETE FROM cached_newborns
+          WHERE journey_id IN (SELECT id FROM maternal_journeys
+                                WHERE hospital_id = ? OR current_hospital_id = ?)`,
+        [hospitalId, hospitalId],
+      );
+      await tx.execute(
+        'DELETE FROM cached_referrals WHERE from_hospital_id = ? OR to_hospital_id = ?',
+        [hospitalId, hospitalId],
+      );
+      // Alerts contain identifiers/clinical context derived from the purged
+      // patient data. Remove both delivery attempts and deferred events so a
+      // later drain cannot send an alert for a case the admin has erased.
+      await tx.execute('DELETE FROM moph_alert_log WHERE hospital_id = ?', [hospitalId]);
+      await tx.execute('DELETE FROM moph_alert_event_queue WHERE hospital_id = ?', [hospitalId]);
+      // cached_patients references maternal_journeys.id, so it must go before
+      // maternal_journeys to satisfy the FK.
+      await tx.execute('DELETE FROM cached_patients WHERE hospital_id = ?', [hospitalId]);
+      await tx.execute(
+        'DELETE FROM maternal_journeys WHERE hospital_id = ? OR current_hospital_id = ?',
+        [hospitalId, hospitalId],
+      );
       await removeHistoryOfHospital(tx, hospitalId);
       await removeUnfollowedHistory(tx);
+
+      // Reset header so the dashboard shows "not yet synced" instead of stale
+      // last-sync timestamps that no longer correspond to any cached rows.
+      const purgedAt = new Date().toISOString();
+      await tx.execute(
+        `UPDATE hospitals
+            SET connection_status = 'UNKNOWN',
+                last_sync_at = NULL,
+                updated_at = ?
+          WHERE id = ?`,
+        [purgedAt, hospitalId],
+      );
     });
 
     const totalRowsDeleted = Object.values(counts).reduce((a, b) => a + b, 0);

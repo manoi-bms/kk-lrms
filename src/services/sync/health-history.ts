@@ -12,6 +12,7 @@ import {
   type HealthHistorySection,
   type HistoryAllergy,
   type HistoryDiagnosis,
+  type HistoryPerson,
   type HistoryVisit,
   type HistoryWoman,
 } from '@/lib/health-history-pull';
@@ -79,6 +80,15 @@ function parseAllergy(raw: unknown): HistoryAllergy[] {
   return agent || symptom ? [{ agent, symptom }] : [];
 }
 
+function parsePerson(raw: unknown): HistoryPerson | null {
+  if (!isRecord(raw)) return null;
+  const { bornOn } = raw;
+  return {
+    firstName: text(raw.firstName),
+    bornOn: typeof bornOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(bornOn) ? bornOn : null,
+  };
+}
+
 function parseWoman(raw: unknown): HistoryWoman[] {
   if (!isRecord(raw) || !isValidCid13(raw.cid)) return [];
   const allergies = shareableAllergies({
@@ -93,7 +103,7 @@ function parseWoman(raw: unknown): HistoryWoman[] {
       visits: list(raw.visits, MAX_VISITS_PER_WOMAN).flatMap(parseVisit),
       ...allergies,
       allergyWithheld: allergies.allergyWithheld || raw.allergyWithheld === true,
-      identified: raw.identified === true,
+      person: parsePerson(raw.person),
     },
   ];
 }
@@ -137,6 +147,7 @@ const ROWS_PER_INSERT = 200;
 
 interface StoredVisit {
   id: string;
+  cid_hash: string;
   visit_no: string;
   content_hash: string;
   spo2: number | null;
@@ -191,7 +202,7 @@ async function persistVisits(
 ): Promise<{ written: number; removed: number }> {
   const encryptionKey = getEncryptionKey();
   const stored = await tx.query<StoredVisit>(
-    `SELECT id, visit_no, content_hash, spo2, diagnoses
+    `SELECT id, cid_hash, visit_no, content_hash, spo2, diagnoses
        FROM cached_health_visits WHERE hospital_id = ? AND cid_hash IN (${marks([...women])})`,
     [hospitalId, ...women.keys()],
   );
@@ -244,7 +255,10 @@ async function persistVisits(
       rows.flatMap((row) => [randomUUID(), now, ...row]),
     );
   }
-  const gone = section.complete ? stored.filter((s) => !incoming.has(s.visit_no)) : [];
+  const gone = stored.filter(
+    (s) =>
+      !incoming.has(s.visit_no) && (section.complete || women.get(s.cid_hash)?.person === null),
+  );
   if (gone.length > 0) {
     await tx.execute(
       `DELETE FROM cached_health_visits WHERE id IN (${marks(gone)})`,
@@ -273,25 +287,30 @@ async function persistProfiles(
     secret(w.allergies),
     secret(w.allergyNote),
     w.allergyWithheld,
-    read.diagnoses && w.identified,
+    read.diagnoses && w.person !== null,
+    secret(w.person),
     now,
   ]);
-  // What could not be read this time keeps the value it had.
+  // What could not be read this time keeps the value it had, unless it may be
+  // of someone else.
+  const kept = (value: string) => `CASE WHEN EXCLUDED.person IS NOT NULL THEN ${value} END`;
   const update = read.allergies
     ? `allergies = EXCLUDED.allergies,
        allergy_note = EXCLUDED.allergy_note,
        allergy_withheld = EXCLUDED.allergy_withheld`
-    : `allergies = COALESCE(EXCLUDED.allergies, cached_health_profiles.allergies),
-       allergy_note = COALESCE(EXCLUDED.allergy_note, cached_health_profiles.allergy_note),
-       allergy_withheld = EXCLUDED.allergy_withheld OR cached_health_profiles.allergy_withheld`;
+    : `allergies = COALESCE(EXCLUDED.allergies, ${kept('cached_health_profiles.allergies')}),
+       allergy_note = COALESCE(EXCLUDED.allergy_note, ${kept('cached_health_profiles.allergy_note')}),
+       allergy_withheld = EXCLUDED.allergy_withheld OR
+         COALESCE(${kept('cached_health_profiles.allergy_withheld')}, FALSE)`;
   await tx.execute(
     `INSERT INTO cached_health_profiles
        (id, created_at, hospital_id, cid_hash, allergies, allergy_note, allergy_withheld,
-        diagnoses_read, synced_at)
+        diagnoses_read, person, synced_at)
      VALUES ${rows.map((row) => `(${marks(row)})`).join(', ')}
      ON CONFLICT (hospital_id, cid_hash) DO UPDATE SET
        ${update},
        diagnoses_read = EXCLUDED.diagnoses_read,
+       person = EXCLUDED.person,
        synced_at = EXCLUDED.synced_at`,
     rows.flat(),
   );

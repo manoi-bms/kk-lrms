@@ -29,7 +29,7 @@ const post = (url: string, body: unknown) =>
 const pushHistory = () =>
   postHistory(
     post('/api/sync/health-history', {
-      women: [{ cid: CID, visits: [], allergies: [], allergyNote: null, identified: true }],
+      women: [{ cid: CID, visits: [], allergies: [], allergyNote: null, person: { firstName: 'ทดสอบ', bornOn: '1994-02-01' } }],
       complete: true,
       read: { diagnoses: true, allergies: true, spo2: true },
     }),

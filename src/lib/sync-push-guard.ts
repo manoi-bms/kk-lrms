@@ -41,8 +41,8 @@ export async function requirePushingHospital(): Promise<PushingHospital | NextRe
   if (rows[0].is_active !== true && rows[0].is_active !== 1) {
     return NextResponse.json({ error: 'hospital_inactive', hcode }, { status: 403 });
   }
-  // An admin erased this hospital's data: nothing comes back until someone there
-  // opens the site again, which clears the mark (see onboarding-session.ts).
+  // An admin erased this hospital's data: nothing comes back until an admin
+  // clears the mark (/api/admin/hospitals/[hcode]/clear-purge).
   if (rows.some((row) => row.data_purged_at !== null)) {
     return NextResponse.json({ error: 'hospital_data_purged', hcode }, { status: 409 });
   }

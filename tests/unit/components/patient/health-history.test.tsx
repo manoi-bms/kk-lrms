@@ -121,8 +121,18 @@ describe('conditions and figures', () => {
 
   it('says which records were left out because they may be of someone else', () => {
     expect(card({ otherPersonAt: ['รพ.ศูนย์'] })).toHaveTextContent(
-      'ไม่ได้แสดงข้อมูลบางส่วนจาก รพ.ศูนย์ เพราะเลขบัตรประชาชนตรงกันแต่อายุไม่ตรง อาจเป็นคนละคน กรุณาตรวจเลขบัตรกับโรงพยาบาล',
+      'ไม่แสดงเวชระเบียนจาก รพ.ศูนย์ เพราะพบชื่อหรือวันเกิดไม่ตรงกันในเลขบัตรประชาชนนี้ อาจเป็นคนละคน กรุณาตรวจเลขบัตรกับโรงพยาบาล',
     );
+  });
+
+  it('still says that allergies could not be read when that hospital is the only one', () => {
+    const region = card({
+      sources: [],
+      otherPersonAt: ['รพ.ศูนย์'],
+      allergies: { items: [], notes: [], unread: ['รพ.ศูนย์'], withheld: [] },
+    });
+    expect(region).toHaveTextContent('อ่านข้อมูลแพ้ยาไม่ได้จาก รพ.ศูนย์');
+    expect(region).not.toHaveTextContent('ยังไม่ได้รับข้อมูลแพ้ยา');
   });
 
   it('says nothing of the kind when every record is hers', () => {

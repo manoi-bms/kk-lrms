@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseAdapter } from '@/db/adapter';
 import { hashCid } from '@/lib/cid';
-import { generateKey } from '@/lib/encryption';
+import { encrypt, generateKey } from '@/lib/encryption';
 import { getHealthHistory } from '@/services/health-history';
 import { parseHealthHistory, persistHealthHistory } from '@/services/sync/health-history';
 import { createTestDb } from '../../helpers/testDb';
@@ -17,6 +17,9 @@ const now = new Date();
 const daysAgo = (n: number) => new Date(now.getTime() - n * DAY).toISOString();
 /** 30 weeks pregnant today. */
 const LMP = daysAgo(210);
+/** 28 years old, like the pregnancy on file says. */
+const MALI = { firstName: 'มาลี', bornOn: `${now.getUTCFullYear() - 28}-01-02` };
+const NAME = encrypt('นางสาวมาลี ทดสอบ', process.env.ENCRYPTION_KEY);
 let db: DatabaseAdapter;
 
 const visit = (over: object = {}) => ({
@@ -24,7 +27,7 @@ const visit = (over: object = {}) => ({
   sbp: 118, dbp: 74, pulse: 82, respiratoryRate: 18, temperature: 36.8, spo2: 98, weightKg: 58,
   diagnoses: [{ code: 'J00', name: 'Common cold' }], ...over,
 });
-const woman = (over: object = {}) => ({ cid: CID, visits: [visit()], allergies: [], allergyNote: null, allergyWithheld: false, identified: true, ...over });
+const woman = (over: object = {}) => ({ cid: CID, visits: [visit()], allergies: [], allergyNote: null, allergyWithheld: false, person: MALI, ...over });
 const section = (women: unknown[], over: object = {}) => ({
   women, complete: true, read: { diagnoses: true, allergies: true, spo2: true }, ...over,
 });
@@ -43,8 +46,8 @@ beforeEach(async () => {
   await db.execute(
     `INSERT INTO maternal_journeys (id, hospital_id, current_hospital_id, hn, name, cid, cid_hash, age, gravida, para,
        lmp, edc, care_stage, anc_risk_level, anc_visit_count, registered_at, stage_changed_at, synced_at, created_at, updated_at)
-     VALUES (?, ?, ?, 'HN1', 'enc', 'enc', ?, 28, 1, 0, ?, ?, 'PREGNANCY', 'LOW', 1, ?, ?, ?, ?, ?)`,
-    [JOURNEY, HOME, HOME, hashCid(CID), LMP, daysAgo(-70), at, at, at, at, at]);
+     VALUES (?, ?, ?, 'HN1', ?, 'enc', ?, 28, 1, 0, ?, ?, 'PREGNANCY', 'LOW', 1, ?, ?, ?, ?, ?)`,
+    [JOURNEY, HOME, HOME, NAME, hashCid(CID), LMP, daysAgo(-70), at, at, at, at, at]);
 });
 
 async function ancVisit(over: Record<string, unknown> = {}) {
@@ -203,6 +206,22 @@ describe('reading one history', () => {
     expect(entries[0]).toMatchObject({ kind: 'labor', sbp: 145, dbp: 92, pulse: 101, respiratoryRate: 18, dischargedOn: daysAgo(497).slice(0, 10) });
   });
 
+  it('keeps the worse pressure when two records of one visit differ', async () => {
+    await ancVisit({ visit_date: daysAgo(30), ga_weeks: 25, bp_systolic: 138, bp_diastolic: 86 });
+    await push([woman({ visits: [visit({ sbp: 172, dbp: 114, pulse: 128 })] })]);
+    const { entries, highlights } = await read();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ kind: 'anc', sbp: 172, dbp: 114, pulse: 128 });
+    expect(entries[0].findings[0].label).toContain('ความดันสูงมาก');
+    expect(highlights.highestBp).toMatchObject({ sbp: 172, raised: 1 });
+  });
+
+  it('keeps a pressure that was too low as well', async () => {
+    await ancVisit({ visit_date: daysAgo(30), ga_weeks: 25, bp_systolic: 118, bp_diastolic: 70 });
+    await push([woman({ visits: [visit({ sbp: 78, dbp: 40 })] })]);
+    expect((await read()).entries[0]).toMatchObject({ sbp: 78, dbp: 40 });
+  });
+
   it('names what was off in words', async () => {
     await push([woman({ visits: [visit({ sbp: 164, dbp: 112, pulse: 124, temperature: 38.6, spo2: 93, respiratoryRate: 32 })] })]);
     expect((await read()).entries[0].findings).toEqual([
@@ -267,13 +286,72 @@ describe('reading one history', () => {
 
   it('leaves out records whose age shows another woman with the same citizen ID', async () => {
     await admitted({ age: 45, hospital_id: HUB, an: 'AN9', bp_systolic_admit: 190, bp_diastolic_admit: 120 });
-    await push([woman({ allergies: [{ agent: 'Aspirin', symptom: null }] })], {}, HUB);
+    await push([woman({ person: { firstName: 'สุดา', bornOn: '1981-01-02' }, allergies: [{ agent: 'Aspirin', symptom: null }] })], {}, HUB);
     const history = await read();
     expect(history.entries).toEqual([]);
     expect(history.allergies.items).toEqual([]);
     expect(history.sources).toEqual([]);
     // Said out loud: hidden must not look like nothing there.
     expect(history.otherPersonAt).toEqual(['รพ.ศูนย์']);
+  });
+
+  // The other hospital has no pregnancy or admission of its own here, so there
+  // is nothing but the record itself to go by.
+  it.each([
+    ['another name and birthday', { firstName: 'สุดา', bornOn: '1984-05-06' }],
+    ['another name, much the same age', { firstName: 'สุดา', bornOn: `${now.getUTCFullYear() - 28}-05-06` }],
+    ['her name, but far from her age', { firstName: 'มาลี', bornOn: '1984-05-06' }],
+  ])('leaves out the record of a hospital that knows someone else: %s', async (_, person) => {
+    await ancVisit({ hospital_id: HUB, bp_systolic: 176, bp_diastolic: 108 });
+    await push([woman({ person, allergies: [{ agent: 'Aspirin', symptom: null }], visits: [visit({ sbp: 190, dbp: 120 })] })], {}, HUB);
+    const history = await read();
+    expect(history.entries).toEqual([]);
+    expect(history.allergies.items).toEqual([]);
+    expect(history.highlights.highestBp).toBeNull();
+    expect(history.sources).toEqual([]);
+    expect(history.otherPersonAt).toEqual(['รพ.ศูนย์']);
+  });
+
+  it('keeps the record of her own hospital when it spells her name in two ways', async () => {
+    await push([woman({ person: { ...MALI, firstName: 'มาลัย' } })]);
+    const history = await read();
+    expect(history.entries).toHaveLength(1);
+    expect(history.otherPersonAt).toEqual([]);
+  });
+
+  it('never leaves out the antenatal visits of this very pregnancy', async () => {
+    await ancVisit({ bp_systolic: 150, bp_diastolic: 96 });
+    await push([woman({ person: { firstName: 'สุดา', bornOn: '1984-05-06' }, visits: [visit({ sbp: 190, dbp: 120 })] })]);
+    const history = await read();
+    expect(history.entries.map((e) => [e.kind, e.sbp])).toEqual([['anc', 150]]);
+    expect(history.otherPersonAt).toEqual(['รพ.ชุมชน']);
+  });
+
+  it('goes by age alone when the pregnancy was saved without a name', async () => {
+    const nameless = encrypt('ไม่ระบุชื่อ (บันทึกย้อนหลัง)', process.env.ENCRYPTION_KEY!);
+    await db.execute('UPDATE maternal_journeys SET name = ? WHERE id = ?', [nameless, JOURNEY]);
+    await push([woman()], {}, HUB);
+    expect((await read()).entries).toHaveLength(1);
+    await push([woman({ person: { firstName: 'สุดา', bornOn: '1984-05-06' } })], {}, HUB);
+    expect(await read()).toMatchObject({ entries: [], otherPersonAt: ['รพ.ศูนย์'] });
+  });
+
+  it('knows her by her birthday where her first name is spelled differently', async () => {
+    await push([woman({ visits: [] })]);
+    await push([woman({ person: { ...MALI, firstName: 'Mali' } })], {}, HUB);
+    const history = await read();
+    expect(history.entries).toHaveLength(1);
+    expect(history.otherPersonAt).toEqual([]);
+  });
+
+  it('names a hospital where two people share her citizen ID, and keeps nothing older from there', async () => {
+    await push([woman({ allergies: [{ agent: 'Aspirin', symptom: null }] })]);
+    await push([woman({ person: null, visits: [], allergies: null })], { complete: false, read: { diagnoses: false, allergies: false, spo2: true } });
+    const history = await read();
+    expect(history.entries).toEqual([]);
+    expect(history.allergies).toMatchObject({ items: [], unread: ['รพ.ชุมชน'] });
+    expect(history.sources).toEqual([]);
+    expect(history.otherPersonAt).toEqual(['รพ.ชุมชน']);
   });
 
   it.each([
@@ -312,6 +390,69 @@ describe('reading one history', () => {
       ] })]);
       expect((await read()).highlights.highestBp).toMatchObject({ sbp: 144, phase: 'after', measured: 1 });
     });
+  });
+
+  it('counts the last weeks before a birth when no due date is on file', async () => {
+    await db.execute('UPDATE maternal_journeys SET lmp = NULL, edc = NULL WHERE id = ?', [JOURNEY]);
+    await born(5);
+    await push([woman({ visits: [
+      visit({ visitNo: '1', visitedAt: daysAgo(8), sbp: 184, dbp: 118 }),
+      visit({ visitNo: '2', visitedAt: daysAgo(300), sbp: 190, dbp: 120 }),
+    ] })]);
+    const { entries, highlights } = await read();
+    expect(entries.map((e) => [e.phase, e.gaWeeks])).toEqual([['during', null], [null, null]]);
+    expect(highlights.highestBp).toMatchObject({ sbp: 184, measured: 1 });
+  });
+
+  it('does not go on counting weeks after she lost the pregnancy', async () => {
+    await push([woman({ visits: [
+      visit({ visitNo: '1', visitedAt: daysAgo(133), sbp: 116, dbp: 70, diagnoses: [{ code: 'O03.9', name: 'Spontaneous abortion' }] }),
+      visit({ visitNo: '2', visitedAt: daysAgo(10), sbp: 158, dbp: 98 }),
+    ] })]);
+    const { entries, highlights } = await read();
+    expect(entries[0]).toMatchObject({ phase: null, gaWeeks: null });
+    expect(highlights.highestBp).toBeNull();
+    // An antenatal visit since then: the diagnosis did not end it.
+    await ancVisit({ visit_date: daysAgo(4), ga_weeks: 29 });
+    expect((await read()).highlights.highestBp).toMatchObject({ sbp: 158, gaWeeks: 28 });
+  });
+
+  it('is not sure where visits fall once the pregnancy was closed without a birth', async () => {
+    await db.execute("UPDATE maternal_journeys SET care_stage = 'DELIVERED', stage_changed_at = ? WHERE id = ?", [daysAgo(20), JOURNEY]);
+    await push([woman({ visits: [visit({ visitedAt: daysAgo(10) }), visit({ visitNo: 'V2' })] })]);
+    expect((await read()).entries.map((e) => e.phase)).toEqual([null, 'during']);
+  });
+
+  const otherPregnancy = (lmp: string) => {
+    const at = now.toISOString();
+    return db.execute(
+      `INSERT INTO maternal_journeys (id, hospital_id, current_hospital_id, hn, name, cid, cid_hash, age, gravida, para,
+         lmp, care_stage, anc_risk_level, anc_visit_count, registered_at, stage_changed_at, synced_at, created_at, updated_at)
+       VALUES (?, ?, ?, 'HN1', ?, 'enc', ?, 28, 2, 1, ?, 'PREGNANCY', 'LOW', 1, ?, ?, ?, ?, ?)`,
+      [randomUUID(), HUB, HUB, NAME, hashCid(CID), lmp, at, at, at, at, at]);
+  };
+
+  it('leaves the next pregnancy out of this one', async () => {
+    await otherPregnancy(daysAgo(120));
+    await push([woman({ visits: [visit({ visitedAt: daysAgo(10), sbp: 150, dbp: 96 })] })]);
+    const { entries, highlights } = await read();
+    expect(entries[0]).toMatchObject({ phase: 'after', gaWeeks: null });
+    expect(highlights.highestBp).toBeNull();
+  });
+
+  it('does not believe in a next pregnancy that this one was still followed in', async () => {
+    await otherPregnancy(daysAgo(120));
+    await ancVisit({ visit_date: daysAgo(20), ga_weeks: 27 });
+    await push([woman({ visits: [visit({ visitedAt: daysAgo(10), sbp: 150, dbp: 96 })] })]);
+    const { entries, highlights } = await read();
+    expect(entries[0]).toMatchObject({ phase: 'during', gaWeeks: 28 });
+    expect(highlights.highestBp).toMatchObject({ sbp: 150 });
+  });
+
+  it('takes the same pregnancy, dated a few weeks apart by two hospitals, for one', async () => {
+    await otherPregnancy(daysAgo(190));
+    await push([woman({ visits: [visit({ visitedAt: daysAgo(10) })] })]);
+    expect((await read()).entries[0]).toMatchObject({ phase: 'during', gaWeeks: 28 });
   });
 
   it('knows she was still pregnant when she was admitted again', async () => {
@@ -376,6 +517,14 @@ describe('what a consulting doctor should see first', () => {
     });
   });
 
+  it('does not blame an earlier pregnancy for what this one was coded with', async () => {
+    await push([woman({ visits: [
+      visit({ visitNo: '1', visitedAt: daysAgo(240), sbp: 156, dbp: 98 }),
+      visit({ visitNo: '2', visitedAt: daysAgo(175), sbp: 128, dbp: 80, diagnoses: [{ code: 'O10.0', name: 'Pre-existing hypertension' }] }),
+    ] })]);
+    expect((await read()).highlights.raisedBefore).toMatchObject({ sbp: 156, earlierPregnancy: false });
+  });
+
   it('says which hospital could not read diagnoses, rather than that nothing was found', async () => {
     await push([woman()]);
     await push([woman({ visits: [] })], { read: { diagnoses: false, allergies: true, spo2: true } }, HUB);
@@ -383,7 +532,7 @@ describe('what a consulting doctor should see first', () => {
   });
 
   it('says that nothing could be read when it is unclear whose record it is', async () => {
-    await push([woman({ visits: [], allergies: null, identified: false })]);
+    await push([woman({ visits: [], allergies: null, person: null })]);
     const { highlights, allergies } = await read();
     expect(highlights.diagnosesUnread).toEqual(['รพ.ชุมชน']);
     expect(allergies.unread).toEqual(['รพ.ชุมชน']);
