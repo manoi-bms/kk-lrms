@@ -24,7 +24,17 @@ const nextConfig: NextConfig = {
   reactCompiler: true,
   // standalone output only for Docker builds; regular next start for bare server
   ...(isDocker && { output: 'standalone' as const }),
-  serverExternalPackages: ['better-sqlite3', 'pg'],
+  // pi-codemode starts its worker thread from a file next to its own code, so it
+  // must stay a real package on disk instead of being bundled.
+  serverExternalPackages: ['better-sqlite3', 'pg', '@earendil-works/pi-codemode'],
+  // Files the chatbot's scripts need that Next cannot see are used: the worker
+  // and the JavaScript engine it loads.
+  outputFileTracingIncludes: {
+    '/api/chat': [
+      './node_modules/@earendil-works/pi-codemode/dist/**/*.js',
+      './node_modules/quickjs-wasi/quickjs.wasm',
+    ],
+  },
   allowedDevOrigins: ['https://kk-lrms.bmscloud.in.th'],
   devIndicators: false,
   env: {

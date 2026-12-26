@@ -1,23 +1,31 @@
-// Bounded tool-calling agent loop — the chatbot's "think, look it up, answer"
-// cycle (2026-08-06 intelligence upgrade, ported from the bms-ai-chatbot-demo
-// orchestrator's round-budget design).
+// The chatbot's "think, look it up, answer" cycle.
 //
-// Why a loop at all: a single static context block can only answer questions
-// somebody predicted. With tools the model fetches what a given question
-// actually needs — and, crucially, it fetches REAL numbers instead of inventing
-// plausible ones.
+// pi (@earendil-works/pi-agent-core) runs the cycle: it asks the model, runs
+// the tools the model names, and asks again. Tools exist so that the model
+// fetches REAL numbers for a given question instead of inventing plausible
+// ones; codemode lets it combine several lookups and do sums in a script.
 //
-// Invariants (each pinned by a test):
-//   - the final round offers NO tools and sets tool_choice:'none', so the turn
-//     always terminates in prose rather than another lookup;
+// pi sets no limits of its own. These are ours, each pinned by a test:
+//   - the final round offers NO tools, so the turn always ends in prose rather
+//     than another lookup;
 //   - an identical repeated call is served from this turn's cache — small models
 //     re-ask the same question forever otherwise;
-//   - malformed tool arguments are dropped before they reach the wire (a
-//     truncated arguments string 400s the whole conversation);
 //   - a failing tool becomes an in-band error the model can react to, never an
-//     exception that turns into a 502 for the nurse.
-import { llmChatRaw, type ChatCompletionTool, type LlmChatMessage } from '@/lib/llm-client';
+//     exception that turns into a 502 for the nurse;
+//   - a failing MODEL is an exception: pi reports it as an ordinary reply, and
+//     an empty answer must not be shown as one.
+import {
+  Agent,
+  type AgentMessage,
+  type AgentTool,
+  type AgentToolResult,
+} from '@earendil-works/pi-agent-core';
+import type { AssistantMessage, JsonValue } from '@earendil-works/pi-ai';
+import type { ChatLlmSettings, ClinicalChatCodemode } from '@/config/clinical-chat-config';
 import { logger } from '@/lib/logger';
+import { CODEMODE_TOOL, createCodemodeTool } from './codemode';
+import { CHAT_IDENTITY, chatModel, chatModelRequests } from './pi-model';
+import type { ChatCompletionTool } from './tools';
 
 export interface ToolExecutionResult {
   ok: boolean;
@@ -25,41 +33,50 @@ export interface ToolExecutionResult {
   content: string;
 }
 
-export interface ToolTraceEntry {
-  name: string;
-  args: Record<string, unknown>;
-  ok: boolean;
-  /** True when this call was answered from the per-turn cache. */
-  cached?: boolean;
+/** A tool as offered to the model, plus what it returns, which scripts need. */
+export interface ChatToolDeclaration extends ChatCompletionTool {
+  /** JSON Schema of the data in a successful result. */
+  output?: Record<string, unknown>;
+}
+
+export interface ChatTurnMessage {
+  role: 'system' | 'user' | 'assistant';
   content: string;
 }
 
+export interface ToolTraceEntry {
+  name: string;
+  ok: boolean;
+  /** True when this call was answered from the per-turn cache. */
+  cached?: boolean;
+  /** True when a codemode script made the call. */
+  viaScript?: boolean;
+}
+
 export interface RunChatTurnOptions {
-  messages: LlmChatMessage[];
-  tools: ChatCompletionTool[];
+  /** System prompt, earlier turns, and the question last. */
+  messages: ChatTurnMessage[];
+  tools: ChatToolDeclaration[];
+  /** The single door every tool call goes through, from the model or a script. */
   executeTool: (
     name: string,
     args: Record<string, unknown>,
   ) => Promise<ToolExecutionResult> | ToolExecutionResult;
   /** Total completions allowed, including the forced final answer. */
   maxRounds: number;
-  model?: string;
-  baseUrl?: string;
-  temperature?: number;
-  topP?: number;
-  topK?: number;
-  maxTokens?: number;
-  timeoutMs?: number;
-  extraBody?: Record<string, unknown>;
+  llm: ChatLlmSettings;
+  /** Omit to leave scripts out. */
+  codemode?: ClinicalChatCodemode;
 }
 
 export interface ChatTurnResult {
   answer: string;
+  /** Every tool call, in the order they finished. */
   toolTrace: ToolTraceEntry[];
   rounds: number;
 }
 
-/** Thai nudge for the forced final round. tool_choice:'none' alone tends to
+/** Thai nudge for the forced final round. Withholding the tools alone tends to
  *  produce "next I will call…" narration instead of an answer. */
 const FINAL_ROUND_NUDGE =
   'สรุปคำตอบจากข้อมูลที่ได้มาแล้วเท่านั้น ห้ามเรียกเครื่องมือเพิ่ม ' +
@@ -68,116 +85,186 @@ const FINAL_ROUND_NUDGE =
 const DUPLICATE_NOTICE =
   'เรียกเครื่องมือนี้ด้วยพารามิเตอร์เดิมไปแล้ว — ใช้ผลลัพธ์เดิมและสรุปเป็นคำตอบ';
 
+const NO_ANSWER = 'ยังสรุปคำตอบไม่ได้ ลองถามใหม่อีกครั้ง';
+
+const CUT_OFF_NOTICE = '\n\n(คำตอบนี้ยังไม่ครบ เพราะยาวเกินกำหนด — ลองถามให้แคบลง)';
+
 /** Stable signature so {a:1,b:2} and {b:2,a:1} are one call. */
 function callSignature(name: string, args: Record<string, unknown>): string {
-  const sorted = Object.keys(args)
-    .sort()
-    .reduce<Record<string, unknown>>((acc, k) => {
-      acc[k] = args[k];
-      return acc;
-    }, {});
-  return `${name}::${JSON.stringify(sorted)}`;
+  return `${name}::${JSON.stringify(args, Object.keys(args).sort())}`;
+}
+
+const systemMessage = (content: string): AgentMessage => ({
+  role: 'system',
+  content,
+  timestamp: Date.now(),
+});
+
+function toAgentMessage(
+  { role, content }: ChatTurnMessage,
+  model: ReturnType<typeof chatModel>,
+): AgentMessage {
+  if (role === 'system') return systemMessage(content);
+  if (role === 'user') return { role, content, timestamp: Date.now() };
+  return {
+    role,
+    content: [{ type: 'text', text: content }],
+    api: model.api,
+    provider: model.provider,
+    model: model.id,
+    usage: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+    stopReason: 'stop',
+    timestamp: Date.now(),
+  };
+}
+
+function parseJson(text: string): JsonValue {
+  try {
+    return JSON.parse(text) as JsonValue;
+  } catch {
+    return text;
+  }
+}
+
+/** The Thai reason inside a refusal, for a script's `catch`. */
+function refusalMessage(content: string): string {
+  const parsed = parseJson(content);
+  const isRecord = parsed !== null && typeof parsed === 'object' && 'error' in parsed;
+  return isRecord && typeof parsed.error === 'string' ? parsed.error : content;
+}
+
+/** Wraps the chat tools for pi, once for the model and once for scripts, with
+ *  one cache and one trace between them. */
+function buildTools({ tools, executeTool, codemode }: RunChatTurnOptions) {
+  const trace: ToolTraceEntry[] = [];
+  const cache = new Map<string, Promise<ToolExecutionResult>>();
+
+  const execute = async (
+    name: string,
+    args: Record<string, unknown>,
+  ): Promise<ToolExecutionResult> => {
+    try {
+      return await executeTool(name, args);
+    } catch (error) {
+      // A tool failure is DATA for the model ("ยังดึงข้อมูลไม่ได้"), not a
+      // turn-ending exception. It can then answer honestly or try elsewhere.
+      const detail = error instanceof Error ? error.message : String(error);
+      logger.warn('chat_tool_failed', { tool: name, error: detail });
+      return { ok: false, content: JSON.stringify({ error: 'tool_failed', tool: name, detail }) };
+    }
+  };
+
+  const wrap = (
+    { function: spec, output }: ChatToolDeclaration,
+    viaScript: boolean,
+  ): AgentTool => ({
+    name: spec.name,
+    label: spec.name,
+    description: spec.description ?? spec.name,
+    parameters: spec.parameters ?? { type: 'object', properties: {} },
+    outputSchema: output,
+    execute: async (_id, params): Promise<AgentToolResult> => {
+      const args = params as Record<string, unknown>;
+      const signature = callSignature(spec.name, args);
+      const earlier = cache.get(signature);
+      const pending = earlier ?? execute(spec.name, args);
+      // The promise is cached, not the result: a script can ask twice at once.
+      cache.set(signature, pending);
+      const { ok, content } = await pending;
+      trace.push({
+        name: spec.name,
+        ok,
+        ...(earlier ? { cached: true } : {}),
+        ...(viaScript ? { viaScript } : {}),
+      });
+      if (viaScript && !ok) throw new Error(refusalMessage(content));
+      const text = earlier && !viaScript ? `${DUPLICATE_NOTICE}\n${content}` : content;
+      return {
+        content: [{ type: 'text', text }],
+        structuredContent: parseJson(content),
+        details: undefined,
+        isError: !ok,
+      };
+    },
+  });
+
+  const offered = tools.map((tool) => wrap(tool, false));
+  if (codemode?.enabled && tools.length > 0) {
+    offered.push(
+      createCodemodeTool({
+        tools: tools.map((tool) => wrap(tool, true)),
+        limits: codemode,
+        onRun: (ok) => trace.push({ name: CODEMODE_TOOL, ok }),
+      }),
+    );
+  }
+  return { offered, trace };
+}
+
+/** The answer in a reply, or null. Text beside a tool call is narration ("let me
+ *  look that up"), not an answer. */
+function answerIn(reply: AssistantMessage | undefined): string | null {
+  if (!reply || reply.content.some((part) => part.type === 'toolCall')) return null;
+  const text = reply.content.map((part) => (part.type === 'text' ? part.text : '')).join('');
+  if (!text.trim()) return null;
+  return reply.stopReason === 'length' ? text + CUT_OFF_NOTICE : text;
 }
 
 export async function runChatTurn(opts: RunChatTurnOptions): Promise<ChatTurnResult> {
-  const messages: LlmChatMessage[] = [...opts.messages];
-  const toolTrace: ToolTraceEntry[] = [];
-  const cache = new Map<string, ToolExecutionResult>();
   const maxRounds = Math.max(1, opts.maxRounds);
+  const model = chatModel(opts.llm);
+  const requests = chatModelRequests(opts.llm);
+  const { offered, trace } = buildTools(opts);
+  const toolNames = offered.map((tool) => tool.name).join(', ');
+
+  const messages = opts.messages.map((message) => toAgentMessage(message, model));
+  const question = messages.pop();
+  if (!question) throw new Error('runChatTurn needs at least one message');
+
   let rounds = 0;
+  let reply: AssistantMessage | undefined;
+  /** Set once the model has been told to answer; from then on it has no tools. */
+  let closing = maxRounds === 1;
+  let toldToAnswer = 0;
 
-  const sampling = {
-    model: opts.model,
-    baseUrl: opts.baseUrl,
-    temperature: opts.temperature,
-    topP: opts.topP,
-    topK: opts.topK,
-    maxTokens: opts.maxTokens,
-    timeoutMs: opts.timeoutMs,
-    extraBody: opts.extraBody,
-  };
-
-  for (let round = 0; round < maxRounds; round++) {
-    rounds = round + 1;
-    const isFinalRound = round === maxRounds - 1;
-    // Final round: withhold the tools entirely AND say so, so the model has no
-    // option but to answer from what it already fetched.
-    const turnMessages = isFinalRound
-      ? [...messages, { role: 'system' as const, content: FINAL_ROUND_NUDGE }]
-      : messages;
-
-    const reply = await llmChatRaw({
-      ...sampling,
-      messages: turnMessages,
-      ...(isFinalRound
-        ? { toolChoice: 'none' as const }
-        : { tools: opts.tools, toolChoice: 'auto' as const }),
-    });
-
-    if (!reply.toolCalls.length) {
-      if (reply.content) {
-        return { answer: reply.content, toolTrace, rounds };
-      }
-      // Empty text and no calls: nothing to feed back, so re-asking with the
-      // same messages would just repeat. Break to the synthesis pass.
-      break;
-    }
-
-    // Replay the assistant turn verbatim — a tool message whose matching
-    // assistant turn is missing is rejected as orphaned.
-    messages.push({ role: 'assistant', content: reply.content, tool_calls: reply.toolCalls });
-
-    for (const call of reply.toolCalls) {
-      const name = call.function.name;
-      let args: Record<string, unknown> = {};
-      try {
-        args = JSON.parse(call.function.arguments || '{}') as Record<string, unknown>;
-      } catch {
-        // sanitizeToolCalls already dropped unparseable calls; belt and braces.
-        args = {};
-      }
-      const signature = callSignature(name, args);
-      const cached = cache.get(signature);
-      if (cached) {
-        messages.push({
-          role: 'tool',
-          tool_call_id: call.id,
-          content: `${DUPLICATE_NOTICE}\n${cached.content}`,
-        });
-        toolTrace.push({ name, args, ok: cached.ok, cached: true, content: cached.content });
-        continue;
-      }
-
-      let result: ToolExecutionResult;
-      try {
-        result = await opts.executeTool(name, args);
-      } catch (error) {
-        // A tool failure is DATA for the model ("ยังดึงข้อมูลไม่ได้"), not a
-        // turn-ending exception. It can then answer honestly or try elsewhere.
-        const message = error instanceof Error ? error.message : String(error);
-        logger.warn('chat_tool_failed', { tool: name, error: message });
-        result = {
-          ok: false,
-          content: JSON.stringify({ error: 'tool_failed', tool: name, detail: message }),
-        };
-      }
-      cache.set(signature, result);
-      messages.push({ role: 'tool', tool_call_id: call.id, content: result.content });
-      toolTrace.push({ name, args, ok: result.ok, content: result.content });
-    }
-  }
-
-  // The loop ended without prose but with tool results in hand — one forced
-  // synthesis pass so the work already paid for turns into an answer.
-  const synthesis = await llmChatRaw({
-    ...sampling,
-    messages: [...messages, { role: 'system', content: FINAL_ROUND_NUDGE }],
-    toolChoice: 'none',
+  const agent = new Agent({
+    initialState: { model, tools: closing ? [] : offered, messages },
+    streamFn: requests.stream,
+    identity: CHAT_IDENTITY,
+    missingToolError: ({ name }) =>
+      `ไม่มีเครื่องมือ "${name}" ในโหมดนี้ — ที่ใช้ได้คือ: ${toolNames}`,
+    finishTurn: ({ message }) => {
+      if (message.role !== 'assistant') return undefined;
+      rounds += 1;
+      reply = message;
+      if (message.stopReason === 'error' || message.stopReason === 'aborted') return undefined;
+      if (answerIn(message) !== null) return { action: 'end' };
+      // Told twice and still no answer: a third time would not help. This also
+      // bounds the turn, at one request past maxRounds.
+      if (closing) toldToAnswer += 1;
+      return { action: toldToAnswer < 2 ? 'continue' : 'end' };
+    },
+    prepareNextTurnWithContext: ({ context, message }) => {
+      const calledTools =
+        message.role === 'assistant' && message.content.some((part) => part.type === 'toolCall');
+      // Empty reply, or the last round: asking again unchanged would only repeat it.
+      if (closing || (calledTools && rounds < maxRounds - 1)) return undefined;
+      closing = true;
+      return { context: { ...context, tools: [] }, messages: [systemMessage(FINAL_ROUND_NUDGE)] };
+    },
   });
-  rounds += 1;
-  return {
-    answer: synthesis.content ?? 'ยังสรุปคำตอบไม่ได้ ลองถามใหม่อีกครั้ง',
-    toolTrace,
-    rounds,
-  };
+
+  await agent.prompt(closing ? [question, systemMessage(FINAL_ROUND_NUDGE)] : question);
+
+  if (!reply || reply.stopReason === 'error' || reply.stopReason === 'aborted') {
+    throw requests.failure(reply?.stopReason ?? 'no reply', reply?.errorMessage);
+  }
+  return { answer: answerIn(reply) ?? NO_ANSWER, toolTrace: trace, rounds };
 }

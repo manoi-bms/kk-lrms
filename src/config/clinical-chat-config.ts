@@ -60,6 +60,66 @@ export function clinicalChatLimits(): ClinicalChatLimits {
   };
 }
 
+/** Everything one request to the model needs. */
+export interface ChatLlmSettings extends Pick<
+  ClinicalChatLimits,
+  'timeoutMs' | 'temperature' | 'topP' | 'topK' | 'enableThinking'
+> {
+  baseUrl: string;
+  model: string;
+  /** Unset for the self-hosted server, which asks for none. */
+  apiKey?: string;
+  maxTokens: number;
+}
+
+export function clinicalChatLlm(): ChatLlmSettings {
+  const { timeoutMs, temperature, topP, topK, enableThinking, maxTokensPerRequest } =
+    clinicalChatLimits();
+  return {
+    baseUrl: clinicalChatBaseUrl(),
+    model: clinicalChatModel(),
+    apiKey: process.env.LLM_API_KEY?.trim() || undefined,
+    maxTokens: maxTokensPerRequest,
+    timeoutMs,
+    temperature,
+    topP,
+    topK,
+    enableThinking,
+  };
+}
+
+/** Limits of codemode, the scripts the model writes to combine tools and do
+ *  arithmetic. A script can only call the chat tools, so these bound time and
+ *  load, not access: what it may read is decided by the tools themselves. */
+export interface ClinicalChatCodemode {
+  enabled: boolean;
+  /** Per script, including the tools it waits for. One textbook lookup may take
+   *  up to 60 s, and the browser's connection is cut at about 100 s. */
+  timeoutMs: number;
+  memoryLimitBytes: number;
+  /** Longest result handed back to the model. */
+  maxOutputChars: number;
+  /** Scripts running at once in this server; each one is a thread. */
+  maxWorkers: number;
+  /** Tool calls one script may make, refused ones included. Every call is work
+   *  for the server's single main thread, so a runaway loop must end early. */
+  maxCallsPerRun: number;
+  /** Scripts per question: one attempt and a correction or two. */
+  maxRunsPerTurn: number;
+}
+
+export function clinicalChatCodemode(): ClinicalChatCodemode {
+  return {
+    enabled: boolEnv('CLINICAL_CHAT_CODEMODE', true),
+    timeoutMs: numEnv('CLINICAL_CHAT_CODEMODE_TIMEOUT_MS', 60_000),
+    memoryLimitBytes: numEnv('CLINICAL_CHAT_CODEMODE_MEMORY_MB', 32) * 1024 * 1024,
+    maxOutputChars: numEnv('CLINICAL_CHAT_CODEMODE_MAX_OUTPUT_CHARS', 20_000),
+    maxWorkers: numEnv('CLINICAL_CHAT_CODEMODE_MAX_WORKERS', 4),
+    maxCallsPerRun: numEnv('CLINICAL_CHAT_CODEMODE_MAX_CALLS', 40),
+    maxRunsPerTurn: numEnv('CLINICAL_CHAT_CODEMODE_MAX_RUNS', 3),
+  };
+}
+
 export interface ClinicalChatRateLimit {
   /** Turns allowed per user per window. The chat route is the only unmetered
    *  LLM surface in the app and a tool loop multiplies its cost per turn, so

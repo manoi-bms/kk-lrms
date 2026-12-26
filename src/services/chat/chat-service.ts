@@ -1,15 +1,14 @@
-// Clinical-chatbot service — the single place that talks to GLM-5.2 for the
-// chat feature (business logic lives in services, never in route handlers:
-// constitution IV). Phase 0 = thin non-streaming chat. Phase 1+ will add
-// context builder + redactor + memory here without changing the route shape.
-import { type LlmChatMessage } from '@/lib/llm-client';
+// Clinical-chatbot service: one question in, one answer out (business logic
+// lives in services, never in route handlers: constitution IV). It gathers the
+// context, the conversation so far and the tools; agent-loop runs the turn.
 import { logger } from '@/lib/logger';
-import { runChatTurn } from './agent-loop';
+import { runChatTurn, type ChatTurnMessage } from './agent-loop';
+import { CODEMODE_TOOL } from './codemode';
 import { chatToolsForMode, runChatTool, type ChatToolContext } from './tool-registry';
 import {
-  clinicalChatBaseUrl,
-  clinicalChatModel,
+  clinicalChatCodemode,
   clinicalChatLimits,
+  clinicalChatLlm,
 } from '@/config/clinical-chat-config';
 import { buildChatContext } from './context-builder';
 import {
@@ -60,7 +59,6 @@ export async function askClinicalQuestion(
   question: string,
   deps: ChatServiceDeps,
 ): Promise<ChatReply> {
-  const limits = clinicalChatLimits();
   const isStats = deps.mode === 'statistics';
   // Statistics mode: deterministic aggregate counts (no PHI lists). Clinical
   // (default): hospital-scoped PDPA-redacted patient RAG.
@@ -86,9 +84,9 @@ export async function askClinicalQuestion(
       }
     : null;
   const history = scope ? await getChatHistory(scope) : [];
-  const messages: LlmChatMessage[] = [
+  const messages: ChatTurnMessage[] = [
     { role: 'system', content: isStats ? statisticsSystemPrompt() : clinicalSystemPrompt() },
-    ...history.map((t) => ({ role: t.role, content: t.content }) as LlmChatMessage),
+    ...history,
     { role: 'user', content: userTurn },
   ];
 
@@ -107,27 +105,27 @@ export async function askClinicalQuestion(
   const { answer, toolTrace } = await runChatTurn({
     messages,
     tools: chatToolsForMode(toolContext.mode),
-    maxRounds: limits.maxToolRounds,
+    maxRounds: clinicalChatLimits().maxToolRounds,
     executeTool: (name, args) => runChatTool(toolContext, name, args),
-    model: clinicalChatModel(),
-    baseUrl: clinicalChatBaseUrl(),
-    temperature: limits.temperature,
-    topP: limits.topP,
-    topK: limits.topK,
-    maxTokens: limits.maxTokensPerRequest,
-    timeoutMs: limits.timeoutMs,
-    extraBody: {
-      chat_template_kwargs: { enable_thinking: limits.enableThinking },
-    },
+    llm: clinicalChatLlm(),
+    codemode: clinicalChatCodemode(),
   });
   if (toolTrace.length > 0) {
     // Observability for the "did it look anything up?" question — names and
-    // outcomes only, never the tool payloads (which can carry masked PHI).
+    // outcomes only, never payloads or scripts (both can carry patient data).
     logger.info('clinical_chat_tools_used', {
       mode: toolContext.mode,
-      tools: toolTrace.map((t) => `${t.name}:${t.ok ? 'ok' : 'fail'}${t.cached ? ':cached' : ''}`),
+      tools: toolTrace.map(({ name, ok, cached, viaScript }) =>
+        [name, ok ? 'ok' : 'fail', cached && 'cached', viaScript && 'script']
+          .filter(Boolean)
+          .join(':'),
+      ),
     });
   }
+  // "Calculated from data" may only be claimed when the script fetched some.
+  const calculated =
+    toolTrace.some((t) => t.name === CODEMODE_TOOL && t.ok) &&
+    toolTrace.some((t) => t.viaScript && t.ok);
 
   // Persist the turn pair (masked transcript only) so context stays bounded.
   // Store the QUESTION, not `userTurn` — userTurn carries the freshly rendered
@@ -138,5 +136,5 @@ export async function askClinicalQuestion(
     await appendChatTurn(scope, { role: 'user', content: question });
     await appendChatTurn(scope, { role: 'assistant', content: answer });
   }
-  return { answer, sources: toolContext.ledger };
+  return { answer, sources: [...toolContext.ledger, ...(calculated ? [CODEMODE_TOOL] : [])] };
 }

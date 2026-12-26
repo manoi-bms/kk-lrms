@@ -17,7 +17,7 @@ const SYSTEM_PROMPT =
 
 const STATISTICS_SYSTEM_PROMPT =
   'คุณคือผู้ช่วยวิเคราะห์สถิติด้านสูติกรรมของระบบ KK-LRMS ประจำหน่วยงาน ' +
-  'ตอบเป็นภาษาไทย ใช้ตัวเลขจากบริบทสถิติที่ให้มาเท่านั้น ถ้าไม่มีตัวเลข ให้ตอบว่าไม่มีข้อมูล ' +
+  'ตอบเป็นภาษาไทย ใช้ตัวเลขจากบริบทสถิติที่ให้มาหรือผลจากเครื่องมือเท่านั้น ถ้าไม่มีตัวเลข ให้ตอบว่าไม่มีข้อมูล ' +
   'ห้ามเดาตัวเลขเอง และบอกช่วงเวลา/ขอบเขตของตัวเลขอย่างชัดเจน';
 
 /**
@@ -31,6 +31,22 @@ export function clinicalSystemPrompt(): string {
 
 export function statisticsSystemPrompt(): string {
   return `${STATISTICS_SYSTEM_PROMPT}\n\n${renderPlaybookIndex()}`;
+}
+
+/**
+ * What the model is told about codemode. `declarations` are the chat tools of
+ * this mode written as TypeScript, so a script knows what each one returns.
+ */
+export function codemodeDescription(declarations: string): string {
+  return (
+    'เขียนสคริปต์ JavaScript สั้น ๆ ที่เรียกเครื่องมือด้านล่างด้วย `await tools.<ชื่อ>({...})` แล้ว `return` ผลลัพธ์ — ' +
+    '**ใช้เมื่อ** ต้องคำนวณ (ร้อยละ ค่าเฉลี่ย ผลต่าง จัดอันดับ) หรือต้องเรียกหลายครั้งในคำถามเดียว เช่น ผู้ป่วยหลายราย ' +
+    'ห้ามคิดเลขเองในคำตอบ **อย่าใช้เมื่อ** เรียกเครื่องมือครั้งเดียวก็ตอบได้\n' +
+    '- ใช้ตัวเลขจากผลของเครื่องมือเท่านั้น ห้ามพิมพ์ข้อมูลผู้ป่วยหรือสถิติลงในสคริปต์เอง\n' +
+    '- ค่า null หรือรายการที่ไม่พบ คือ "ไม่มีข้อมูล" ห้ามนับเป็น 0 และต้องบอกในคำตอบ\n' +
+    '- เครื่องมือที่ทำไม่ได้จะ throw ให้ใช้ try/catch เมื่อเรียกหลายรายการ\n\n' +
+    declarations
+  );
 }
 
 /**

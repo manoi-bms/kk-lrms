@@ -14,8 +14,7 @@
 // can read ("ไม่มีสิทธิ์ดูข้อมูลรายผู้ป่วยในโหมดสถิติ") makes it self-correct on
 // the next round, whereas an exception ends the turn in a 502.
 import type { DatabaseAdapter } from '@/db/adapter';
-import type { ChatCompletionTool } from '@/lib/llm-client';
-import type { ToolExecutionResult } from './agent-loop';
+import type { ChatToolDeclaration, ToolExecutionResult } from './agent-loop';
 import type { ClinicalChatMode } from './prompt-config';
 import {
   getStageKPIs,
@@ -25,7 +24,7 @@ import {
 } from '@/services/dashboard';
 import { formatBangkokStamp } from '@/lib/bangkok-time';
 import { executeToolCall } from './tool-router';
-import { getPatientContextTool } from './tools';
+import { getPatientContextTool, type ChatCompletionTool } from './tools';
 import { chatToolSurface, chatToolBudget } from '@/config/clinical-chat-tools';
 import { knowledgeCollections } from '@/config/knowledge-config';
 import { findPlaybook, playbookIds } from '@/config/chat-playbooks';
@@ -47,8 +46,40 @@ export interface ChatToolContext {
   ledger: string[];
 }
 
+type JsonSchema = Record<string, unknown>;
+
+const text: JsonSchema = { type: 'string' };
+const count: JsonSchema = { type: 'number' };
+const orNull = (schema: JsonSchema): JsonSchema => ({ ...schema, type: [schema.type, 'null'] });
+const describe = (schema: JsonSchema, description: string): JsonSchema => ({
+  ...schema,
+  description,
+});
+const listOf = (items: JsonSchema): JsonSchema => ({ type: 'array', items });
+/** Every field is always present, so a script never meets `undefined`. */
+const record = (properties: Record<string, JsonSchema>): JsonSchema => ({
+  type: 'object',
+  properties,
+  required: Object.keys(properties),
+  additionalProperties: false,
+});
+const counts = (...names: string[]): JsonSchema =>
+  record(Object.fromEntries(names.map((name) => [name, count])));
+
+const SHIFT = record({
+  label: text,
+  windowStart: text,
+  windowEnd: text,
+  admissions: count,
+  delivered: count,
+  referred: count,
+});
+
 interface ChatToolSpec {
   tool: ChatCompletionTool;
+  /** The data a successful call returns. Codemode scripts are written from this,
+   *  so a test holds it to what the tool really returns. */
+  output: JsonSchema;
   /** 'hospital' tools refuse when the session has no hcode. */
   scope: 'hospital' | 'province';
   execute: (ctx: ChatToolContext, args: Record<string, unknown>) => Promise<unknown>;
@@ -69,6 +100,24 @@ const REGISTRY: Record<string, ChatToolSpec> = {
         parameters: { type: 'object', properties: {}, additionalProperties: false },
       },
     },
+    output: record({
+      pregnancy: counts('total', 'low', 'hr1', 'hr2', 'hr3'),
+      labor: record({
+        total: describe(count, 'เฉพาะผู้ที่มีคะแนน CPD ไม่ใช่ทุกคนในห้องคลอด'),
+        low: count,
+        medium: count,
+        high: count,
+        admitted: describe(count, 'ทุกคนที่ยังไม่จำหน่าย'),
+        awaitingDelivery: describe(count, 'รอคลอด'),
+        deliveredAdmitted: describe(count, 'คลอดแล้วแต่ยังไม่จำหน่าย'),
+      }),
+      delivered: record({
+        total: describe(count, 'คลอดในเดือนนี้'),
+        normal: count,
+        lowApgar: count,
+        lbw: describe(count, 'ทารกน้ำหนักน้อย'),
+      }),
+    }),
     execute: async (ctx) => getStageKPIs(ctx.db),
   },
   get_province_overview: {
@@ -82,6 +131,25 @@ const REGISTRY: Record<string, ChatToolSpec> = {
         parameters: { type: 'object', properties: {}, additionalProperties: false },
       },
     },
+    output: record({
+      summary: counts('totalLow', 'totalMedium', 'totalHigh', 'totalActive'),
+      updatedAt: text,
+      hospitals: describe(
+        listOf(
+          record({
+            hcode: text,
+            name: text,
+            inLabor: count,
+            high: count,
+            medium: count,
+            low: count,
+            ancTotal: count,
+            connectionStatus: text,
+          }),
+        ),
+        'เฉพาะโรงพยาบาลที่มีผู้รอคลอด เรียงจากมากไปน้อย',
+      ),
+    }),
     execute: async (ctx) => {
       const dash = await getProvinceDashboard(ctx.db);
       // Projection: counts + connection only. Keeps the payload small and free
@@ -116,6 +184,14 @@ const REGISTRY: Record<string, ChatToolSpec> = {
         parameters: { type: 'object', properties: {}, additionalProperties: false },
       },
     },
+    output: record({
+      admissions24h: describe(listOf(count), 'รายชั่วโมง 24 ช่อง ช่องสุดท้ายคือชั่วโมงนี้'),
+      admissionsToday: count,
+      admissions7dAvg: describe(count, 'เฉลี่ยต่อวันของ 7 วันก่อนวันนี้'),
+      newByRisk24h: counts('high', 'medium', 'low', 'total'),
+      currentShift: SHIFT,
+      previousShift: SHIFT,
+    }),
     execute: async (ctx) => getTrends(ctx.db),
   },
   get_alerts: {
@@ -129,6 +205,11 @@ const REGISTRY: Record<string, ChatToolSpec> = {
         parameters: { type: 'object', properties: {}, additionalProperties: false },
       },
     },
+    output: record({
+      referralAlerts: describe(count, 'ส่งต่อที่ค้างเกินเวลาหรือฉุกเฉิน'),
+      overdueAnc: describe(count, 'ขาดการติดตาม ANC'),
+      dueSoon: describe(count, 'ใกล้ถึงหรือเลยกำหนดคลอด'),
+    }),
     execute: async (ctx) => getDashboardAlerts(ctx.db),
   },
   get_current_datetime: {
@@ -142,6 +223,7 @@ const REGISTRY: Record<string, ChatToolSpec> = {
         parameters: { type: 'object', properties: {}, additionalProperties: false },
       },
     },
+    output: record({ iso: text, thai: text, timezone: text }),
     execute: async () => {
       const now = new Date();
       return { iso: now.toISOString(), thai: formatBangkokStamp(now), timezone: 'Asia/Bangkok' };
@@ -170,6 +252,7 @@ const REGISTRY: Record<string, ChatToolSpec> = {
         },
       },
     },
+    output: record({ id: text, instructions: text }),
     execute: async (_ctx, args) => {
       const id = typeof args.id === 'string' ? args.id.trim() : '';
       const playbook = findPlaybook(id);
@@ -208,6 +291,14 @@ const REGISTRY: Record<string, ChatToolSpec> = {
         },
       },
     },
+    output: record({
+      source: text,
+      collection: text,
+      question: text,
+      answer: text,
+      cached: { type: 'boolean' },
+      note: text,
+    }),
     execute: async (ctx, args) => {
       const question = typeof args.question === 'string' ? args.question.trim() : '';
       if (!question) throw new ToolRefusal('ต้องระบุคำถามที่จะค้นในตำราแพทย์');
@@ -244,6 +335,16 @@ const REGISTRY: Record<string, ChatToolSpec> = {
   [getPatientContextTool.function.name]: {
     scope: 'hospital',
     tool: getPatientContextTool,
+    output: record({
+      hn: text,
+      an: text,
+      name: describe(text, 'ปิดบังบางส่วน'),
+      cid: describe(text, 'ว่างเสมอ'),
+      age: orNull(count),
+      gaWeeks: orNull(describe(count, 'อายุครรภ์เป็นสัปดาห์')),
+      gravida: orNull(count),
+      para: orNull(count),
+    }),
     execute: async (ctx, args) => {
       // Already scope-enforced and PDPA-masked (tool-router + context-builder).
       const res = await executeToolCall(
@@ -259,10 +360,11 @@ const REGISTRY: Record<string, ChatToolSpec> = {
 };
 
 /** Tool declarations offered for a mode (config-driven, never hardcoded). */
-export function chatToolsForMode(mode: ClinicalChatMode): ChatCompletionTool[] {
-  return chatToolSurface(mode)
-    .map((name) => REGISTRY[name]?.tool)
-    .filter((t): t is ChatCompletionTool => Boolean(t));
+export function chatToolsForMode(mode: ClinicalChatMode): ChatToolDeclaration[] {
+  return chatToolSurface(mode).flatMap((name) => {
+    const spec = REGISTRY[name];
+    return spec ? [{ ...spec.tool, output: spec.output }] : [];
+  });
 }
 
 /**

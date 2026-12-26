@@ -3,17 +3,19 @@
 // Stores ONLY the PDPA-safe prompt transcript (masked by context-builder +
 // prompt-config — never raw patient PHI) keyed per user with a TTL, and caps
 // history so a long session cannot grow the context window unbounded (cost:
-// every stored turn is re-sent to GLM-5.2 each request).
+// every stored turn is re-sent to the model each request).
 import { createHash } from 'crypto';
 import { cacheGetJson, cacheSetJson } from '@/lib/cache';
-import type { LlmChatMessage } from '@/lib/llm-client';
 import type { ClinicalChatMode } from './prompt-config';
 
 const KEY_PREFIX = 'kk-lrms:chat';
 const MAX_HISTORY_TURNS = 20;
 const SESSION_TTL_SECONDS = 60 * 60; // 1h idle expiry
 
-export type ChatMemoryTurn = Pick<LlmChatMessage, 'role' | 'content'>;
+export interface ChatMemoryTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
 
 /**
  * Memory bucket identity. Scoping by mode + hospital keeps a ward (per-patient)

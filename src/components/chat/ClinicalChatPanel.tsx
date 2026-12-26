@@ -18,6 +18,7 @@ import {
   RefreshCw,
   BookOpen,
 } from 'lucide-react';
+import { CHAT_SOURCE_LABELS } from '@/config/chat-source-labels';
 import { ABOVE_PHONE_TABS } from '@/components/layout/floating';
 import { ClinicalMarkdown } from '@/components/chat/ClinicalMarkdown';
 import { cn } from '@/lib/utils';
@@ -31,19 +32,6 @@ interface ChatMessageUi {
   /** Tools that fed this answer — shown as provenance chips. */
   sources?: string[];
 }
-
-/** Thai labels for the tool names the API reports back as `sources`. Keeping
- *  this a lookup (not a switch) means a new tool shows its raw name rather
- *  than silently rendering nothing. */
-const SOURCE_LABELS: Record<string, string> = {
-  get_stage_kpis: 'สถิติรายระยะ',
-  get_province_overview: 'ภาพรวมทั้งจังหวัด',
-  get_trends: 'แนวโน้มย้อนหลัง',
-  get_alerts: 'งานค้าง/แจ้งเตือน',
-  get_current_datetime: 'วันเวลาปัจจุบัน',
-  get_patient_context: 'ข้อมูลผู้ป่วย',
-  ask_medical_ebook: 'ตำราแพทย์',
-};
 
 /** Mode-aware starter questions — an empty chat box gives no hint about what
  *  this assistant can actually answer. */
@@ -296,7 +284,7 @@ export function ClinicalChatPanel({ mode = 'clinical' }: { mode?: ClinicalChatMo
                         title={`ข้อมูลจากเครื่องมือ: ${s}`}
                       >
                         <BookOpen size={10} />
-                        {SOURCE_LABELS[s] ?? s}
+                        {CHAT_SOURCE_LABELS[s] ?? s}
                       </span>
                     ))}
                   <button

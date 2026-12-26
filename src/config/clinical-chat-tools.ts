@@ -54,8 +54,16 @@ export function chatToolSurface(mode: ClinicalChatMode): string[] {
 
 /** Max executions of one tool per turn. Small models otherwise re-issue the
  *  same query until the round budget runs out and the turn dies with no answer.
- *  (The loop also caches identical calls; this bounds *varied* repeats.) */
-export function chatToolBudget(_toolName: string): number {
+ *  (The loop also caches identical calls; this bounds *varied* repeats.) Calls
+ *  made from a codemode script count too, so a script is no way round it. */
+const DEFAULT_TOOL_BUDGET = 2;
+
+/** One question can be about several women ("which of these four is over 35?").
+ *  Ten matches the ward list the prompt already carries. */
+const TOOL_BUDGETS: Record<string, number> = { get_patient_context: 10 };
+
+export function chatToolBudget(toolName: string): number {
   const raw = Number(process.env.CLINICAL_CHAT_TOOL_BUDGET);
-  return Number.isFinite(raw) && raw > 0 ? raw : 2;
+  if (Number.isFinite(raw) && raw > 0) return raw;
+  return TOOL_BUDGETS[toolName] ?? DEFAULT_TOOL_BUDGET;
 }

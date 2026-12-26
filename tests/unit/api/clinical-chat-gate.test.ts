@@ -10,6 +10,7 @@
 // thinking is on, and the 8k token cap covers reasoning tokens.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { testSessionUser } from '../../helpers/session';
+import { stubLlm } from '../../helpers/llm-stream';
 
 let mockSessionUser: Record<string, unknown> | null = null;
 const ORIG_FLAG = process.env.CLINICAL_CHAT_ENABLED;
@@ -56,18 +57,7 @@ describe('POST /api/chat — cost gate + DeepSeek-V4-Flash smoke', () => {
 
   it('flag unset -> ENABLED by default: calls LLM and returns 200', async () => {
     delete process.env.CLINICAL_CHAT_ENABLED;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              choices: [{ message: { content: 'ความดัน 140/90 ถือเป็นความเสี่ยงสูง' } }],
-            }),
-            { status: 200 },
-          ),
-      ),
-    );
+    stubLlm([{ content: 'ความดัน 140/90 ถือเป็นความเสี่ยงสูง' }]);
     const res = await POST(jsonRequest({ message: 'ความดัน 140/90 อันตรายไหม?' }) as never);
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -87,36 +77,15 @@ describe('POST /api/chat — cost gate + DeepSeek-V4-Flash smoke', () => {
 
   it('flag "true" -> DeepSeek-V4-Flash with DeepSeek sampling spec, returns answer', async () => {
     process.env.CLINICAL_CHAT_ENABLED = 'true';
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              choices: [
-                {
-                  message: {
-                    content: 'ความดัน 140/90 ถือเป็นความเสี่ยงสูง',
-                    finish_reason: 'stop',
-                  },
-                },
-              ],
-              usage: { prompt_tokens: 10, completion_tokens: 8 },
-            }),
-            { status: 200 },
-          ),
-      ),
-    );
+    const { bodies, urls } = stubLlm([{ content: 'ความดัน 140/90 ถือเป็นความเสี่ยงสูง' }]);
     const res = await POST(jsonRequest({ message: 'ความดัน 140/90 อันตรายไหม?' }) as never);
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.answer).toContain('ความดัน 140/90');
 
-    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as [string, { body: string }];
-    expect(String(url)).toContain('/v1/chat/completions');
-    const sent = JSON.parse(init.body) as {
+    expect(bodies).toHaveLength(1);
+    expect(urls[0]).toContain('/v1/chat/completions');
+    const sent = bodies[0] as {
       model?: string;
       max_tokens?: number;
       temperature?: number;
@@ -152,26 +121,13 @@ describe('POST /api/chat — cost gate + DeepSeek-V4-Flash smoke', () => {
 
   it('accepts statistics mode (dashboard aggregate answers)', async () => {
     process.env.CLINICAL_CHAT_ENABLED = 'true';
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              choices: [{ message: { content: 'มีผู้ป่วยทั้งหมด 2 คน' } }],
-            }),
-            { status: 200 },
-          ),
-      ),
-    );
+    const { bodies } = stubLlm([{ content: 'มีผู้ป่วยทั้งหมด 2 คน' }]);
     const res = await POST(jsonRequest({ message: 'มีผู้ป่วยกี่คน', mode: 'statistics' }) as never);
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.answer).toContain('2');
-    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
-    const [, init] = fetchMock.mock.calls[0] as [string, { body: string }];
-    const sent = JSON.parse(init.body) as { messages?: Array<{ role: string; content: string }> };
+    const sent = bodies[0] as { messages?: Array<{ role: string; content: unknown }> };
     const system = sent.messages?.find((m) => m.role === 'system');
-    expect(system?.content).toContain('สถิติ');
+    expect(JSON.stringify(system?.content)).toContain('สถิติ');
   });
 });

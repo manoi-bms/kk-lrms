@@ -1,9 +1,18 @@
-// Phase 2 — clinical-chat tool definitions for GLM-5.2 function calling.
+// Phase 2 — clinical-chat tool definitions for function calling.
 //
 // Tools are declared as OpenAI-compatible function specs. Arguments stay
 // PHI-free (HN/AN strings only — never raw name/CID/cid_hash) so tool calls
 // don't leak identifiers into the model's tool-args JSON.
-import type { ChatCompletionTool } from '@/lib/llm-client';
+
+/** OpenAI-compatible function-tool declaration. */
+export interface ChatCompletionTool {
+  type: 'function';
+  function: {
+    name: string;
+    description?: string;
+    parameters: Record<string, unknown>;
+  };
+}
 
 export const getPatientContextTool = {
   type: 'function',
