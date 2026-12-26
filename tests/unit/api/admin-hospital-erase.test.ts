@@ -20,6 +20,9 @@ vi.mock('@/lib/ensure-init', () => ({ ensureInit: async () => {} }));
 import { DELETE } from '@/app/api/admin/hospitals/[hcode]/data/route';
 import { POST as postVerdict } from '@/app/api/sync/browser-authenticity/route';
 import { POST as postHistory } from '@/app/api/sync/health-history/route';
+import { POST as clearPurge } from '@/app/api/admin/hospitals/[hcode]/clear-purge/route';
+import { POST as postWebhook } from '@/app/api/webhooks/patient-data/route';
+import { createApiKey } from '@/services/webhook';
 
 const HCODE = '99911';
 const CID = '1100500090006';
@@ -103,4 +106,57 @@ it('keeps the settings of a hospital that has them', async () => {
   expect(
     await db.query('SELECT tunnel_url, session_jwt, database_type FROM hospital_bms_config'),
   ).toEqual([{ tunnel_url: 'https://example.test', session_jwt: null, database_type: 'MySQL' }]);
+});
+
+describe("a hospital's own server, which signs in with a key an erase leaves alone", () => {
+  let key: string;
+  beforeEach(async () => {
+    key = (await createApiKey(db, hospitalId, 'server')).rawKey;
+  });
+  const admitted = {
+    an: 'AN1',
+    hn: 'HN1',
+    cid: CID,
+    name: 'ทดสอบ',
+    age: 28,
+    admit_date: new Date().toISOString(),
+    labor_status: 'ACTIVE',
+  };
+  const send = (body: object = { hospitalCode: HCODE, patients: [admitted] }) =>
+    postWebhook(
+      new NextRequest('http://localhost/api/webhooks/patient-data', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${key}` },
+        body: JSON.stringify(body),
+      }),
+    );
+  const patients = () => db.query('SELECT an FROM cached_patients');
+
+  it('cannot bring erased women back', async () => {
+    expect((await send()).status).toBe(200);
+    expect(await patients()).toHaveLength(1);
+    await erase();
+
+    const refused = await send();
+
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ code: 'HOSPITAL_DATA_PURGED' });
+    expect(await patients()).toHaveLength(0);
+  });
+
+  it.each(['anc_data', 'partograph', 'referral', 'referral_update'])('refuses %s too', async (type) => {
+    await erase();
+    expect((await send({ type, hospitalCode: HCODE })).status).toBe(409);
+  });
+
+  it('may send again once an admin clears the mark', async () => {
+    await erase();
+    const cleared = await clearPurge(
+      post(`/api/admin/hospitals/${HCODE}/clear-purge`, { confirmHcode: HCODE }),
+      { params: Promise.resolve({ hcode: HCODE }) },
+    );
+    expect(cleared.status).toBe(200);
+    expect((await send()).status).toBe(200);
+    expect(await patients()).toHaveLength(1);
+  });
 });

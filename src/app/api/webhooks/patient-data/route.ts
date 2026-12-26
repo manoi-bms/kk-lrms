@@ -25,6 +25,7 @@ import { SseManager } from '@/lib/sse';
 import { logger } from '@/lib/logger';
 import { apiError } from '@/lib/api-errors';
 import { drainMophAlerts } from '@/services/moph-alert-drain';
+import { isErased } from '@/services/sync/data-block';
 
 export async function POST(request: NextRequest) {
   // Captured for the catch-all error log — without sender identity the
@@ -46,6 +47,13 @@ export async function POST(request: NextRequest) {
     const keyInfo = await validateApiKey(db, rawKey);
     if (!keyInfo) {
       return NextResponse.json(apiError('INVALID_API_KEY'), { status: 401 });
+    }
+
+    // Erasing a hospital's data leaves its API keys, so this is where its server
+    // is kept from writing the data back (as requirePushingHospital does for tabs).
+    if (await isErased(db, keyInfo.hospitalId)) {
+      logger.warn('webhook_refused_hospital_erased', { hospitalId: keyInfo.hospitalId });
+      return NextResponse.json(apiError('HOSPITAL_DATA_PURGED'), { status: 409 });
     }
 
     // Parse body

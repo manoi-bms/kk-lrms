@@ -16,14 +16,23 @@ export async function lockForErase(tx: DatabaseAdapter, hospitalId: string): Pro
   await tx.query('SELECT pg_advisory_xact_lock(hashtext(?))', [lockKey(hospitalId)]);
 }
 
-/** Call after `lockForPush`. */
-export async function isDataBlocked(tx: DatabaseAdapter, hospitalId: string): Promise<boolean> {
-  const rows = await tx.query<{ status: string | null; purged: string | Date | null }>(
+function readMarks(db: DatabaseAdapter, hospitalId: string) {
+  return db.query<{ status: string | null; purged: string | Date | null }>(
     `SELECT last_authenticity_status AS status, data_purged_at AS purged
        FROM hospital_bms_config WHERE hospital_id = ?`,
     [hospitalId],
   );
-  return rows.some((row) => row.status === 'name_unstable' || row.purged !== null);
+}
+
+/** Call after `lockForPush`. */
+export async function isDataBlocked(tx: DatabaseAdapter, hospitalId: string): Promise<boolean> {
+  const marks = await readMarks(tx, hospitalId);
+  return marks.some((mark) => mark.status === 'name_unstable' || mark.purged !== null);
+}
+
+/** An admin erased this hospital's data and has not cleared the mark since. */
+export async function isErased(db: DatabaseAdapter, hospitalId: string): Promise<boolean> {
+  return (await readMarks(db, hospitalId)).some((mark) => mark.purged !== null);
 }
 
 const SAVE_MARK = `INSERT INTO hospital_bms_config

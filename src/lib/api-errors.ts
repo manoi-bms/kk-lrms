@@ -36,6 +36,12 @@ export const ApiErrors = {
     suggestedAction:
       'ใช้ hospitalCode ที่ตรงกับโรงพยาบาลของ API key หรือใช้ key ของโรงพยาบาลที่ถูกต้อง',
   },
+  HOSPITAL_DATA_PURGED: {
+    error: "This hospital's data was erased by an administrator; sending is suspended",
+    code: 'HOSPITAL_DATA_PURGED',
+    message: 'ข้อมูลของโรงพยาบาลนี้ถูกผู้ดูแลระบบลบแล้ว จึงระงับการรับข้อมูลไว้',
+    suggestedAction: 'ติดต่อผู้ดูแลระบบ KK-LRMS เพื่อยกเลิกการระงับก่อนส่งข้อมูลอีกครั้ง',
+  },
   CID_REQUIRED: {
     error: '"cid" is required (string, 13 digits)',
     code: 'CID_REQUIRED',

@@ -1155,6 +1155,7 @@ HOSxP `ipt_labour.anc_count` may be null for labor patients. This is common when
 | 401 | `{ "error": "Missing or invalid Authorization header..." }` | No Bearer token |
 | 401 | `{ "error": "Invalid or revoked API key" }` | Wrong key or revoked |
 | 403 | `{ "error": "hospitalCode \"X\" ไม่ตรงกับ API key..." }` | hospitalCode mismatch |
+| 409 | `{ "code": "HOSPITAL_DATA_PURGED", ... }` | ผู้ดูแลระบบลบข้อมูลของโรงพยาบาลนี้แล้ว ระงับการรับข้อมูลจนกว่าจะยกเลิก |
 | 500 | `{ "error": "Internal server error" }` | Server-side error |
 
 ---
