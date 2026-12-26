@@ -11,6 +11,12 @@ import { renderPlaybookIndex } from '@/config/chat-playbooks';
  *  aggregate counts (deterministic injection, no PHI lists). */
 export type ClinicalChatMode = 'clinical' | 'statistics';
 
+// Shared by both modes: nurses read the answer, not the tools behind it.
+const PLAIN_WORDS_RULE =
+  'เขียนคำตอบด้วยคำที่พยาบาลอ่านเข้าใจทันที ห้ามแสดงชื่อเครื่องมือ ชื่อช่องข้อมูล ' +
+  'หรือรหัสภายในระบบ (เช่น null, not_found, labor_status, ACTIVE) ' +
+  'ให้เขียนเป็นคำไทยแทน เช่น "ไม่มีข้อมูล" "ไม่พบ" "รอคลอด"';
+
 const SYSTEM_PROMPT =
   'คุณคือผู้ช่วยทางการแพทย์ด้านสูติกรรมของระบบ KK-LRMS ต่อคำถามของพยาบาล/แพทย์ ' +
   'ตอบเป็นภาษาไทย สั้น ตรงประเด็น ให้คำแนะนำที่ปลอดภัย และบอกเมื่อไม่แน่ใจ';
@@ -26,11 +32,11 @@ const STATISTICS_SYSTEM_PROMPT =
  * adding playbooks costs the per-turn prompt almost nothing.
  */
 export function clinicalSystemPrompt(): string {
-  return `${SYSTEM_PROMPT}\n\n${renderPlaybookIndex()}`;
+  return `${SYSTEM_PROMPT}\n${PLAIN_WORDS_RULE}\n\n${renderPlaybookIndex()}`;
 }
 
 export function statisticsSystemPrompt(): string {
-  return `${STATISTICS_SYSTEM_PROMPT}\n\n${renderPlaybookIndex()}`;
+  return `${STATISTICS_SYSTEM_PROMPT}\n${PLAIN_WORDS_RULE}\n\n${renderPlaybookIndex()}`;
 }
 
 /**

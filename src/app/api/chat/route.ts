@@ -2,7 +2,7 @@
 //
 // Cost-gated: when CLINICAL_CHAT_ENABLED is not "true" the route short-circuits
 // 503 with a Thai message and NEVER calls the LLM — so a misconfigured deploy
-// cannot silently burn GLM-5.2 compute. See
+// cannot silently burn model-server time. See
 // docs/superpowers/plans/2026-08-03-clinical-chatbot-glm.md.
 import { createHash } from 'crypto';
 import { NextResponse, type NextRequest } from 'next/server';

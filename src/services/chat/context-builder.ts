@@ -1,7 +1,7 @@
 // Phase 1 — clinical-chat context builder (direct SQL RAG, PDPA-redacted).
 //
 // Builds the allow-listed clinical context block that is injected into the chat
-// prompt. Everything this function emits is safe for GLM-5.2:
+// prompt. Everything this function emits is safe for the model:
 //   - raw name / raw CID / cid_hash NEVER leak (decrypt + maskName/maskCid)
 //   - clinical fields (age, GA, gravida/para, per-plan) travel as-is
 // This is the highest-PDPA-risk surface — anything added here must be
