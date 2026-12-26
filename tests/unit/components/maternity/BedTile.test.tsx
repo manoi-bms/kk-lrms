@@ -1,6 +1,6 @@
 /* @vitest-environment jsdom */
 // Task 23: BedTile component tests — TDD: write tests FIRST
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { BedTile } from '@/components/maternity/BedTile';
 import type { BedOccupancy } from '@/types/maternity-ward';
@@ -27,6 +27,14 @@ const occupant: BedOccupancy = {
 };
 
 describe('BedTile', () => {
+  // Her age and the hours since she was last seen are counted from today.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-04-19T10:00:00+07:00') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('renders empty state when no occupant', () => {
     render(<BedTile bedno="01" bedLock="N" />);
     expect(screen.getByText('ว่าง')).toBeInTheDocument();
@@ -43,7 +51,7 @@ describe('BedTile', () => {
     // Name is masked for PDPA display: lname collapses to first char + "."
     // (maskName) → "นาง ทดสอบ ร.".
     expect(screen.getByText(/นาง ทดสอบ ร\./)).toBeInTheDocument();
-    expect(screen.getByText(/30/)).toBeInTheDocument(); // age
+    expect(screen.getByText('30')).toBeInTheDocument(); // age
     expect(screen.getByText(/G2/)).toBeInTheDocument();
     expect(screen.getByText(/GA38/)).toBeInTheDocument();
     expect(screen.getByText(/4 ?ซม/)).toBeInTheDocument();
