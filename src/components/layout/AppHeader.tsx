@@ -14,6 +14,8 @@ export interface AppHeaderProps {
   hospitalName: string;
   /** Rendered inside the sticky header so kiosk mode hides it too. */
   strip: ReactNode;
+  /** A line across the foot of the header, when there is something to say. */
+  notice?: ReactNode;
   /** Shown as the last crumb when the page has set no breadcrumbs. */
   fallbackLabel?: string;
 }
@@ -26,6 +28,7 @@ export function AppHeader({
   roleLabel,
   hospitalName,
   strip,
+  notice,
   fallbackLabel,
 }: AppHeaderProps) {
   const { breadcrumbs } = useBreadcrumbs();
@@ -100,6 +103,7 @@ export function AppHeader({
           </button>
         </div>
       </div>
+      {notice}
     </header>
   );
 }

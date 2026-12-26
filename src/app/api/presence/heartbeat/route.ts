@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { BUILD_ID } from '@/config/build';
 import { auth } from '@/lib/auth';
 import { logger } from '@/lib/logger';
 import { recordOnlineUser } from '@/lib/presence';
@@ -32,7 +33,7 @@ export async function POST(request: NextRequest) {
       userAgent: request.headers.get('user-agent'),
     });
 
-    return NextResponse.json({ ok: true, user });
+    return NextResponse.json({ ok: true, user, build: BUILD_ID });
   } catch (error) {
     logger.error('presence_heartbeat_failed', { error });
     return NextResponse.json({ error: 'presence heartbeat failed' }, { status: 500 });

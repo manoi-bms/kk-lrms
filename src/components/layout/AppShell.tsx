@@ -9,6 +9,7 @@ import { AppHeader } from '@/components/layout/AppHeader';
 import { PhoneTabs } from '@/components/layout/PhoneTabs';
 import { MoreSheet } from '@/components/layout/MoreSheet';
 import { StatusStrip } from '@/components/layout/StatusStrip';
+import { UpdateNotice } from '@/components/layout/UpdateNotice';
 
 export function AppShell({ variant, children }: { variant: ShellVariant; children: ReactNode }) {
   const pathname = usePathname() ?? '/';
@@ -22,7 +23,7 @@ export function AppShell({ variant, children }: { variant: ShellVariant; childre
   const userName = session?.user?.name ?? '';
   const roleLabel = role ? (ROLE_LABELS[role] ?? role) : '';
   const hospitalName = session?.user?.hospitalName ?? '';
-  usePresenceHeartbeat(pathname, session?.user?.id);
+  const servedBuild = usePresenceHeartbeat(pathname, session?.user?.id);
 
   const isActive = useCallback(
     (href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href)),
@@ -45,6 +46,7 @@ export function AppShell({ variant, children }: { variant: ShellVariant; childre
           hospitalName={hospitalName}
           strip={<StatusStrip variant={variant} />}
           fallbackLabel={fallbackLabel}
+          notice={<UpdateNotice servedBuild={servedBuild} />}
         />
         {children}
       </div>

@@ -12,7 +12,12 @@ vi.mock('next-auth/react', () => ({
   signOut: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/hospital-maternity-ward' }));
-vi.mock('@/hooks/usePresenceHeartbeat', () => ({ usePresenceHeartbeat: vi.fn() }));
+const servedBuild = vi.hoisted(() => ({ value: null as string | null }));
+vi.mock('@/hooks/usePresenceHeartbeat', () => ({ usePresenceHeartbeat: () => servedBuild.value }));
+vi.mock('@/config/build', async (original) => ({
+  ...(await original<typeof import('@/config/build')>()),
+  BUILD_ID: 'aaa1111',
+}));
 vi.mock('@/components/layout/StatusStrip', () => ({ StatusStrip: () => <div data-testid="strip" /> }));
 vi.mock('@/components/dashboard/OnlineUsersBadge', () => ({ OnlineUsersBadge: () => null }));
 vi.mock('@/components/calls/CallDirectoryButton', () => ({ CallDirectoryButton: () => null }));
@@ -28,6 +33,14 @@ describe('AppShell', () => {
   });
   afterEach(() => {
     window.localStorage.clear();
+    servedBuild.value = null;
+  });
+
+  it('tells of a new version inside the sticky header, so a scrolled page and the kiosk are both right', () => {
+    servedBuild.value = 'bbb2222';
+    const { container } = render(<AppShell variant="hospital">page</AppShell>);
+    const header = container.querySelector('header.sticky') as HTMLElement;
+    expect(within(header).getByRole('button', { name: 'โหลดหน้าใหม่' })).toBeInTheDocument();
   });
 
   it('kiosk contract: sidebar is <aside>, top bar is header.sticky, strip lives inside the header', () => {
