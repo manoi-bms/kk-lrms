@@ -67,6 +67,17 @@ export interface RunChatTurnOptions {
   llm: ChatLlmSettings;
   /** Omit to leave scripts out. */
   codemode?: ClinicalChatCodemode;
+  /** Aborted when nobody is waiting for the answer any more. */
+  signal?: AbortSignal;
+  /** Time limit for the whole question: every request, lookup and script. */
+  turnTimeoutMs?: number;
+}
+
+/** The question was given up on; nothing is broken. */
+export class ChatTurnStopped extends Error {
+  constructor(readonly reason: 'abandoned' | 'timeout') {
+    super(`chat turn stopped: ${reason}`);
+  }
 }
 
 export interface ChatTurnResult {
@@ -88,6 +99,9 @@ const DUPLICATE_NOTICE =
 const NO_ANSWER = 'ยังสรุปคำตอบไม่ได้ ลองถามใหม่อีกครั้ง';
 
 const CUT_OFF_NOTICE = '\n\n(คำตอบนี้ยังไม่ครบ เพราะยาวเกินกำหนด — ลองถามให้แคบลง)';
+
+/** The longest a timer can run; used when no limit is given. */
+const NO_TIME_LIMIT_MS = 2 ** 31 - 1;
 
 /** Stable signature so {a:1,b:2} and {b:2,a:1} are one call. */
 function callSignature(name: string, args: Record<string, unknown>): string {
@@ -142,9 +156,15 @@ function refusalMessage(content: string): string {
 
 /** Wraps the chat tools for pi, once for the model and once for scripts, with
  *  one cache and one trace between them. */
-function buildTools({ tools, executeTool, codemode }: RunChatTurnOptions) {
+function buildTools({ tools, executeTool, codemode }: RunChatTurnOptions, stop: AbortSignal) {
   const trace: ToolTraceEntry[] = [];
   const cache = new Map<string, Promise<ToolExecutionResult>>();
+  // A lookup may never finish, and its promise is cached; nothing waits for it
+  // longer than the question is worth.
+  const stopped = new Promise<never>((_, reject) => {
+    stop.addEventListener('abort', () => reject(new Error('stopped')), { once: true });
+  });
+  stopped.catch(() => {});
 
   const execute = async (
     name: string,
@@ -177,7 +197,7 @@ function buildTools({ tools, executeTool, codemode }: RunChatTurnOptions) {
       const pending = earlier ?? execute(spec.name, args);
       // The promise is cached, not the result: a script can ask twice at once.
       cache.set(signature, pending);
-      const { ok, content } = await pending;
+      const { ok, content } = await Promise.race([pending, stopped]);
       trace.push({
         name: spec.name,
         ok,
@@ -221,7 +241,9 @@ export async function runChatTurn(opts: RunChatTurnOptions): Promise<ChatTurnRes
   const maxRounds = Math.max(1, opts.maxRounds);
   const model = chatModel(opts.llm);
   const requests = chatModelRequests(opts.llm);
-  const { offered, trace } = buildTools(opts);
+  const deadline = AbortSignal.timeout(opts.turnTimeoutMs ?? NO_TIME_LIMIT_MS);
+  const stop = opts.signal ? AbortSignal.any([opts.signal, deadline]) : deadline;
+  const { offered, trace } = buildTools(opts, stop);
   const toolNames = offered.map((tool) => tool.name).join(', ');
 
   const messages = opts.messages.map((message) => toAgentMessage(message, model));
@@ -261,10 +283,15 @@ export async function runChatTurn(opts: RunChatTurnOptions): Promise<ChatTurnRes
     },
   });
 
+  if (opts.signal?.aborted) throw new ChatTurnStopped('abandoned');
+  stop.addEventListener('abort', () => agent.abort(), { once: true });
   await agent.prompt(closing ? [question, systemMessage(FINAL_ROUND_NUDGE)] : question);
 
-  if (!reply || reply.stopReason === 'error' || reply.stopReason === 'aborted') {
-    throw requests.failure(reply?.stopReason ?? 'no reply', reply?.errorMessage);
+  if (stop.aborted) throw new ChatTurnStopped(opts.signal?.aborted ? 'abandoned' : 'timeout');
+  // `errorMessage` also covers a fault inside pi, which leaves `reply` at an
+  // earlier message.
+  if (!reply || agent.state.errorMessage !== undefined || reply.stopReason === 'error') {
+    throw requests.failure(reply);
   }
   return { answer: answerIn(reply) ?? NO_ANSWER, toolTrace: trace, rounds };
 }

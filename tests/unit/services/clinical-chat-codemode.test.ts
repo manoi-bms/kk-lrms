@@ -240,3 +240,68 @@ describe('codemode — when it is offered', () => {
     expect(offeredTools(bodies[0])).not.toContain('codemode');
   });
 });
+
+describe('codemode — data the hospital does not have', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const WEEKS: Record<string, number | null> = { '101': 36, '102': 39, '104': null };
+  const withWeeks: RunChatTurnOptions = {
+    ...BASE,
+    tools: [
+      {
+        ...PATIENT,
+        output: {
+          type: 'object',
+          properties: { hn: { type: 'string' }, gaWeeks: { type: ['number', 'null'] } },
+          required: ['hn', 'gaWeeks'],
+        },
+      },
+    ],
+    executeTool: async (_name, { hn }) => ({
+      ok: true,
+      content: JSON.stringify({ hn, gaWeeks: WEEKS[String(hn)] }),
+    }),
+  };
+  const ALL = `const women = await Promise.all(
+    ['101', '102', '104'].map((hn) => tools.get_patient_context({ hn })));`;
+  const run = async (code: string, codemode = CODEMODE) => {
+    const { bodies } = stubLlm([script(code), { content: 'ok' }]);
+    await runChatTurn({ ...withWeeks, codemode });
+    return { told: toolMessages(bodies[1])[0], bodies };
+  };
+
+  it('is never taken for a small number: null < 37 is true in JavaScript', async () => {
+    const { told } = await run(`${ALL} return { preterm: women.filter((w) => w.gaWeeks < 37)
+      .map((w) => w.hn) };`);
+    expect(told).toContain('{"preterm":["101"]}');
+  });
+
+  it('is never averaged in as zero', async () => {
+    const { told } = await run(
+      `${ALL} return { mean: women.reduce((sum, w) => sum + (w.gaWeeks ?? 0), 0) / 3 };`,
+    );
+    expect(told).not.toContain('{"mean":25}');
+  });
+
+  it('is named beside the result, even one that is cut short', async () => {
+    const { told } = await run(`${ALL} return 'x'.repeat(5000);`, {
+      ...CODEMODE,
+      maxOutputChars: 100,
+    });
+    expect(told).toContain('get_patient_context({"hn":"104"}): gaWeeks');
+    expect(told).not.toContain('"101"}');
+  });
+
+  it('says nothing about missing data when all of it is there', async () => {
+    const { told } = await run(`return await tools.get_patient_context({ hn: '101' });`);
+    expect(told).toBe('{"hn":"101","gaWeeks":36}');
+  });
+
+  it('is declared to the model as text, not null', async () => {
+    const { bodies } = await run('return 1;');
+    const tools = bodies[0].tools as Array<{ function: { name: string; description: string } }>;
+    const { description } = tools.find((t) => t.function.name === 'codemode')!.function;
+    expect(description).toContain('gaWeeks: number | "ไม่มีข้อมูล"');
+    expect(description).not.toContain('null');
+  });
+});

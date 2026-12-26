@@ -250,3 +250,46 @@ describe('runChatTurn — the request to the model server', () => {
     ).rejects.toThrow(/40 ms/);
   });
 });
+
+describe('runChatTurn — stopping early', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('stops asking the model once the nurse has left', async () => {
+    const { bodies } = stubLlm([{ hang: true }, { content: 'too late' }]);
+    const left = new AbortController();
+    const turn = runChatTurn({ ...BASE, executeTool: nine, signal: left.signal });
+    setTimeout(() => left.abort(), 30);
+    await expect(turn).rejects.toMatchObject({ reason: 'abandoned' });
+    expect(bodies).toHaveLength(1);
+  });
+
+  it('does not start when the nurse has left already', async () => {
+    const { bodies } = stubLlm([]);
+    const turn = runChatTurn({ ...BASE, executeTool: nine, signal: AbortSignal.abort() });
+    await expect(turn).rejects.toMatchObject({ reason: 'abandoned' });
+    expect(bodies).toHaveLength(0);
+  });
+
+  it('gives the whole question one time limit, however many requests it takes', async () => {
+    stubLlm([call('c1'), { hang: true }]);
+    const turn = runChatTurn({ ...BASE, executeTool: nine, turnTimeoutMs: 60 });
+    await expect(turn).rejects.toMatchObject({ reason: 'timeout' });
+  });
+
+  it('does not wait for a lookup that never finishes', async () => {
+    stubLlm([call('c1'), { content: 'too late' }]);
+    const never = () => new Promise<never>(() => {});
+    const turn = runChatTurn({ ...BASE, executeTool: never, turnTimeoutMs: 60 });
+    await expect(turn).rejects.toMatchObject({ reason: 'timeout' });
+  }, 2000);
+
+  it('says when a question was too long for the model, without quoting the server', async () => {
+    const body = JSON.stringify({
+      error: { message: "This model's maximum context length is 65536 tokens. HN 101 สมหญิง" },
+    });
+    stubLlm([{ error: { status: 400, body } }]);
+    const failure = await runChatTurn({ ...BASE, executeTool: nine }).catch((e: Error) => e);
+    expect((failure as Error).message).toMatch(/too long for the model/);
+    expect((failure as Error).message).not.toMatch(/สมหญิง|101/);
+  });
+});

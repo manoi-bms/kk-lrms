@@ -1,7 +1,12 @@
 // The chatbot's model server, as pi sees it: one self-hosted OpenAI-compatible
 // endpoint (vLLM/SGLang).
 import type { StreamFn } from '@earendil-works/pi-agent-core';
-import type { ClientIdentity, Model } from '@earendil-works/pi-ai';
+import {
+  isContextOverflow,
+  type AssistantMessage,
+  type ClientIdentity,
+  type Model,
+} from '@earendil-works/pi-ai';
 import { streamSimple } from '@earendil-works/pi-ai/api/openai-completions';
 import type { ChatLlmSettings } from '@/config/clinical-chat-config';
 
@@ -50,7 +55,7 @@ export interface ChatModelRequests {
   stream: StreamFn;
   /** Why the latest request failed, in words that are safe to log. The server's
    *  own message can quote the prompt, which holds patients. */
-  failure: (stopReason: string, detail?: string) => Error;
+  failure: (reply?: AssistantMessage) => Error;
 }
 
 /** pi reports failures in the reply instead of throwing, and has no limit on
@@ -73,14 +78,19 @@ export function chatModelRequests(llm: ChatLlmSettings): ChatModelRequests {
         },
       });
     },
-    failure: (stopReason, detail) => {
+    failure: (reply) => {
+      const stopReason = reply?.stopReason ?? 'no reply';
       if (deadline?.aborted) {
         return new Error(`chat model did not finish answering within ${llm.timeoutMs} ms`);
+      }
+      if (reply && isContextOverflow(reply)) {
+        return new Error(`chat question is too long for the model: HTTP ${status ?? 'unknown'}`);
       }
       if (status !== undefined) {
         return new Error(`chat model request failed: HTTP ${status} (${stopReason})`);
       }
-      return new Error(`chat model could not be reached: ${detail ?? stopReason}`);
+      const detail = reply?.errorMessage ?? stopReason;
+      return new Error(`chat model could not be reached: ${detail}`);
     },
   };
 }

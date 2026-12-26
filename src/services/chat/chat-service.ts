@@ -41,6 +41,8 @@ export interface ChatServiceDeps {
   /** BMS session id forwarded from the browser — bearer for the hosted medical
    *  knowledge base (ask_medical_ebook). Absent ⇒ that tool refuses in-band. */
   bmsSessionId?: string | null;
+  /** Aborted when the person asking has gone; the turn stops there. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -102,10 +104,13 @@ export async function askClinicalQuestion(
     budget: new Map(),
     ledger: [],
   };
+  const limits = clinicalChatLimits();
   const { answer, toolTrace } = await runChatTurn({
     messages,
     tools: chatToolsForMode(toolContext.mode),
-    maxRounds: clinicalChatLimits().maxToolRounds,
+    maxRounds: limits.maxToolRounds,
+    turnTimeoutMs: limits.turnTimeoutMs,
+    signal: deps.signal,
     executeTool: (name, args) => runChatTool(toolContext, name, args),
     llm: clinicalChatLlm(),
     codemode: clinicalChatCodemode(),
@@ -122,7 +127,7 @@ export async function askClinicalQuestion(
       ),
     });
   }
-  // "Calculated from data" may only be claimed when the script fetched some.
+  // Worth mentioning only when the script worked on data it fetched.
   const calculated =
     toolTrace.some((t) => t.name === CODEMODE_TOOL && t.ok) &&
     toolTrace.some((t) => t.viaScript && t.ok);

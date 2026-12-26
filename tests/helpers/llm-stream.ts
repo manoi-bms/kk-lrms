@@ -8,6 +8,8 @@ export interface ScriptedReply {
   finishReason?: 'stop' | 'tool_calls' | 'length';
   /** Answer with this HTTP status and body instead of a completion. */
   error?: { status: number; body: string };
+  /** Never answer; the request ends only when the caller gives up. */
+  hang?: true;
 }
 
 export interface LlmStub {
@@ -64,6 +66,11 @@ export function stubLlm(
       stub.headers.push(Object.fromEntries(new Headers(init?.headers).entries()));
       const reply = script.shift();
       if (!reply) throw new Error('LLM called more times than scripted');
+      if (reply.hang) {
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error));
+        });
+      }
       if (reply.error) {
         return new Response(reply.error.body, { status: reply.error.status });
       }

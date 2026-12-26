@@ -6,6 +6,7 @@
 // and already redacted by context-builder; renderContextBlock only formats.
 import type { ChatContext } from './context-builder';
 import { renderPlaybookIndex } from '@/config/chat-playbooks';
+import { MISSING } from './missing-data';
 
 /** Chat mode: maternity-ward = per-patient clinical RAG; statistics = dashboard
  *  aggregate counts (deterministic injection, no PHI lists). */
@@ -49,7 +50,8 @@ export function codemodeDescription(declarations: string): string {
     '**ใช้เมื่อ** ต้องคำนวณ (ร้อยละ ค่าเฉลี่ย ผลต่าง จัดอันดับ) หรือต้องเรียกหลายครั้งในคำถามเดียว เช่น ผู้ป่วยหลายราย ' +
     'ห้ามคิดเลขเองในคำตอบ **อย่าใช้เมื่อ** เรียกเครื่องมือครั้งเดียวก็ตอบได้\n' +
     '- ใช้ตัวเลขจากผลของเครื่องมือเท่านั้น ห้ามพิมพ์ข้อมูลผู้ป่วยหรือสถิติลงในสคริปต์เอง\n' +
-    '- ค่า null หรือรายการที่ไม่พบ คือ "ไม่มีข้อมูล" ห้ามนับเป็น 0 และต้องบอกในคำตอบ\n' +
+    `- ค่าที่ระบบไม่มีจะเป็นข้อความ "${MISSING}" ไม่ใช่ตัวเลข ให้กรองด้วย ` +
+    '`typeof x === "number"` ก่อนคำนวณ ห้ามนับเป็น 0 และต้องบอกในคำตอบว่าขาดของใคร\n' +
     '- เครื่องมือที่ทำไม่ได้จะ throw ให้ใช้ try/catch เมื่อเรียกหลายรายการ\n\n' +
     declarations
   );

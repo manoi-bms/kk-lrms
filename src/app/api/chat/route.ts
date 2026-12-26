@@ -10,6 +10,7 @@ import { auth } from '@/lib/auth';
 import { getDatabase } from '@/db/connection';
 import { ensureInit } from '@/lib/ensure-init';
 import { clinicalChatEnabled, clinicalChatRateLimit } from '@/config/clinical-chat-config';
+import { ChatTurnStopped } from '@/services/chat/agent-loop';
 import { askClinicalQuestion } from '@/services/chat/chat-service';
 import { clearChatHistory } from '@/services/chat/memory-store';
 import { checkRateLimit } from '@/lib/rate-limit';
@@ -116,6 +117,7 @@ export async function POST(request: NextRequest) {
       // base expects. It is the caller's own session handle, forwarded only to
       // that service; never logged, never persisted.
       bmsSessionId: typeof body.bmsSessionId === 'string' ? body.bmsSessionId : null,
+      signal: request.signal,
     });
     // PDPA trail: WHO asked, WHEN, in which scope — never the question text
     // (clinical detail) and never the answer.
@@ -129,6 +131,15 @@ export async function POST(request: NextRequest) {
     // see at a glance whether a number was fetched or merely recalled.
     return NextResponse.json({ answer, sources });
   } catch (error) {
+    if (error instanceof ChatTurnStopped) {
+      logger.info('clinical_chat_stopped', { reason: error.reason, hospitalCode, mode });
+      // 499: the browser has gone, so nobody reads this one.
+      if (error.reason === 'abandoned') return new NextResponse(null, { status: 499 });
+      return NextResponse.json(
+        { error: 'ใช้เวลานานเกินไปจึงหยุดไว้ — ลองถามใหม่ให้แคบลง หรือถามทีละเรื่อง' },
+        { status: 504 },
+      );
+    }
     logger.error('clinical_chat_failed', {
       error: error instanceof Error ? error.message : String(error),
     });

@@ -10,5 +10,5 @@ export const CHAT_SOURCE_LABELS: Record<string, string> = {
   get_patient_context: 'ข้อมูลผู้ป่วย',
   load_playbook: 'เกณฑ์ของระบบ',
   ask_medical_ebook: 'ตำราแพทย์',
-  codemode: 'คำนวณจากข้อมูล',
+  codemode: 'ใช้สคริปต์คำนวณ',
 };

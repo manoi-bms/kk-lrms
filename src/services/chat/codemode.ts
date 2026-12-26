@@ -4,7 +4,7 @@
 // process or timers; the only thing it can do is call the chat tools, and those
 // calls go through the same door as the model's own (runChatTool), so scope,
 // masking, mode and budget all apply unchanged. What this file adds is limits.
-import { validateToolArguments } from '@earendil-works/pi-ai';
+import { validateToolArguments, type JsonValue } from '@earendil-works/pi-ai';
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import {
   CodemodeSandbox,
@@ -15,6 +15,7 @@ import {
 } from '@earendil-works/pi-codemode';
 import type { ClinicalChatCodemode } from '@/config/clinical-chat-config';
 import { logger } from '@/lib/logger';
+import { declareMissing, markMissing } from './missing-data';
 import { codemodeDescription } from './prompt-config';
 
 export const CODEMODE_TOOL = 'codemode';
@@ -47,6 +48,20 @@ function clip(text: string, max: number): string {
   return `${text.slice(0, max)}\n${notice} — ให้สคริปต์สรุปให้สั้นลง]`;
 }
 
+const MAX_MISSING_LISTED = 20;
+
+/** Added to every result that rests on incomplete data, whether or not the
+ *  script noticed, so the answer cannot pass over it. */
+function missingNotice(lookups: Set<string>): string {
+  if (lookups.size === 0) return '';
+  const listed = [...lookups].slice(0, MAX_MISSING_LISTED);
+  const more = lookups.size - listed.length;
+  return (
+    '\n[ข้อมูลที่ไม่มีในระบบ ต้องบอกในคำตอบถ้าเกี่ยวข้อง — ' +
+    `${listed.join(' · ')}${more > 0 ? ` · และอีก ${more} รายการ` : ''}]`
+  );
+}
+
 export interface CodemodeOptions {
   /** The chat tools, as a script may call them. */
   tools: AgentTool[];
@@ -58,7 +73,10 @@ export interface CodemodeOptions {
 export function createCodemodeTool({ tools, limits, onRun }: CodemodeOptions): AgentTool {
   let runs = 0;
 
-  const run = async (source: string, signal?: AbortSignal): Promise<string> => {
+  const run = async (
+    source: string,
+    signal?: AbortSignal,
+  ): Promise<{ output: string; incomplete: Set<string> }> => {
     if (runs >= limits.maxRunsPerTurn) {
       throw new Error(
         `ใช้สคริปต์ครบจำนวนที่อนุญาตแล้ว (${limits.maxRunsPerTurn} ครั้ง) — ให้สรุปจากข้อมูลที่มี`,
@@ -70,6 +88,7 @@ export function createCodemodeTool({ tools, limits, onRun }: CodemodeOptions): A
     const { code } = parseCodemodeSource(source);
     const tooManyCalls = new AbortController();
     let calls = 0;
+    const incomplete = new Set<string>();
     const sandbox = new CodemodeSandbox({
       timeoutMs: limits.timeoutMs,
       memoryLimitBytes: limits.memoryLimitBytes,
@@ -89,7 +108,12 @@ export function createCodemodeTool({ tools, limits, onRun }: CodemodeOptions): A
               name: tool.name,
               arguments: (args ?? {}) as Record<string, never>,
             });
-            return (await tool.execute(id, checked, context.signal)).structuredContent;
+            const result = await tool.execute(id, checked, context.signal);
+            const { data, missing } = markMissing(result.structuredContent as JsonValue);
+            if (missing.length > 0) {
+              incomplete.add(`${tool.name}(${JSON.stringify(checked)}): ${missing.join(', ')}`);
+            }
+            return data;
           },
         }),
       ),
@@ -106,7 +130,10 @@ export function createCodemodeTool({ tools, limits, onRun }: CodemodeOptions): A
       const printed = result.output.map((item) => (item.type === 'text' ? item.text : ''));
       const returned = result.value === undefined ? [] : [JSON.stringify(result.value)];
       const output = [...printed, ...returned].join('\n').trim();
-      return output || 'สคริปต์ทำงานจบแต่ไม่ได้ส่งผลลัพธ์กลับมา ต้อง `return` ค่าที่ต้องการ';
+      return {
+        output: output || 'สคริปต์ทำงานจบแต่ไม่ได้ส่งผลลัพธ์กลับมา ต้อง `return` ค่าที่ต้องการ',
+        incomplete,
+      };
     } finally {
       running -= 1;
       await sandbox.close();
@@ -122,7 +149,8 @@ export function createCodemodeTool({ tools, limits, onRun }: CodemodeOptions): A
           name: tool.name,
           description: tool.description,
           inputSchema: tool.parameters as CodemodeTool['inputSchema'],
-          outputSchema: tool.outputSchema as CodemodeTool['outputSchema'],
+          outputSchema:
+            tool.outputSchema && declareMissing(tool.outputSchema as Record<string, unknown>),
           execute: () => undefined,
         })),
       }),
@@ -134,7 +162,8 @@ export function createCodemodeTool({ tools, limits, onRun }: CodemodeOptions): A
     execute: async (_id, params, signal) => {
       const { code } = params as { code: string };
       try {
-        const text = clip(await run(code, signal), limits.maxOutputChars);
+        const { output, incomplete } = await run(code, signal);
+        const text = clip(output, limits.maxOutputChars) + missingNotice(incomplete);
         onRun(true);
         return { content: [{ type: 'text', text }], details: undefined };
       } catch (error) {

@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { testSessionUser } from '../../helpers/session';
 import { stubLlm } from '../../helpers/llm-stream';
+import { logger } from '@/lib/logger';
 
 let mockSessionUser: Record<string, unknown> | null = null;
 const ORIG_FLAG = process.env.CLINICAL_CHAT_ENABLED;
@@ -129,5 +130,41 @@ describe('POST /api/chat — cost gate + DeepSeek-V4-Flash smoke', () => {
     const sent = bodies[0] as { messages?: Array<{ role: string; content: unknown }> };
     const system = sent.messages?.find((m) => m.role === 'system');
     expect(JSON.stringify(system?.content)).toContain('สถิติ');
+  });
+});
+
+describe('POST /api/chat — a question that is not finished', () => {
+  beforeEach(() => {
+    mockSessionUser = testSessionUser({ hospitalCode: '10670' });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it('tells the nurse what to do when it takes too long', async () => {
+    vi.stubEnv('CLINICAL_CHAT_TURN_TIMEOUT_MS', '60');
+    stubLlm([{ hang: true }]);
+    const res = await POST(jsonRequest({ message: 'สวัสดี' }) as never);
+    expect(res.status).toBe(504);
+    expect((await res.json()).error).toMatch(/ใช้เวลานานเกินไป.*ลองถาม/);
+  });
+
+  it('stops working when the nurse presses stop, and does not log a failure', async () => {
+    const { bodies } = stubLlm([{ hang: true }, { content: 'too late' }]);
+    const failures = vi.spyOn(logger, 'error');
+    const left = new AbortController();
+    const request = new Request('http://test/api/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ message: 'สวัสดี' }),
+      signal: left.signal,
+    });
+    setTimeout(() => left.abort(), 100);
+    const res = await POST(request as never);
+    expect(res.status).toBe(499);
+    expect(bodies).toHaveLength(1);
+    expect(failures).not.toHaveBeenCalled();
   });
 });
