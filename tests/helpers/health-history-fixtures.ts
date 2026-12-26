@@ -44,6 +44,7 @@ export const healthHistory = (over: Partial<HealthHistory> = {}): HealthHistory 
     weight: {
       first: { kg: 52, at: bp.at, gaWeeks: 10 },
       last: { kg: 60.5, at: '2026-12-01T02:30:00.000Z', gaWeeks: 28 },
+      believable: true,
     },
     conditions: [],
     diagnosesUnread: [],

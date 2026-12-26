@@ -671,7 +671,15 @@ describe('what a consulting doctor should see first', () => {
       visit({ visitNo: '2', visitedAt: daysAgo(140), weightKg: 52 }),
       visit({ visitNo: '3', visitedAt: daysAgo(10), weightKg: 60.5 }),
     ] })]);
-    expect((await read()).highlights.weight).toMatchObject({ first: { kg: 52, gaWeeks: 10 }, last: { kg: 60.5, gaWeeks: 28 } });
+    expect((await read()).highlights.weight).toMatchObject({ first: { kg: 52, gaWeeks: 10 }, last: { kg: 60.5, gaWeeks: 28 }, believable: true });
+  });
+
+  it('does not vouch for a change of weight no pregnancy can bring', async () => {
+    await push([woman({ visits: [
+      visit({ visitNo: '1', visitedAt: daysAgo(140), weightKg: 82.5 }),
+      visit({ visitNo: '2', visitedAt: daysAgo(10), weightKg: 28.5 }),
+    ] })]);
+    expect((await read()).highlights.weight).toMatchObject({ first: { kg: 82.5 }, last: { kg: 28.5 }, believable: false });
   });
 
   it('lists long-standing conditions once, with where and when last seen', async () => {

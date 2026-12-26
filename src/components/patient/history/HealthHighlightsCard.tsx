@@ -46,6 +46,14 @@ function highestFact(highest: HealthHistory['highlights']['highestBp']): Fact {
 function weightFact(weight: HealthHistory['highlights']['weight']): Fact {
   const label = 'น้ำหนักเปลี่ยนในครรภ์นี้';
   if (!weight || weight.first.at === weight.last.at) return { label, value: null };
+  if (!weight.believable) {
+    return {
+      label,
+      value: null,
+      note: `บันทึกไว้ ${weight.first.kg} และ ${weight.last.kg} กก. ต่างกันเกินจริง กรุณาตรวจกับโรงพยาบาล`,
+      noteTone: 'warn',
+    };
+  }
   const gain = Math.round((weight.last.kg - weight.first.kg) * 10) / 10;
   return {
     label,

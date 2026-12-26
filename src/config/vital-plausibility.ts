@@ -27,6 +27,16 @@ export function plausibleVital(name: VitalName, value: number | null | undefined
   return value >= min && value <= max ? value : null;
 }
 
+/** From the first to the last weight of one pregnancy. In the records of
+ *  2026-12-26 real changes ran from -10 to +29 kg and slips began at 28 lost. */
+const WEIGHT_CHANGE_KG = { min: -15, max: 30 };
+
+/** False when one of the two must be an entry error; which one cannot be told. */
+export function believableWeightChange(firstKg: number, lastKg: number): boolean {
+  const change = lastKg - firstKg;
+  return change >= WEIGHT_CHANGE_KG.min && change <= WEIGHT_CHANGE_KG.max;
+}
+
 /** Both halves, or nothing: a pressure whose halves contradict is an entry error. */
 export function plausibleBp(
   sbp: number | null | undefined,

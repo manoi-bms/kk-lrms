@@ -164,6 +164,22 @@ describe('conditions and figures', () => {
     expect(weight).toHaveTextContent('52 เป็น 60.5 กก.');
   });
 
+  it('asks to check two weights that cannot both be right, and gives no change', () => {
+    const { weight } = healthHistory().highlights;
+    const region = highlights({
+      weight: {
+        first: { ...weight!.first, kg: 99 },
+        last: { ...weight!.last, kg: 55 },
+        believable: false,
+      },
+    });
+    const shown = fact(region, 'น้ำหนักเปลี่ยนในครรภ์นี้');
+    expect(shown).not.toHaveTextContent('-44');
+    expect(shown).toHaveTextContent('—');
+    expect(shown).toHaveTextContent('บันทึกไว้ 99 และ 55 กก.');
+    expect(within(shown).getByText(/กรุณาตรวจกับโรงพยาบาล/).className).toMatch(/warn/);
+  });
+
   it('shows a dash where nothing was measured', () => {
     const region = highlights({ earlyBp: null, highestBp: null, weight: null });
     expect(within(region).getAllByText('—')).toHaveLength(3);

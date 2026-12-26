@@ -36,7 +36,11 @@ import {
   type VitalSet,
 } from '@/services/vital-findings';
 import { loadVitalReadings } from '@/services/vital-readings';
-import { plausibleBp, plausibleVital } from '@/config/vital-plausibility';
+import {
+  believableWeightChange,
+  plausibleBp,
+  plausibleVital,
+} from '@/config/vital-plausibility';
 import { CareStage } from '@/types/domain';
 
 export type HistoryEntryKind = 'anc' | 'opd' | 'er' | 'ipd' | 'labor';
@@ -84,8 +88,8 @@ export interface HistoryHighlights {
   raisedBefore: (HistoryBp & { earlierPregnancy: boolean }) | null;
   /** From 20 weeks to 6 weeks after the birth, in the labour ward too. */
   highestBp: (HistoryBp & { raised: number; measured: number }) | null;
-  /** This pregnancy only, up to the birth. */
-  weight: { first: HistoryWeight; last: HistoryWeight } | null;
+  /** This pregnancy only, up to the birth. Not believable: one was mistyped. */
+  weight: { first: HistoryWeight; last: HistoryWeight; believable: boolean } | null;
   conditions: Array<LongTermCondition & { lastAt: string; hospitalName: string }>;
   /** Hospitals that could not read her diagnoses when last asked. */
   diagnosesUnread: string[];
@@ -480,7 +484,9 @@ function weightHighlight(oldestFirst: HistoryEntry[]): HistoryHighlights['weight
       ? [{ kg: e.weightKg, at: e.at, gaWeeks: e.gaWeeks }]
       : [],
   );
-  return weights.length > 0 ? { first: weights[0], last: weights[weights.length - 1] } : null;
+  if (weights.length === 0) return null;
+  const [first, last] = [weights[0], weights[weights.length - 1]];
+  return { first, last, believable: believableWeightChange(first.kg, last.kg) };
 }
 
 function conditionHighlights(newestFirst: Draft[]): HistoryHighlights['conditions'] {
